@@ -104,6 +104,8 @@
 //                                 chosen tab dark on dark glass when the ground under the bar changes on such a way
 //     -tour.takes search          for a UI test: a second after a finger first drags the map Search is selected in code, with the
 //                                 finger still on the map, and a second later the screen that was shown before
+//     -tour.finger told           for a UI test: how long the app took to hear that a finger was on its way, as the value
+//                                 of a clear point in the window's corner (TourFinger.swift)
 //     -tour.callit <state>        with -tour.screen callit only: the Call it game on a made-up
 //                                 book and fixture (TourCallIt.swift): free, unpicked, sure, picked, chosen, on, sold,
 //                                 won, closed, waits, told, asks, first or town
@@ -672,6 +674,10 @@ struct TourStage: ViewModifier {
                 TourGeometry().ignoresSafeArea()
                 if Tour.opensRoom {
                     TourOpen()
+                        .frame(width: 0, height: 0)
+                }
+                if Tour.tellsFinger {
+                    TourFinger()
                         .frame(width: 0, height: 0)
                 }
             }

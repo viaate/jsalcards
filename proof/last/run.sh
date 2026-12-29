@@ -1,5 +1,5 @@
 #!/bin/bash
-# A try, on one branch only: the pictures of what is new in the app's last join, on a usual and on a small iPhone, in both looks (LastProof.swift).
+# A try, on one branch only: the pictures of tomorrow's few chances and of a storm by the app's last join, near by, on a usual and on a small iPhone, in both looks (LastProof.swift).
 # Every school is made up. The pictures are in out/. It judges nothing and ends well.
 set -uo pipefail
 mkdir -p out/logs
@@ -9,9 +9,10 @@ bash ios/tools/get-xcodegen.sh || exit 1
 FIXTURE=ios/SnowlightCore/Sources/SnowlightCore/Files/MapLiveFixture.swift
 sed -i '' 's/^            guard let place = held.place(of: index) else {$/            guard index % max(1, UserDefaults.standard.integer(forKey: "tour.few")) == 0, let place = held.place(of: index) else {/' "$FIXTURE"
 [ "$(grep -c 'tour.few' "$FIXTURE")" = 1 ] || { echo "the chances could not be made few"; exit 1; }
-# The made-up cold days, beside the tour's own pages.
-cp proof/last/fixtures/try-cold-*.json ios/SnowlightCore/Tests/SnowlightCoreTests/Fixtures/tour/
-node ios/tools/sync-fixtures.mjs || exit 1
+# The closer look: over the made-up storm, and not over Kansas, and from a little farther off.
+TOUR=ios/SnowlightKit/Sources/SnowlightKit/Tour/Tour.swift
+sed -i '' -e 's/static let kansasLon = -98.322/static let kansasLon = -84.2/' -e 's/static let kansasLat = 38.181/static let kansasLat = 41.7/' -e 's/^            return 6$/            return 5.4/' "$TOUR"
+[ "$(grep -c -e 'kansasLon = -84.2' -e 'kansasLat = 41.7' -e 'return 5.4' "$TOUR")" = 3 ] || { echo "the closer look could not be set"; exit 1; }
 make() {  # make <name> <device type>
   local kind one made
   kind=$(xcrun simctl list devicetypes -j | jq -r --arg d "$2" '[.devicetypes[]|select(.name==$d)|.identifier]|first // empty')
@@ -41,7 +42,7 @@ for phone in "usual:iPhone 17 Pro" "small:iPhone SE (3rd generation)"; do
   for look in light dark; do
     xcrun simctl ui "$id" appearance "$look"
     sleep 2
-    for test in testTheMaps testTheCold testHowCooked; do
+    for test in testTheMaps; do
       TEST_RUNNER_OUT="$OUT" TEST_RUNNER_MARK="$mark" TEST_RUNNER_LOOK="$look" perl -e 'alarm shift; exec @ARGV' 900 xcodebuild test-without-building \
         -project ios/SnowlightLastProof.xcodeproj -scheme LastProof -destination "id=$id" -configuration Debug \
         -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:LastProof/LastProof/$test" > "out/logs/$mark-$look-$test.log" 2>&1

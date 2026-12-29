@@ -2118,6 +2118,14 @@ that failed `tools/ui-test.sh` prints what the tour said of itself on those laun
 A made-up fixture goes with a launch on My School alone, so the test of the sixth school opens there and
 taps Search.
 
+A saved school's row can be held and dragged to its place, and drawn aside to its Delete button. The system tells the two apart by
+time: a finger that has not gone ten points in about 0.35 seconds holds the row, and drawing it aside then does nothing, in Apple's own
+list too (measured on iOS 26 and 27: a finger at 80 points a second or faster uncovers Delete, one at 40 or slower, or one that rests
+for 0.4 seconds first, holds the row; it goes back to its place and nothing is lost). An app on a busy Mac hears of a flick's moves late
+and all at once, and now and then takes it for such a rest. So with `-tour.finger told` the app says how long it took to hear that a
+finger was on its way (`Tour/TourFinger.swift`), and the tests that draw a row aside go by it: a finger heard within 0.3 seconds
+has to uncover Delete the first time, and one heard later is made again, ten times at most.
+
 ## Call it (R36)
 
 The Call it tab is a small game on the phone: call Closed or Open for the

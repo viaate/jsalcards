@@ -328,9 +328,9 @@ final class SchoolsTapTests: XCTestCase {
         let home = row("Brackenfell Elementary", in: app)
         expect(lost, State.tappable, "Settings lists both schools")
         let stood: CGRect = lost.frame
-        lost.swipeLeft()
-        let delete = button("Delete", in: app)
-        expect(delete, State.tappable, "the flick uncovers the row's Delete button")
+        let delete = draw(aside: lost, in: app, "the flick uncovers the row's Delete button") {
+            lost.swipeLeft()
+        }
         XCTAssertTrue(lost.exists, "and takes nothing off")
         XCTAssertGreaterThan(delete.frame.midX, app.frame.midX, "the button is at the row's end")
         XCTAssertEqual(delete.frame.midY, stood.midY, accuracy: stood.height / 2, "of this row")
@@ -492,7 +492,7 @@ extension SchoolsTapTests {
         XCTAssertTrue(screen == "myschool" || !more.contains("-tour.fixture"), "a fixture goes with My School alone")
         XCUIDevice.shared.appearance = XCUIDevice.Appearance.light
         let app = XCUIApplication()
-        app.launchArguments = ["-tour.screen", screen, "-tour.name", name, "-tour.schools", schools] + more
+        app.launchArguments = ["-tour.screen", screen, "-tour.name", name, "-tour.schools", schools, "-tour.finger", "told"] + more
         app.launchAndDraw()
         return app
     }
@@ -571,16 +571,52 @@ extension SchoolsTapTests {
         one.tap()
     }
 
-    /// The Delete button of a row, once a finger has drawn the row aside. Not `swipeLeft`, a flick of a tenth of a second,
-    /// which once left the row where it was on a busy simulator and which has a test of its own (`testAFlickUncoversDelete`). This finger
-    /// is slow and rests at the end.
+    /// The Delete button of a row, once a slow finger has drawn the row aside and rested at the end. A flick has a test of its own
+    /// (`testAFlickUncoversDelete`).
     @MainActor
     private func uncover(_ row: XCUIElement, in app: XCUIApplication) -> XCUIElement {
-        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -120, dy: 0)), withVelocity: XCUIGestureVelocity.slow, thenHoldForDuration: 0.3)
+        draw(aside: row, in: app, "the row drawn aside has its Delete button") {
+            let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -120, dy: 0)), withVelocity: XCUIGestureVelocity.slow, thenHoldForDuration: 0.3)
+        }
+    }
+
+    /// Draws a row aside by the finger given, and gives its Delete button. The app tells how long it took to hear that the finger was on its
+    /// way (Tour/TourFinger.swift). A finger it heard of in time must do it, the first time. One it heard of only after 0.3 seconds or more
+    /// was no such finger to the app: it had rested on the row, and that holds a row that can be dragged to its place, in Apple's own list
+    /// too. That is a busy Mac's doing, and the finger is made again; late ten times, and the test fails.
+    @MainActor
+    private func draw(aside row: XCUIElement, in app: XCUIApplication, _ what: String, by finger: () -> Void) -> XCUIElement {
         let delete = button("Delete", in: app)
-        expect(delete, State.tappable, "the row drawn aside has its Delete button")
+        for turn in 1...10 {
+            let before = lastFinger(in: app)
+            finger()
+            var heard = lastFinger(in: app)
+            for _ in 1...20 where heard.count == before.count {
+                Thread.sleep(forTimeInterval: 0.5)
+                heard = lastFinger(in: app)
+            }
+            print("ui-read\tschools\tfinger \(turn): the app heard \(heard.count) in all, and of this one after \(heard.seconds) s")
+            XCTAssertGreaterThan(heard.count, before.count, "the app tells how late it heard the finger")
+            let late = heard.count > before.count && heard.seconds >= 0.3
+            if !late || turn == 10 || delete.waitForExistence(timeout: 3) {
+                break
+            }
+            XCTAssertTrue(row.exists, "a finger that rested takes nothing off")
+        }
+        expect(delete, State.tappable, what)
         return delete
+    }
+
+    /// How many fingers the app has heard, and how long it took to hear that the last was on its way.
+    @MainActor
+    private func lastFinger(in app: XCUIApplication) -> (count: Int, seconds: Double) {
+        let point = app.descendants(matching: XCUIElement.ElementType.any)["tour-finger"].firstMatch
+        let said = (point.exists ? point.value as? String ?? "" : "").split(separator: " ")
+        guard said.count == 2, let count = Int(said[0]), let seconds = Double(said[1]) else {
+            return (0, 0)
+        }
+        return (count, seconds)
     }
 
     /// Taps a field and types into it.

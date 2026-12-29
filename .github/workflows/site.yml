@@ -41,7 +41,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -77,7 +77,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -132,7 +132,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -166,7 +166,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -224,7 +224,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -268,7 +268,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: actions/setup-node@v7
         with:
@@ -326,7 +326,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       # setup-uv stopped publishing floating major tags after v7, so this pins
       # the v10.2.0 release commit instead.
@@ -383,7 +383,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -434,7 +434,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -491,7 +491,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -535,7 +535,7 @@ jobs:
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = caa0640e3312acea504a1c36439a5f62cb22657c ]
+          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
