@@ -14,7 +14,7 @@ import { areaFormat } from './copy-area';
 import { chanceCopy, chanceFormat } from './copy-chance';
 import { flightsCopy } from './copy-flights';
 import { tripsCopy } from './copy-trips';
-import { nearCopy, pagesCopy } from './copy-pages';
+import { findCopy, nearCopy, pagesCopy } from './copy-pages';
 import { modesCopy } from './copy-modes';
 import type { BaseInput, ReasonInput, Zones } from './copy-chance';
 import { format } from './copy-format';
@@ -4705,6 +4705,7 @@ ${aliases}
         copyLeaves(flightsCopy).length +
         copyLeaves(tripsCopy).length +
         copyLeaves(pagesCopy).length +
+        copyLeaves(findCopy).length +
         copyLeaves(nearCopy).length,
     );
     expect(scanned.svelte).toBeGreaterThan(0);

@@ -23,9 +23,11 @@
  * - /schools/ids/<key>.txt: the schools whose NCES ids start with <key> (slug.ts idKey: a public
  *   school's district, a private school's first 5 characters), one plain line a school with its
  *   latest status and chance as its page says them, so a tool that knows a school's id reads
- *   them, and its page's address, in one fetch (idLists). For tools too: no sitemap lists them.
+ *   them, and its page's address, in one fetch (idLists), a key with a letter in it under the
+ *   capital and the small one. For tools too: no sitemap lists them.
  * - /404.html, which GitHub Pages serves for any address with no file: how to find a school, and
- *   a small script that goes from a school's guessed address to its page (notFoundPage). It is
+ *   two small scripts that go from a school's guessed address to its page, or offer the pages
+ *   that were meant (notFoundPage, notFoundFinder). It is
  *   here, not in render.ts, so the pages' live refresh, which bundles render.ts, carries none of it.
  */
 
@@ -33,7 +35,7 @@ import { aboutCopy } from '../copy-about.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { findCopy, lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
 import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
@@ -44,6 +46,8 @@ import {
   idKey,
   idsPath,
   ABOUT_PATH,
+  SLUG_MAX,
+  slugOf,
   INDEX_PATH,
   NAME_KEY,
   namesPath,
@@ -297,17 +301,27 @@ export function idLine(school: SchoolEntry): string {
     .join(' | ');
 }
 
+/** The id files written, and their second copies: how many, and their bytes. */
+export interface IdListsFound extends ListsFound {
+  copies: number;
+  copyBytes: number;
+}
+
 /**
  * The id files: /schools/ids/<key>.txt for each key (slug.ts idKey) of `schools`, each school
- * once, in the order of their ids. Each file is handed to `write`; returns how many, the most
- * bytes one holds, and their bytes together.
+ * once, in the order of their ids. A key with a letter in it (some private schools') has its file
+ * under the small letter too, A1234.txt and a1234.txt: GitHub Pages tells the two apart, and tools
+ * write addresses in small letters. Each file is handed to `write`; returns how many, the most
+ * bytes one holds, and their bytes together, the copies counted apart.
  */
 export function idLists(
   schools: readonly SchoolEntry[],
   write: (file: string, text: string) => void,
-): ListsFound {
+): IdListsFound {
   const found = { files: 0, most: 0, bytes: 0 };
+  const copied = { files: 0, most: 0, bytes: 0 };
   const put = counted(write, found);
+  const putCopy = counted(write, copied);
   const by = new Map<string, SchoolEntry[]>();
   for (const school of schools) {
     const key = idKey(school.id);
@@ -319,9 +333,12 @@ export function idLists(
     const members = (by.get(key) ?? [])
       .slice()
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    put(idsPath(key), [lookupFormat.idsHeader(key), ...members.map(idLine), ''].join('\n'));
+    const text = [lookupFormat.idsHeader(key), ...members.map(idLine), ''].join('\n');
+    put(idsPath(key), text);
+    const small = key.toLowerCase();
+    if (small !== key) putCopy(idsPath(small), text);
   }
-  return found;
+  return { ...found, copies: copied.files, copyBytes: copied.bytes };
 }
 
 /**
@@ -391,15 +408,15 @@ export function llmsText(schools: number, states: number): string {
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day`,
     `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is`,
-    `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (lower case, letters and digits only, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
+    `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (small letters and digits only, never capitals, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
     `- [Search by name](https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=hollywood%20senior&state=ca): GET https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=<school name>&state=<two-letter state> answers JSON with each match's name, city, grades, page URL, latest status and snow day chance, each line with its Updated time`,
-    `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page`,
+    `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page. A letter in a private school's id can be capital or small in this file's address (A1234.txt or a1234.txt), but not in the address of the school's own page: take that from the line`,
     '',
     '## Addresses',
     '',
     `- A school: ${SITE}/schools/<state>/<name>-<NCES school id>/`,
     `- A district: ${SITE}/districts/<state>/<name>-<NCES district id>/`,
-    `- A state: ${SITE}/schools/<state>/`,
+    `- A state: ${SITE}/schools/<state>/ (its two letters, small: /schools/ca/)`,
     `- A state's private schools: ${SITE}/schools/<state>/private/`,
     `- A state's schools by name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
     `- A school on the live map: ${SITE}/?school=<NCES school id>`,
@@ -410,13 +427,129 @@ export function llmsText(schools: number, states: number): string {
 // The page for an address with none (404.html) --------------------------------------------
 
 /**
- * The 404 page's one script, by hand and small, so the page carries no bundle. At a school's
+ * The 404 page's own script, by hand and small, so the page carries no bundle. At a school's
  * address that is no page (/schools/<st>/<anything>-<id>/, or /schools/<st>/<id>/), with a public
  * school's 12-digit NCES id or a private school's 8 characters, it reads the id's file (slug.ts
  * idKey and idsPath) and goes to the page its line names, on this site. Anywhere else, and when
  * the file or the line is not there, it does nothing: the page's words say how to find a school.
  */
 export const NOT_FOUND_SCRIPT = String.raw`(function(){var m=/^\/schools\/[a-z]{2}\/(?:[^\/]*-)?([^\/-]+)\/?$/i.exec(location.pathname),id=m?m[1].toUpperCase():'';if(!/^(?:\d{12}|\d{8}|[A-Z]\d{7}|[A-Z]{2}\d{6})$/.test(id))return;fetch('${INDEX_PATH}ids/'+id.slice(0,id.length===12?${String(ID_KEY_PUBLIC)}:${String(ID_KEY_OTHER)})+'.txt').then(function(r){return r.ok?r.text():''}).then(function(t){t.split('\n').some(function(l){var f=l.split(' | ');if(f[0]!==id)return false;var p=new URL(f[f.length-1],location.href).pathname;if(p.indexOf('${INDEX_PATH}')===0&&p!==location.pathname)location.replace(p);return true})}).catch(function(){})})();`;
+
+/** Where the 404 page's second script is served (notFoundFinder), beside the pages' style sheet. */
+export const NOT_FOUND_FINDER = '/pages/not-found.js';
+
+/**
+ * The 404 page's second script, by hand, in a file of its own: from a guessed address it finds the
+ * page that was meant, in lists this site has, and sends nothing anywhere.
+ *
+ * - A state by its name or in capitals (/schools/missouri/, /schools/MO/) goes to its page.
+ * - A school's name without its id, or with a wrong one (/schools/ca/hollywood-senior-high/), is
+ *   looked up in the state's name list for its first two letters, with and without "The" (nameLists,
+ *   which also has a name that starts with "The" under both), and in the longer list a long one
+ *   points to. A district's is looked up in the state's page, which links every one of them.
+ * - Where exactly one has exactly that name, it goes there. Else it offers the five most like it,
+ *   at most: by the pairs of letters they share, the words that many schools have ("elementary",
+ *   "high") left out first, so "hollywood-high-school" finds Hollywood Senior High and no Hoover High.
+ * - An address whose id is right is left to NOT_FOUND_SCRIPT.
+ */
+export function notFoundFinder(
+  states: readonly { readonly code: string; readonly name: string }[],
+): string {
+  const codes: Record<string, string> = {};
+  for (const { code, name } of states) codes[slugOf(name)] = code.toLowerCase();
+  if ('district-of-columbia' in codes) codes['washington-dc'] = 'dc';
+  return String.raw`(async () => {
+const STATES = ${JSON.stringify(codes)};
+const WORDS = ${JSON.stringify([findCopy.meanOne, findCopy.mean])};
+const COMMON = /\b(the|of|and|at|schools?|elementary|elem|es|primary|middle|ms|junior|jr|senior|sr|high|hs|academy|public|private|district|unified|community|county|city|independent|consolidated|isd|usd)\b/g;
+const plain = (text) => text.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const read = (path) => fetch(path).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+const go = (path) => { if (path !== location.pathname) location.replace(path); };
+let parts;
+try { parts = decodeURIComponent(location.pathname).replace(/\.html?$/i, '').split('/').filter(Boolean); } catch { return; }
+const kind = /^schools?$/i.test(parts[0]) ? 'schools' : /^districts?$/i.test(parts[0]) ? 'districts' : '';
+if (!kind || parts.length < 2 || parts.length > 3) return;
+const place = plain(parts[1]);
+const state = Object.values(STATES).includes(place) ? place : Object.hasOwn(STATES, place) ? STATES[place] : '';
+if (!state) return;
+const home = '/schools/' + state + '/';
+if (parts.length === 2) return go(home);
+const asked = plain(parts[2]);
+if (asked === 'private') return go(home + 'private/');
+const id = (/(?:^|-)(\d{12}|[a-z]{0,2}\d{5,8})$/.exec(asked) || ['', ''])[1];
+const want = asked.slice(0, asked.length - id.length).slice(0, ${String(SLUG_MAX + 1)}).replace(/-+$/, '');
+const found = new Map();
+if (kind === 'schools') {
+  if (id) {
+    const key = id.toUpperCase();
+    const lines = await read('${INDEX_PATH}ids/' + key.slice(0, key.length === 12 ? ${String(ID_KEY_PUBLIC)} : ${String(ID_KEY_OTHER)}) + '.txt');
+    if (lines.includes('\n' + key + ' | ')) return;
+  }
+  const look = async (name, length) => {
+    const key = name.slice(0, length);
+    const lines = (await read(home + 'names/' + key + '.txt')).split('\n').slice(1);
+    for (const line of lines) {
+      const [school, town, ...rest] = line.split(' | ');
+      const page = rest.pop();
+      if (page) found.set(new URL(page, location.href).pathname, [school, town]);
+    }
+    const next = name.slice(0, length + 1).toUpperCase() + ': ';
+    if (name.length > length && lines.some((line) => line.startsWith(next))) await look(name, length + 1);
+  };
+  const names = [want, want.replace(/^the-/, ''), want.replace(/-and-/g, '-')].map((name) => name.replace(/-/g, ''));
+  for (const name of new Set(names)) if (name) await look(name, ${String(NAME_KEY)});
+} else {
+  const page = new DOMParser().parseFromString(await read(home), 'text/html');
+  for (const link of page.querySelectorAll('a[href^="/districts/"]')) {
+    const town = link.querySelector('small');
+    found.set(link.getAttribute('href'), [link.querySelector('span').firstChild.data, town ? town.textContent : '']);
+  }
+}
+const pages = [...found].filter(([path]) => path.startsWith('/' + kind + '/' + state + '/')).map(([path, [name, town]]) => {
+  const folder = path.split('/')[3];
+  const cut = folder.lastIndexOf('-');
+  return { path, name, town, slug: folder.slice(0, cut), id: folder.slice(cut + 1) };
+});
+const same = pages.filter((page) => id && page.id === id);
+const exact = same.length ? same : pages.filter((page) => page.slug === want);
+if (exact.length === 1) return go(exact[0].path);
+const pairs = (text) => { const all = text.replace(/-/g, ''); return [...all].map((_, i) => all.slice(i, i + 2)).slice(0, Math.max(1, all.length - 1)); };
+const alike = (a, b) => {
+  const left = pairs(b);
+  const total = pairs(a).length + left.length;
+  let shared = 0;
+  for (const pair of pairs(a)) { const at = left.indexOf(pair); if (at >= 0) { left.splice(at, 1); shared++; } }
+  return (2 * shared) / total;
+};
+const own = (text) => { const left = text.replace(COMMON, ''); return /[a-z0-9]/.test(left) ? left : text; };
+const best = pages.map((page) => ({ ...page, own: alike(own(want), own(page.slug)), all: alike(want, page.slug) }))
+  .filter((page) => page.own >= 0.5)
+  .sort((a, b) => b.own + b.all / 4 - a.own - a.all / 4 || (a.name + a.town < b.name + b.town ? -1 : 1)).slice(0, ${String(OFFERED_MOST)});
+if (!best.length) return;
+const make = (tag, text) => { const element = document.createElement(tag); element.textContent = text; return element; };
+const list = make('ul', '');
+list.className = 'rows go';
+list.setAttribute('role', 'list');
+for (const page of best) {
+  const link = make('a', '');
+  link.href = page.path;
+  const words = make('span', page.name);
+  if (page.town) { words.append(make('span', ', '), make('small', page.town)); }
+  link.append(words);
+  const item = make('li', '');
+  item.append(link);
+  list.append(item);
+}
+const offer = make('div', '');
+offer.setAttribute('role', 'status');
+document.querySelector('h1').after(offer);
+offer.append(make('h2', WORDS[best.length > 1 ? 1 : 0]), list);
+})();
+`;
+}
+
+/** How many pages the finder offers at most. */
+const OFFERED_MOST = 5;
 
 /** A link, as the pages write one. */
 function anchor(path: string, text: string): string {
@@ -427,7 +560,7 @@ function anchor(path: string, text: string): string {
  * The site's page for an address it has no page at (GitHub Pages serves 404.html for each one):
  * in its markup, for a reader that runs no script, how to find a school: a person the live map
  * first, then the list of states; under them, for tools, the address patterns by name and by NCES
- * id. With a script, NOT_FOUND_SCRIPT. Not indexed.
+ * id. With a script, NOT_FOUND_SCRIPT and notFoundFinder. Not indexed.
  */
 export function notFoundPage(css: string): string {
   const patterns = [lookupFormat.notFoundByName(SITE), lookupFormat.notFoundById(SITE)];
@@ -446,7 +579,7 @@ export function notFoundPage(css: string): string {
     `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
     `<p>${escapeHtml(pagesCopy.notFoundTools)}</p>`,
     `<ul>${patterns.map((pattern) => `<li>${escapeHtml(pattern)}</li>`).join('')}</ul></main>`,
-    `<script>${NOT_FOUND_SCRIPT}</script>`,
+    `<script>${NOT_FOUND_SCRIPT}</script><script src="${NOT_FOUND_FINDER}" defer></script>`,
     '</body></html>\n',
   ].join('');
 }

@@ -790,6 +790,17 @@ test.describe('first paint, before any script', () => {
       expect(legend.x, where).toBe(16);
       expect(viewport.height - (legend.y + legend.height), where).toBe(16);
       expect(legend.x + legend.width, where).toBeLessThanOrEqual(viewport.width - 16 - 28 - 8);
+
+      // The words for a reader without scripts: one scroll below that screen, no wider than it.
+      const words = await box(page, '.plain-words');
+      expect(words.y, where).toBe(viewport.height);
+      expect(words.x + words.width, where).toBeLessThanOrEqual(viewport.width);
+      const room = await page.evaluate(() => ({
+        height: document.documentElement.scrollHeight,
+        width: document.documentElement.scrollWidth,
+      }));
+      expect(room.height, where).toBeGreaterThanOrEqual(words.y + words.height);
+      expect(room.width, where).toBe(viewport.width);
       const keys = await page
         .locator('ul.legend li')
         .evaluateAll((items) =>
@@ -1055,6 +1066,8 @@ test.describe('handover to the WebGL map', () => {
       await expect(page.locator('main.stage')).toHaveCount(1);
       await expect(page.locator('[data-static-shell]')).toHaveCount(0);
       await expect(page.locator('svg.still')).toHaveCount(1);
+      // With it went the words for a reader without scripts, which never showed.
+      await expect(page.locator('.plain-words')).toHaveCount(0);
       const before = await gray(await page.screenshot());
 
       mapChunk.release();

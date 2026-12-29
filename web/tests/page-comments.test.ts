@@ -3,7 +3,14 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import indexHtml from '../index.html?raw';
-import { dropComments, joinLines, leanScript } from '../tools/page-comments.ts';
+import { leanLines } from '../tools/lean-lines.ts';
+import {
+  dropComments,
+  joinLines,
+  leanBody,
+  leanScript,
+  leanStyle,
+} from '../tools/page-comments.ts';
 
 /** The map's built page without what is there for its readers alone (tools/page-comments.ts). */
 describe('the page without its comments', () => {
@@ -68,5 +75,74 @@ describe('the page without its comments', () => {
     ]) {
       expect(joinLines(`<p>\n${kept}\n</p>`)).toBe(`<p> ${kept} </p>`);
     }
+  });
+});
+
+/** Every step a path draws, whichever way it goes, in order of their ends: what a stroke shows. */
+function drawn(d: string): string[] {
+  const steps: string[] = [];
+  let [x, y] = [0, 0];
+  for (const [, letter = '', rest = ''] of d.matchAll(/([MmlL])([^MmlL]*)/gu)) {
+    const numbers = (rest.match(/-?\d+/gu) ?? []).map(Number);
+    for (let i = 0; i < numbers.length; i += 2) {
+      const from = `${String(x)},${String(y)}`;
+      const [dx = 0, dy = 0] = numbers.slice(i, i + 2);
+      if (letter === 'M' && i === 0) [x, y] = [dx, dy];
+      else [x, y] = [x + dx, y + dy];
+      // The first pair of an "m" moves; every other pair draws.
+      if (letter === 'l' || i > 0) steps.push([from, `${String(x)},${String(y)}`].sort().join(' '));
+    }
+  }
+  return steps.sort();
+}
+
+describe('the still’s state lines in fewer characters (tools/lean-lines.ts)', () => {
+  it('draws every line the page has, and no other', () => {
+    const d = /class="still-state"\s+d="([^"]+)"/u.exec(indexHtml)?.[1] ?? '';
+    expect(drawn(d).length).toBeGreaterThan(200);
+    const lean = leanLines(d);
+    expect(drawn(lean)).toEqual(drawn(d));
+    expect(lean.length).toBeLessThan(d.length);
+  });
+
+  it('joins lines that meet, turned round where that helps, and leaves any other path alone', () => {
+    const d = 'M10 10l5 0 0 5M30 30l-15-15M100 100l-1 1';
+    expect(drawn(leanLines(d))).toEqual(drawn(d));
+    expect(leanLines(d).match(/m/gu)).toHaveLength(2);
+    for (const other of ['M1 2l3 4z', 'M1 2c1 2 3 4 5 6', 'M1.5 2l3 4', 'M1 2l3 4 5', '']) {
+      expect(leanLines(other)).toBe(other);
+    }
+  });
+});
+
+describe('the body and the style with nothing in them that says nothing', () => {
+  it('reads as the same page: each element, its attributes and its words', () => {
+    // The still's lines, which leanLines writes anew, are the test above's.
+    const page = joinLines(dropComments(indexHtml)).replace(
+      /(class="still-state" d=")[^"]+/u,
+      '$1',
+    );
+    const lean = leanBody(page);
+    expect(lean.length).toBeLessThan(page.length);
+    expect(lean.slice(0, lean.indexOf('<body'))).toBe(page.slice(0, page.indexOf('<body')));
+    const parsed = (html: string): string =>
+      new DOMParser().parseFromString(html, 'text/html').documentElement.outerHTML;
+    expect(parsed(lean)).toBe(parsed(page));
+  });
+
+  it('keeps a value that needs its quotes, a shape that closes itself, and a script as it is', () => {
+    const at = (html: string): string => leanBody(`<body>${html}</body>`);
+    expect(at('<p class="a b" id="c" >x</p>')).toBe('<body><p class="a b" id=c>x</p></body>');
+    expect(at('<use href="#still-land"/>')).toBe('<body><use href=#still-land /></body>');
+    const script = '<script>var a = \'<p class="b">\';</script>';
+    expect(at(script)).toBe(`<body>${script}</body>`);
+    expect(leanBody('<p class="b">')).toBe('<p class="b">');
+  });
+
+  it('drops the two properties nothing reads, and keeps them where something does', () => {
+    const both = ':root{--lightningcss-light: ;--lightningcss-dark:initial;color:red}';
+    expect(leanStyle(both)).toBe(':root{color:red}');
+    const used = `${both}a{color:var(--lightningcss-light,#fff)}`;
+    expect(leanStyle(used)).toBe(used);
   });
 });

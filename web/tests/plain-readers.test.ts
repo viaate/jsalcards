@@ -1,0 +1,303 @@
+/**
+ * What the site gives a reader that runs no script and keeps a page's words alone, as the fetch
+ * tools of AI assistants do: every kind of page has words of its own in its markup, the front page
+ * names the ways to find a school, and the page for a wrong address finds the school that was
+ * meant. The school pages are built over a made-up directory (fixtures/made-up.ts).
+ */
+import { runInNewContext } from 'node:vm';
+
+import { describe, expect, it } from 'vitest';
+
+import indexHtml from '../index.html?raw';
+import { copy } from '../src/copy';
+import { findCopy, findFormat } from '../src/copy-pages';
+import { frontLinksCopy } from '../src/copy-front-links';
+import { waitlistCopy } from '../src/copy-waitlist';
+import { buildPages, EXAMPLE_ID } from '../src/pages/build';
+import type { PagesSummary } from '../src/pages/build';
+import { NOT_FOUND_FINDER, NOT_FOUND_SCRIPT } from '../src/pages/site-files';
+import { idKey, idsPath, nameKey, namesPath, schoolPath } from '../src/pages/slug';
+import { pageCopy, renderHtmlCopy } from '../tools/html-copy';
+import { idsOf, madeInputs } from './fixtures/made-up';
+import type { World } from './fixtures/made-up';
+
+/** Made-up districts and schools of Kansas (ids 20…) and Missouri (29…), and private schools. */
+const WORLD: World = {
+  districts: [
+    { id: '2000001', name: 'Alder Valley' },
+    { id: '2000002', name: 'Birch Creek Unified' },
+    { id: '2900003', name: 'Cedar Falls' },
+  ],
+  schools: [
+    { name: 'Alder Valley High', district: 0 },
+    { name: 'Alder Valley Elementary', district: 0 },
+    { name: 'Maple Elementary', district: 0, city: 'Easton' },
+    { name: 'Maple Elementary', district: 1, city: 'Weston' },
+    { name: 'The Quill School', district: 1 },
+    { name: 'Quarry Hill Middle', district: 1 },
+    { name: 'Quarry Lake Middle', district: 1 },
+    { name: 'Quarry Road Middle', district: 1 },
+    { name: 'Quarry Bridge Middle', district: 1 },
+    { name: 'Quarry Park Middle', district: 1 },
+    { name: 'Quarry Point Middle', district: 1 },
+    { name: 'Cedar Falls High', district: 2 },
+    { name: 'Fern Hollow Academy', district: null },
+  ],
+};
+const MORNING = '2026-12-01T12:10:00Z';
+const TODAY = '2026-12-01';
+
+const files = new Map<string, string>();
+const summary: PagesSummary = buildPages(
+  madeInputs(WORLD, MORNING, { [TODAY]: [{ school: 0, status: 0 }] }),
+  (file, text) => files.set(file, text),
+);
+const fileOf = (path: string): string => files.get(path.slice(1)) ?? '';
+const pathOf = (name: string): string => {
+  const page = new RegExp(`/${name.toLowerCase().replaceAll(' ', '-')}-[^/-]+/index\\.html$`, 'u');
+  const file = [...files.keys()].find((each) => page.test(each));
+  if (file === undefined) throw new Error(`no page of ${name}`);
+  return `/${file.replace(/index\.html$/u, '')}`;
+};
+
+/** The front page as the open site serves it: its words in, the waitlist's part left out. */
+const front = renderHtmlCopy(
+  indexHtml,
+  pageCopy(copy, waitlistCopy, undefined, frontLinksCopy),
+).replace(/<!-- waitlist:on:start -->[\s\S]*?<!-- waitlist:on:end -->/gu, '');
+
+/** What takes no part in a page's own words. */
+const LEFT_OUT = 'script, style, noscript, template, svg, header, footer, nav';
+
+/** The small reader: a page's own markup, no script run, without what is around the words. */
+function read(html: string): HTMLElement {
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  for (const element of body.querySelectorAll(LEFT_OUT)) element.remove();
+  return body;
+}
+
+const count = (text: string): number =>
+  (text.match(/[\p{L}\p{N}][\p{L}\p{N}’'.,:/-]*/gu) ?? []).length;
+
+/** The words of a page, and those of its sentences: its paragraphs' alone, no list of links. */
+function wordsOf(html: string): { all: number; said: number } {
+  const body = read(html);
+  const said = [...body.querySelectorAll('p')].map((p) => p.textContent).join('\n');
+  return { all: count(body.textContent), said: count(said) };
+}
+
+describe('the words a plain reader gets', () => {
+  // Words in all, and in sentences; the front page and /schools/ had some twenty and none.
+  const KINDS: readonly (readonly [kind: string, html: () => string, all: number, said: number])[] =
+    [
+      ['the front page', () => front, 120, 110],
+      ['/about/', () => fileOf('/about/index.html'), 200, 150],
+      ['/schools/', () => fileOf('/schools/index.html'), 90, 80],
+      ['a state', () => fileOf('/schools/ks/index.html'), 30, 10],
+      ['a state’s private schools', () => fileOf('/schools/ks/private/index.html'), 12, 5],
+      ['a district', () => fileOf(`${pathOf('Alder Valley')}index.html`), 60, 20],
+      ['a school', () => fileOf(`${pathOf('Alder Valley High')}index.html`), 60, 20],
+      ['the page for a wrong address', () => fileOf('/404.html'), 80, 20],
+    ];
+  it.each(KINDS)('%s has words of its own', (_kind, html, all, said) => {
+    const words = wordsOf(html());
+    expect(words.all).toBeGreaterThanOrEqual(all);
+    expect(words.said).toBeGreaterThanOrEqual(said);
+  });
+
+  it('a list by name, a list by id and the guide say what they are in plain text', () => {
+    expect(count(fileOf('/schools/ks/names/al.txt'))).toBeGreaterThan(30);
+    expect(count(fileOf('/schools/ids/2000001.txt'))).toBeGreaterThan(50);
+    expect(count(fileOf('/llms.txt'))).toBeGreaterThan(700);
+  });
+});
+
+describe('the front page for a reader that runs no script (index.html .plain-words)', () => {
+  const words = read(front).querySelector('.plain-words');
+  const said = (words?.textContent ?? '').replace(/\s+/gu, ' ');
+  const links = [...(words?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href') ?? '');
+
+  it('says what the site is and what a school’s page gives', () => {
+    expect(said).toContain('free live map of school closings');
+    expect(said).toContain('its latest status and its chance of no school');
+    expect(said).toContain('the time each was updated');
+  });
+
+  it('names the three ways to find a school, each with a link to follow', () => {
+    expect(said).toContain('pick its state, then its district');
+    expect(said).toContain(
+      '/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters',
+    );
+    expect(said).toContain('/schools/ids/<first seven digits of the id>.txt');
+    const example = schoolPath('CA', 'Hollywood Senior High', EXAMPLE_ID);
+    expect(links).toEqual([
+      example,
+      '/schools/',
+      namesPath('CA', nameKey('Hollywood Senior High')),
+      idsPath(idKey(EXAMPLE_ID)),
+      '/about/',
+      '/llms.txt',
+    ]);
+    // The guide has the same example.
+    expect(fileOf('/llms.txt')).toContain(`https://snowlightmap.com${example}`);
+  });
+
+  it('has a class no part of the app has, so its style touches nothing else', () => {
+    const sources = import.meta.glob<string>('../src/**/*.{svelte,ts}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    });
+    for (const [file, source] of Object.entries(sources)) {
+      if (/copy-front-links|pages\/build/u.test(file)) continue;
+      expect(source.includes('plain-words'), file).toBe(false);
+    }
+  });
+
+  it('is in no search engine’s snippet, goes with the static shell, and shows only without scripts', () => {
+    expect(words?.hasAttribute('data-nosnippet')).toBe(true);
+    expect(words?.closest('[data-static-shell]')).not.toBeNull();
+    const css = /<style>([\s\S]*?)<\/style>/u.exec(indexHtml)?.[1] ?? '';
+    expect(css).toMatch(/\n {6}\.plain-words \{\s*display: none;/u);
+    expect(css.slice(css.indexOf('@media (scripting: none)'))).toMatch(
+      /\.plain-words \{[^}]*display: block;/u,
+    );
+  });
+});
+
+describe('how to find a school, at the foot of /schools/', () => {
+  it('links one school’s page and the list its name is in, both there', () => {
+    const page = read(fileOf('/schools/index.html'));
+    expect([...page.querySelectorAll('h2')].at(-1)?.textContent).toBe(findCopy.heading);
+    const links = [...page.querySelectorAll('h2 ~ ul')].at(-1)?.querySelectorAll('a') ?? [];
+    // The example every page of the site uses is not in this directory, so its first school is it.
+    expect([...links].map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+      [pathOf('Alder Valley High'), 'Alder Valley High, Exampleton'],
+      ['/schools/ks/names/al.txt', findFormat.listIn('Kansas', 'al')],
+      ['/llms.txt', findCopy.guide],
+    ]);
+    expect(fileOf(`${pathOf('Alder Valley High')}index.html`)).not.toBe('');
+    expect(fileOf('/schools/ks/names/al.txt')).toContain('Alder Valley High');
+  });
+});
+
+describe('a private school’s id file (src/pages/site-files.ts idLists)', () => {
+  it('is there with its letter small too, the same file; a public school’s once', () => {
+    const id = idsOf(WORLD)[12] ?? '';
+    expect(id).toBe('A9900012');
+    const text = fileOf('/schools/ids/A9900.txt');
+    expect(text).toContain(`${id} | Fern Hollow Academy | `);
+    expect(fileOf('/schools/ids/a9900.txt')).toBe(text);
+    expect(summary).toMatchObject({
+      idFiles: 4,
+      idCopies: 1,
+      idCopyBytes: new TextEncoder().encode(text).length,
+    });
+  });
+});
+
+/** Runs the finder of the page for a wrong address at `pathname`, over the made-up site's files. */
+async function finds(
+  pathname: string,
+): Promise<{ went: string | null; offered: string[]; heading: string }> {
+  let went: string | null = null;
+  const page = new DOMParser().parseFromString(fileOf('/404.html'), 'text/html');
+  const ran: unknown = runInNewContext(fileOf(NOT_FOUND_FINDER), {
+    document: page,
+    DOMParser,
+    URL,
+    location: {
+      pathname,
+      href: `https://snowlightmap.com${pathname}`,
+      replace: (to: string) => {
+        went = to;
+      },
+    },
+    fetch: (path: string) => {
+      // Its own site's files alone, and nothing of the address but the folder and the list.
+      expect(path).toMatch(
+        /^\/schools\/(?:[a-z]{2}\/(?:names\/[a-z0-9]+\.txt)?|ids\/[A-Z0-9]+\.txt)$/u,
+      );
+      const text = files.get(path.endsWith('/') ? `${path.slice(1)}index.html` : path.slice(1));
+      return Promise.resolve({ ok: text !== undefined, text: () => Promise.resolve(text ?? '') });
+    },
+  });
+  await ran;
+  return {
+    went,
+    offered: [...page.querySelectorAll('h1 + [role="status"] a')].map(
+      (a) => a.getAttribute('href') ?? '',
+    ),
+    heading: page.querySelector('h1 + [role="status"] h2')?.textContent ?? '',
+  };
+}
+
+describe('the page for a wrong address finds the page that was meant (notFoundFinder)', () => {
+  it.each([
+    ['a school’s name without its id', '/schools/ks/alder-valley-high/', 'Alder Valley High'],
+    ['with no slash at its end', '/schools/ks/alder-valley-high', 'Alder Valley High'],
+    ['with a wrong id', '/schools/ks/alder-valley-high-200000199999/', 'Alder Valley High'],
+    ['in capitals', '/Schools/KS/Alder-Valley-High/', 'Alder Valley High'],
+    ['under the state’s whole name', '/schools/kansas/alder-valley-high/', 'Alder Valley High'],
+    ['a name that starts with "The"', '/schools/ks/the-quill-school/', 'The Quill School'],
+    ['a private school’s', '/schools/ks/fern-hollow-academy/', 'Fern Hollow Academy'],
+    ['a district’s name', '/districts/ks/birch-creek-unified/', 'Birch Creek Unified'],
+    ['a district’s under its state’s name', '/districts/missouri/cedar-falls/', 'Cedar Falls'],
+  ])('goes straight to the page of %s', async (_what, asked, name) => {
+    expect(await finds(asked)).toEqual({ went: pathOf(name), offered: [], heading: '' });
+  });
+
+  it.each([
+    ['/schools/missouri/', '/schools/mo/'],
+    ['/schools/MO/', '/schools/mo/'],
+    ['/schools/Kansas', '/schools/ks/'],
+    ['/schools/KS/private/', '/schools/ks/private/'],
+  ])('goes from %s to %s', async (asked, to) => {
+    expect((await finds(asked)).went).toBe(to);
+  });
+
+  it('offers the likely ones where the name is not exact, or more than one has it', async () => {
+    // Without its "The" it is not exactly the name, but it is found.
+    expect(await finds('/schools/ks/quill-school/')).toEqual({
+      went: null,
+      offered: [pathOf('The Quill School')],
+      heading: findCopy.meanOne,
+    });
+    expect((await finds('/schools/ks/alder-valley-senior-high-school/')).offered[0]).toBe(
+      pathOf('Alder Valley High'),
+    );
+    const maples = await finds('/schools/ks/maple-elementary/');
+    expect(maples.went).toBeNull();
+    expect(maples.offered).toHaveLength(2);
+    expect(maples.heading).toBe(findCopy.mean);
+    // Never more than five: six here start alike.
+    expect((await finds('/schools/ks/quarry-middle/')).offered).toHaveLength(5);
+  });
+
+  it('stays, and offers nothing, where nothing is like it or the address is none of ours', async () => {
+    for (const asked of [
+      '/schools/ks/zzyzx-prep/',
+      '/schools/atlantis/alder-valley-high/',
+      '/schools/ks/names/al.txt',
+      '/alder-valley-high/',
+      '/schools/',
+      '/%E0%A4%A',
+    ]) {
+      expect(await finds(asked), asked).toEqual({ went: null, offered: [], heading: '' });
+    }
+  });
+
+  it('leaves a right id to the page’s first script, so only one of the two goes', async () => {
+    const id = idsOf(WORLD)[0] ?? '';
+    expect(fileOf('/404.html')).toContain(
+      `<script>${NOT_FOUND_SCRIPT}</script><script src="${NOT_FOUND_FINDER}" defer></script>`,
+    );
+    expect((await finds(`/schools/ks/some-other-name-${id}/`)).went).toBeNull();
+  });
+
+  it('is small, and calls no other site', () => {
+    const script = fileOf(NOT_FOUND_FINDER);
+    expect(script.length).toBeLessThan(8_000);
+    expect(script).not.toMatch(/https?:|sendBeacon|XMLHttpRequest|localStorage|cookie/u);
+  });
+});

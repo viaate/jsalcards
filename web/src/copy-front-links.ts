@@ -9,7 +9,7 @@
 import { copy } from './copy.ts';
 import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
-import { pagesCopy } from './copy-pages.ts';
+import { findCopy, pagesCopy } from './copy-pages.ts';
 
 export const frontLinksCopy = Object.freeze({
   /** To /schools/, the list of every state, its districts and its schools. */
@@ -18,6 +18,21 @@ export const frontLinksCopy = Object.freeze({
   how: legalLinksCopy.how,
   /** To /about/, the page that says what the site is (copy-about.ts). */
   about: aboutCopy.heading,
+  /**
+   * What the page says to a reader that runs no script (index.html's .plain-words): what the site is, and
+   * the three ways to find a school, each followed by a link. The same facts as /about/ and
+   * /llms.txt (pages/site-files.ts), and no digit in them (index.html says why).
+   */
+  what: aboutCopy.description,
+  page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. On weekends and breaks, it says when the next chance shows. Example:',
+  pageOne: 'A school’s page',
+  find: 'To find a school, pick its state, then its district:',
+  byName:
+    'Apps and other tools can find a school by name at snowlightmap.com/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters. Example:',
+  byNameOne: 'A list by name',
+  byId: 'Or by its id from nces.ed.gov at snowlightmap.com/schools/ids/<first seven digits of the id>.txt, or the first five characters for a private school. Each line ends with the school’s page. Example:',
+  byIdOne: 'A list by id',
+  guide: findCopy.guide,
   /** The site's other name, for a search engine alone (index.html's WebSite block). */
   mapName: aboutCopy.mapName,
   /**

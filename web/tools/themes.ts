@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { Plugin } from 'vite';
 
 import { themeRules } from '../src/theme/css.ts';
-import { PAGE_THEMES_ID, type PageTheme, type PageThemes } from '../src/theme/page.ts';
+import { PAGE_THEMES_ID, shortRules, type PageTheme, type PageThemes } from '../src/theme/page.ts';
 import {
   SNOWBALL_FONT,
   SNOWBALL_FONT_FILES,
@@ -82,9 +82,16 @@ export function pageThemes(
   );
 }
 
-/** The page's themes as the JSON index.html carries, safe inside a <script>. */
+/**
+ * The page's themes as the JSON index.html carries, their rules short (src/theme/page.ts
+ * shortRules), safe inside a <script>.
+ */
 export function pageThemesJson(themes: PageThemes): string {
-  return JSON.stringify(themes).replace(/</g, '\\u003c');
+  const short = Object.entries(themes).map(([id, theme]) => [
+    id,
+    theme?.rules === undefined ? theme : { ...theme, ...shortRules(id, theme.rules) },
+  ]);
+  return JSON.stringify(Object.fromEntries(short)).replace(/</g, '\\u003c');
 }
 
 /** index.html's empty block, which the build fills, however it is laid out. */

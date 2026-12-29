@@ -12,7 +12,7 @@
 import { copy } from '../copy.ts';
 import type { StatusKey } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { findCopy, findFormat, listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
@@ -806,6 +806,14 @@ export function row(path: string, name: string, small: string | null, right: str
 }
 
 /**
+ * A row of a name alone in a state's long lists, with the pause other rows have. A reader that
+ * keeps only a page's sentences drops a list of links with no comma in it, and with it the page.
+ */
+function nameRow(path: string, name: string): string {
+  return `<li><a href="${escapeHtml(path)}"><span>${escapeHtml(listName(name))}${PAUSE}</span></a></li>`;
+}
+
+/**
  * Rows in a list; "go" gives each the arrow of a row that opens another page. Safari takes a list
  * without bullets for no list, unless its role says so.
  */
@@ -834,7 +842,8 @@ function pageRows(pages: readonly ListedPage[], posted: ReadonlyMap<string, Firs
   return rowList(
     pages.map(({ path, name, town }) => {
       const first = posted.get(path);
-      if (first === undefined) return row(path, name, town, '');
+      if (first === undefined)
+        return town === null ? nameRow(path, name) : row(path, name, town, '');
       const { says, some } = rowSays(first.posts);
       return row(path, name, smallLine(town, some, format.day(first.day)), saidMarkup(says));
     }),
@@ -999,6 +1008,39 @@ export function privatePage(state: StateEntry, css: string): string {
   return page({ ...frame, folds: true, jsonLd, body }, css);
 }
 
+/** The school whose page stands for every other's at the foot of /schools/, and its list. */
+export interface ExampleSchool {
+  readonly path: string;
+  readonly name: string;
+  readonly town: string;
+  /** Its state's name, and the address and the first letters of the name list it is in. */
+  readonly state: string;
+  readonly namesPath: string;
+  readonly start: string;
+}
+
+/**
+ * The foot of /schools/: how to get from here to a school's page. The list above is links alone,
+ * which a tool that takes a page's sentences reads as nothing. No <section> around it: one such
+ * tool (readability) drops a section with this many links in so few words.
+ */
+function findSchool({ path, name, town, state, namesPath, start }: ExampleSchool): string {
+  return [
+    `<h2>${escapeHtml(findCopy.heading)}</h2>`,
+    `<p>${escapeHtml(findCopy.pick)}</p>`,
+    `<p>${escapeHtml(findCopy.address)}</p>`,
+    `<p>${escapeHtml(findCopy.tools)}</p>`,
+    rowList(
+      [
+        row(path, name, town, ''),
+        row(namesPath, findFormat.listIn(state, start), null, ''),
+        row('/llms.txt', findCopy.guide, null, ''),
+      ],
+      true,
+    ),
+  ].join('');
+}
+
 /** The clock /schools/ tells its time by: most of the country's schools keep it. */
 const INDEX_ZONE = 'America/New_York';
 
@@ -1008,7 +1050,12 @@ const INDEX_ZONE = 'America/New_York';
  * their names alone. Where none has anything, a sentence says so at the top, for the latest day any of them
  * speaks of: from 3 PM on in the east that is tomorrow, while the west still has today.
  */
-export function indexPage(states: readonly StateEntry[], schools: number, css: string): string {
+export function indexPage(
+  states: readonly StateEntry[],
+  schools: number,
+  example: ExampleSchool | null,
+  css: string,
+): string {
   const frame = {
     path: INDEX_PATH,
     title: pagesFormat.indexTitle(),
@@ -1047,6 +1094,7 @@ export function indexPage(states: readonly StateEntry[], schools: number, css: s
     AREA_BUTTON,
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
     list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
+    example === null ? '' : findSchool(example),
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);
 }

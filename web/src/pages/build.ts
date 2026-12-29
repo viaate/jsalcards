@@ -62,6 +62,7 @@ import {
 } from './render.ts';
 import type {
   DistrictEntry,
+  ExampleSchool,
   NearbyEntry,
   NearDistrict,
   SchoolEntry,
@@ -71,6 +72,8 @@ import {
   ABOUT_PATH,
   districtPath,
   INDEX_PATH,
+  nameKey,
+  namesPath,
   privatePath,
   schoolPath,
   statePath,
@@ -79,6 +82,8 @@ import {
   idLists,
   llmsText,
   nameLists,
+  NOT_FOUND_FINDER,
+  notFoundFinder,
   notFoundPage,
   openRobots,
   sitemapFiles,
@@ -124,6 +129,26 @@ export interface RawInputs {
   readonly over?: () => boolean;
 }
 
+/** The school whose page the front page links as its example (index.html .plain-words). */
+export const EXAMPLE_ID = '062271003088';
+
+/** The example at the foot of /schools/: that school, or the first there is where it is gone. */
+function exampleOf(schools: readonly SchoolEntry[]): ExampleSchool | null {
+  const school = schools.find(({ id }) => id === EXAMPLE_ID) ?? schools[0];
+  if (school === undefined) return null;
+  const { path, name, state } = school;
+  const stateName = STATE_NAMES.get(state) ?? state;
+  const start = nameKey(name);
+  return {
+    path,
+    name,
+    town: school.city ?? stateName,
+    state: stateName,
+    namesPath: namesPath(state, start),
+    start,
+  };
+}
+
 /** What the build wrote, for its log and the tests. */
 export interface PagesSummary {
   readonly schools: number;
@@ -148,6 +173,9 @@ export interface PagesSummary {
   readonly idFiles: number;
   readonly idFileMost: number;
   readonly idFileBytes: number;
+  /** Their copies whose name has a small letter where the id has a capital, and those' bytes. */
+  readonly idCopies: number;
+  readonly idCopyBytes: number;
   /** Whether the school pages were written without "Near here", to keep the site in its size. */
   readonly nearLeftOut: boolean;
 }
@@ -717,7 +745,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
   write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
-  write(fileOf(INDEX_PATH), indexPage(states, schools.length, css));
+  write(fileOf(INDEX_PATH), indexPage(states, schools.length, exampleOf(schools), css));
   let privateLists = 0;
   for (const state of states) {
     write(fileOf(state.path), statePage(state, css));
@@ -756,6 +784,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   write('robots.txt', openRobots());
   write('llms.txt', llmsText(schools.length, states.length));
   write('404.html', notFoundPage(css));
+  write(NOT_FOUND_FINDER.slice(1), notFoundFinder(states));
 
   // Too large with everything in it: a deploy that never came would leave every page old, so the
   // part that is on 118,000 pages and on their districts' too goes from the schools' for this build.
@@ -785,6 +814,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     idFiles: ids.files,
     idFileMost: ids.most,
     idFileBytes: ids.bytes,
+    idCopies: ids.copies,
+    idCopyBytes: ids.copyBytes,
     nearLeftOut,
   };
 }
