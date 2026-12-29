@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DistrictSchoolView, DistrictView } from '../app/district';
-  import { panelPageShown } from '../app/page-link';
+  import { nameTab, panelPageShown } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -57,15 +57,11 @@
   $effect(() => {
     const { name, state, stateName, count } = view;
     if (name === '' || state === null || stateName === null) return;
-    const meta = document.querySelector('meta[name="description"]');
-    const title = document.title;
-    const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.districtTitle(name, state);
-    meta?.setAttribute('content', pagesFormat.districtDescription(name, stateName, count));
-    return () => {
-      document.title = title;
-      if (described !== null) meta?.setAttribute('content', described);
-    };
+    return nameTab(
+      view.page,
+      pagesFormat.districtTitle(name, state),
+      pagesFormat.districtDescription(name, stateName, count),
+    );
   });
 </script>
 
@@ -84,6 +80,7 @@
   busy={view.loading}
   loading={view.loading && view.name === ''}
   shows={view.id}
+  page={view.page}
   {onclose}
   {onsettle}
   bind:element

@@ -18,6 +18,7 @@ import {
 } from '@playwright/test';
 import { build, preview, type PreviewServer } from 'vite';
 
+import { addressOf } from './address';
 import { oldNames } from '../src/admin/tests/names';
 import { copy } from '../src/copy';
 import { accountCopy, adminCopy } from '../src/copy-account';
@@ -1799,7 +1800,7 @@ test.describe('a build with a directory', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('aside.detail')).toBeVisible();
-    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    expect(addressOf(page.url()).get('school')).toBe('410000100001');
     await expect(back).toBeFocused();
   }
 
@@ -1894,7 +1895,7 @@ test.describe('a build with a directory', () => {
     await page.keyboard.press('Escape');
     await expect(legal).toHaveCount(0);
     await expect(page.locator('aside.detail')).toBeVisible();
-    expect(new URL(page.url()).searchParams.get('school')).toBe('410000100001');
+    expect(addressOf(page.url()).get('school')).toBe('410000100001');
     await expect(menu).toBeFocused();
 
     // From Settings, over Settings: one Escape for each, the top one first.

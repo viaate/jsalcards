@@ -24,6 +24,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Page, Route } from
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
+import { addressOf } from './address';
 import { copy } from '../src/copy';
 import { partOf, partPath } from '../src/data/open-address';
 
@@ -536,7 +537,7 @@ test('the panel closed before the map is there: the map comes, and the rest with
   await expect(page.locator('aside.detail .number')).toHaveText('40%', WAIT);
   await page.locator('aside.detail').getByRole('button', { name: copy.detail.close }).click();
   await expect(page.locator('aside.detail')).toHaveCount(0);
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBeNull();
+  await expect.poll(() => addressOf(page.url()).get('school')).toBeNull();
   release();
   await expect(page.locator('.map.is-live')).toBeVisible(WAIT);
   await expect.poll(() => count(asked, /geo\/us-lines/), WAIT).toBeGreaterThan(0);

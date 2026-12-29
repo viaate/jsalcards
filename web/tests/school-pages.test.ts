@@ -409,7 +409,7 @@ describe('the page the map names for an open panel (src/app/page-link.ts)', () =
 });
 
 describe('a school page (src/pages/render.ts)', () => {
-  it('has the name, district, city and state, the map link and its canonical address', () => {
+  it('has the name, district, city and state, and its canonical address', () => {
     const files = build();
     const html = schoolOf(files, SHAWNEE_MISSION_EAST);
     const text = visible(html);
@@ -420,8 +420,6 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(pageOf(files, canonical.slice(SITE.length))).toBe(html);
     expect(html).toContain('<h1>Shawnee Mission East High</h1>');
     expect(text).toContain('Public school in Prairie Village, KS · Shawnee Mission');
-    expect(html).toContain('href="/?school=201164001574"');
-    expect(text).toContain('Open Shawnee Mission East High on the live map');
     expect(text).toContain('7500 Mission Rd Prairie Village, KS 66208');
     expect(text).toContain('Grades 9–12');
     expect(text).toContain('Students 1,737');
@@ -503,56 +501,29 @@ describe('a school page (src/pages/render.ts)', () => {
     );
   });
 
-  it('sends a person with a script to the map with the school open, and a district’s to its own panel', () => {
-    const files = build();
-    const sendsTo = (html: string): string | null =>
-      /location\.replace\("([^"]*)"\)/u.exec(html)?.[1] ?? null;
-    expect(sendsTo(schoolOf(files, SHAWNEE_MISSION_EAST))).toBe('/?school=201164001574');
-    // A district's page: the map's district panel, never a ZIP code's area in its place.
-    for (const id of ['2011640', '2916400']) {
-      const html = districtOf(files, id);
-      expect(sendsTo(html), id).toBe(`/?district=${id}`);
-      expect(html, id).toContain(`href="/?district=${id}"`);
-      expect(html, id).not.toMatch(/\?zip=/u);
+  it('is one page for every reader: it asks nothing of the browser, sends nobody on, and names no other address of its own', () => {
+    const map = '/assets/p/abc123.js';
+    for (const [file, html] of HTML(build({ map, live: '/pages/abcd1234.js' }))) {
+      // The only scripts: the map's on a school's and a district's page, its data, a list's rows.
+      const scripts = [...html.matchAll(/<script([^>]*)>(.*?)<\/script>/gu)].filter(
+        ([, attributes]) => attributes !== ' type="application/ld+json"',
+      );
+      const place = /^(?:schools|districts)\/[a-z]{2}\/[^/]+-\w+\/index\.html$/u.test(file);
+      const named = scripts.map(([, attributes]) => attributes).filter((each) => each !== '');
+      expect(named, file).toEqual(place ? [` src=${map} defer`] : []);
+      for (const [, , code] of scripts)
+        expect(code, file).not.toMatch(/userAgent|webdriver|location|navigator/u);
+      expect(html, file).not.toMatch(/http-equiv|\/\?(?:school|district)=/u);
     }
   });
 
-  it('keeps a person on a list wherever they came from, and a crawler on every page', () => {
-    const files = build();
-    /** Where the page of `file` sends a reader, or null where it lets it stay. */
-    const sent = (file: string, referrer: string, userAgent: string): string | null => {
-      const html = files.get(file);
-      if (html === undefined) throw new Error(`no ${file}`);
-      // A list's one script of its own keeps its rows open, and has no word of where the page is.
-      const code = [...html.matchAll(/<script>(.*?)<\/script>/gu)]
-        .map((script) => script[1] ?? '')
-        .find((script) => script.includes('location'));
-      if (code === undefined) return null;
-      let to: string | null = null;
-      runInNewContext(code, {
-        document: { referrer },
-        navigator: { userAgent },
-        location: {
-          origin: 'https://snowlightmap.com',
-          replace: (href: string) => {
-            to = href;
-          },
-        },
-      });
-      return to;
-    };
-    const person = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Safari/604.1';
-    const crawler = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
-    const site = 'https://snowlightmap.com/';
-    for (const list of ['schools/index.html', 'schools/ks/index.html']) {
-      expect(sent(list, site, person), list).toBeNull();
-      expect(sent(list, '', person), list).toBeNull();
-      expect(sent(list, 'https://search.test/', person), list).toBeNull();
-      expect(sent(list, '', crawler), list).toBeNull();
-    }
-    const school = 'schools/ks/shawnee-mission-east-high-201164001574/index.html';
-    expect(sent(school, site, person)).toBe('/?school=201164001574');
-    expect(sent(school, '', crawler)).toBeNull();
+  it('names the live refresh alone where no map is built, and no script where neither is', () => {
+    const school = (overrides: Partial<RawInputs>): string =>
+      schoolOf(build(overrides), SHAWNEE_MISSION_EAST);
+    const live = '/pages/abcd1234.js';
+    expect(school({ live })).toContain(`<script src=${live} defer></script>`);
+    expect(school({ live })).toContain(' data-live=');
+    expect(school({})).not.toContain('<script src=');
   });
 });
 
@@ -747,11 +718,11 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     // when the next chance shows, or where the file cannot be read the words to the live map.
     const star = schoolOf(files, BORDER_STAR);
     expect(star).toMatch(
-      /<h2>Snow day chance<\/h2><ul><li>[^<]+<\/li><\/ul><p class=at>[^<]+<time [^<]+<\/time><\/p><p><a href=/u,
+      /<h2>Snow day chance<\/h2><ul><li>[^<]+<\/li><\/ul><p class=at>[^<]+<time [^<]+<\/time><\/p><h2>/u,
     );
     expect(visible(star)).not.toContain('This chance is for');
     expect(schoolOf(build({ predictions: null }), BORDER_STAR)).toContain(
-      `<p>${pagesCopy.chanceMissing}</p><p><a href=`,
+      `<p>${pagesCopy.chanceMissing}</p><h2>`,
     );
     for (const [file, html] of HTML(build({ predictions: null }))) {
       expect(html, file).not.toContain('class=for');
@@ -1470,6 +1441,11 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
       expect(asked).toEqual(['/schools/ids/2011640.txt']);
     }
     // An id the file does not list, or a file that is not there: it stays.
+    // A district's, as one kept from before it took another name: the map finds it by its id.
+    expect(await notFoundGoes(files, '/districts/ks/an-older-name-2011640/')).toEqual({
+      went: '/?district=2011640',
+      asked: [],
+    });
     expect(await notFoundGoes(files, '/schools/ks/no-school-201164009999/')).toEqual({
       went: null,
       asked: ['/schools/ids/2011640.txt'],
@@ -1482,7 +1458,7 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
     // Any other address asks for nothing.
     for (const other of [
       '/schools/ks/shawnee-mission-east-high/',
-      '/districts/ks/shawnee-mission-2011640/',
+      '/districts/ks/shawnee-mission-20116/',
       '/nothing-201164001574/',
       '/schools/ks/east-2011640015/',
     ]) {

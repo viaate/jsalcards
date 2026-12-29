@@ -76,6 +76,17 @@ describe('the opening', () => {
     expect(window.snowlightOpen).toMatchObject({ kind: 'school', id: 'ZZ000001' });
   });
 
+  it('opens on a school’s and a district’s own page as a link by its id does', () => {
+    expect(open('/schools/ks/wrenwood-hill-201164001574/')).toMatchObject({
+      kind: 'school',
+      id: '201164001574',
+    });
+    expect(open('/districts/ks/wrenwood-2011640/?x=1')).toMatchObject({
+      kind: 'district',
+      id: '2011640',
+    });
+  });
+
   it('gives each answer once, whole, to the read that would ask for it', async () => {
     const opening = open('/?school=201164001574');
     expect(asked).toEqual([new URL('/assets/school.css', document.baseURI).href]);

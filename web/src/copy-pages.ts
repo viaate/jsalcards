@@ -33,6 +33,8 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   nearYou: 'School closings near you',
   nearYouLine: 'See which schools near you are closed, delayed or remote.',
   liveMap: 'Live map',
+  /** On the live map, at the foot of the panel: what the page itself says, to unfold. */
+  textVersion: 'Text version',
   privacy: 'Privacy',
   terms: 'Terms',
   privateSchools: 'Private schools',
@@ -217,11 +219,6 @@ function notFoundById(site: string): string {
   return `By NCES id: ${site}/schools/ids/<first 7 digits of the id>.txt, or for a private school’s id, its first 5 characters. Each line gives the school’s latest status and snow day chance, and ends with its page.`;
 }
 
-/** "Open Hollywood Senior High on the live map". */
-function openOnMap(name: string): string {
-  return `Open ${name} on the live map`;
-}
-
 /** "Public school in Los Angeles, CA", "Private school in California". */
 function kindIn(kind: SchoolKind, place: string): string {
   return `${pagesCopy.kind[kind]} in ${place}`;
@@ -372,7 +369,6 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   forecastFor,
   namesHeader,
   namesSplit,
-  openOnMap,
   kindIn,
   districtIn,
   schoolsIn,

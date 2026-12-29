@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { startLegal } from '../legal';
-import { panelPageShown, startPageLink } from '../page-link';
+import {
+  nameTab,
+  onPanelPage,
+  panelPageShown,
+  placeShown,
+  servedPage,
+  startPageLink,
+} from '../page-link';
 
 const SCHOOL = '/schools/ks/wrenwood-hill-school-201164001574/';
 const DISTRICT = '/districts/ks/wrenwood-public-schools-2011640/';
@@ -13,7 +20,18 @@ describe('the page’s canonical address', () => {
     for (const stop of stops.splice(0).reverse()) stop();
     document.head.querySelector('link[rel="canonical"]')?.remove();
     history.replaceState(null, '', '/');
+    placeShown(false);
+    delete window.snowlightPage;
   });
+
+  const SERVED = {
+    path: SCHOOL,
+    title: 'Wrenwood Hill School, as served',
+    description: 'What its page says it is.',
+    front: { title: 'The map', description: 'The country.' },
+    text: document.createElement('div'),
+    refresh: () => undefined,
+  };
 
   /** The one canonical address there is; throws on none or two. */
   function canonical(): string {
@@ -67,5 +85,62 @@ describe('the page’s canonical address', () => {
     served.remove();
     startPageLink()();
     expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it('is none for a link by id until its panel has named its page: never the front page’s', () => {
+    history.replaceState(null, '', '/?school=201164001574');
+    stops.push(startPageLink());
+    placeShown(true);
+    expect(document.querySelector('link[rel="canonical"]')).toBeNull();
+    const close = panelPageShown(SCHOOL);
+    expect(canonical()).toBe(`https://snowlightmap.com${SCHOOL}`);
+    close();
+    placeShown(false);
+    expect(canonical()).toBe('https://snowlightmap.com/');
+  });
+
+  it('keeps up the one a school’s page was served with, all the while its panel is on the way', () => {
+    history.replaceState(null, '', SCHOOL);
+    const served = document.createElement('link');
+    served.rel = 'canonical';
+    served.href = `https://snowlightmap.com${SCHOOL}`;
+    document.head.append(served);
+    window.snowlightPage = SERVED;
+    placeShown(true);
+    stops.push(startPageLink());
+    expect(canonical()).toBe(`https://snowlightmap.com${SCHOOL}`);
+    const close = panelPageShown(DISTRICT);
+    expect(canonical()).toBe(`https://snowlightmap.com${DISTRICT}`);
+    history.replaceState(null, '', '/');
+    close();
+    placeShown(false);
+    expect(canonical()).toBe('https://snowlightmap.com/');
+  });
+
+  it('tells who asks which page is open, the one open now first', () => {
+    const heard: string[] = [];
+    const close = panelPageShown(SCHOOL);
+    const stop = onPanelPage((path) => heard.push(path));
+    stops.push(close, panelPageShown(DISTRICT));
+    stop();
+    stops.push(panelPageShown(SCHOOL));
+    expect(heard).toEqual([SCHOOL, DISTRICT]);
+  });
+
+  it('gives the tab the page’s own words, as served where it is that page, and the map’s back', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'description';
+    document.head.append(meta);
+    window.snowlightPage = SERVED;
+    const back = nameTab(SCHOOL, 'made here', 'made here');
+    expect([document.title, meta.content]).toEqual([SERVED.title, SERVED.description]);
+    back();
+    expect([document.title, meta.content]).toEqual(['The map', 'The country.']);
+    nameTab(DISTRICT, 'A district', 'Its day')();
+    expect(document.title).toBe('The map');
+    expect(servedPage(SCHOOL)).toBe(SERVED);
+    expect(servedPage(DISTRICT)).toBeNull();
+    expect(servedPage(undefined)).toBeNull();
+    meta.remove();
   });
 });

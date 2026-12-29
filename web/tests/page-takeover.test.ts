@@ -1,0 +1,267 @@
+/**
+ * The scripts of the school and district pages (tools/page-takeover.ts): what they take from the
+ * built front page, and what the takeover does with it (src/pages/takeover.ts), here in jsdom with a
+ * made-up page; e2e/school-pages.spec.ts opens the built pages in a browser.
+ */
+import { runInNewContext } from 'node:vm';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { servedPage } from '../src/app/page-link';
+import { takeOver, textOnly } from '../src/pages/takeover';
+import type { Front } from '../src/pages/takeover';
+import { startPage } from '../src/pages/takeover-start';
+import {
+  frontParts,
+  openerFunction,
+  openerHere,
+  scriptsHere,
+  startFiles,
+} from '../tools/page-takeover';
+
+/** A front page as the build leaves it: a piece of each kind index.html has. */
+const FRONT = [
+  '<!doctype html>\n<html lang="en" data-accounts>\n<head>',
+  '<meta charset="utf-8" /><script data-get-redirect>go()</script>',
+  '<meta name="viewport" content="width=device-width, viewport-fit=cover" />',
+  '<title>The map &amp; all</title><meta name="description" content="See &quot;it&quot;." />',
+  '<meta property="og:title" content="A" /><meta name="twitter:card" content="b" />',
+  '<script type="application/ld+json">{}</script>',
+  '<link rel="icon" href="/i.png" /><link rel="manifest" href="/m.webmanifest" />',
+  '<meta name="theme-color" content="#000000" /><style>#app { color: red }</style>',
+  '<script type="application/json" id="sl-themes">{}</script>',
+  '<script>theme()</script><script>window.snowlightLost=mode</script>',
+  "<script>snowlightOpener=import('/assets/opener-1.js')</script>",
+  '<script type="module" crossorigin src="/assets/index-1.js"></script>',
+  '<link rel="stylesheet" crossorigin href="/assets/index-1.css">',
+  '</head>\n<body>\n<div id="app"><main data-static-shell></main></div>\n</body>\n</html>\n',
+].join('\n');
+
+describe('the front page, taken apart', () => {
+  it('gives its head, its body, its names and its first script, and leaves what a page has of its own', () => {
+    const parts = frontParts(FRONT);
+    expect(parts).toMatchObject({
+      attributes: [['data-accounts', '']],
+      viewport: 'width=device-width, viewport-fit=cover',
+      title: 'The map & all',
+      description: 'See "it".',
+      app: '/assets/index-1.js',
+      opener: "snowlightOpener=import('/assets/opener-1.js')",
+      scripts: ['theme()', 'window.snowlightLost=mode'],
+      body: '<div id="app"><main data-static-shell></main></div>',
+    });
+    expect(parts.head).toBe(
+      '<link rel="manifest" href="/m.webmanifest" /><meta name="theme-color" content="#000000" /><style>#app { color: red }</style><script type="application/json" id="sl-themes">{}</script><link rel="stylesheet" crossorigin href="/assets/index-1.css">',
+    );
+  });
+
+  it('stops the build at a piece it does not know, in place of leaving it out', () => {
+    const add = (piece: string): string => FRONT.replace('</head>', `${piece}</head>`);
+    expect(() => frontParts(add('<script src="/new.js"></script>'))).toThrow(/unknown script/u);
+    expect(() => frontParts(add('<script>a()</script>'))).toThrow(/or a script/u);
+    expect(() => frontParts(add('<base href="/">'))).toThrow(/index\.html’s head has/u);
+    expect(() => frontParts(add('<link rel="canonical" href="/">'))).toThrow(/waitlist/u);
+    expect(() => frontParts(FRONT.replace('</body>', '<script>a()</script></body>'))).toThrow(
+      /body/u,
+    );
+    expect(() => frontParts('<p>Hello</p>')).toThrow(/not the page/u);
+  });
+
+  it('adds a kept theme’s style sheet to a page long read, where the front page writes it', () => {
+    const [first, second] = scriptsHere(["document.write('<link>')", 'other()']);
+    expect(first).toBe("document.head.insertAdjacentHTML('beforeend','<link>')");
+    expect(second).toBe('other()');
+    expect(() => scriptsHere(['other()'])).toThrow(/writes/u);
+    expect(() => scriptsHere(['document.write(1);document.write(2)'])).toThrow(/writes/u);
+  });
+
+  it('finds the files the app starts with by the opener’s list, each before what needs it', () => {
+    const built: Record<string, string> = {
+      '/assets/url-store-aaaaaaaa.js': 'import{a}from"./url-bbbbbbbb.js";',
+      '/assets/url-bbbbbbbb.js': '',
+      '/assets/boot-cccccccc.js': 'import"./files-dddddddd.js";import{b}from"./index-eeeeeeee.js";',
+      '/assets/copy-format-hhhhhhhh.js': '',
+      '/assets/files-dddddddd.js': 'import{a}from"./url-bbbbbbbb.js"',
+    };
+    const files = (list: string): readonly string[] =>
+      startFiles(list, '/assets/opener-1.js', (address) => built[address] ?? '');
+    const list =
+      '`url-store-aaaaaaaa.js boot-cccccccc.js copy-format-hhhhhhhh.js DetailPanel-ffffffff.js`';
+    expect(files(list).map((file) => file.slice(8, -12))).toEqual([
+      'url',
+      'url-store',
+      'files',
+      'boot',
+      'copy-format',
+    ]);
+    expect(() => files('`boot-cccccccc.js`')).toThrow(/url-store/u);
+    expect(() => files(`${list} boot-gggggggg.js`)).toThrow(/2 files of boot/u);
+  });
+
+  it('carries the opener’s code where the head’s line asked for its file', () => {
+    expect(openerHere('snowlightOpener=import(`/assets/o.js`).then(a)')).toEqual({
+      file: '/assets/o.js',
+      line: 'snowlightOpener=Promise.resolve().then(snowlightOpenerHere).then(a)',
+    });
+    const made = openerFunction(
+      'const a=1,b=import.meta.url;export{a as start,b};',
+      '/assets/o.js',
+    );
+    const location = { href: 'https://snow.test/schools/ks/x/' };
+    const given = runInNewContext(`(${made})()`, { URL, location }) as { start: number; b: URL };
+    expect(given.start).toBe(1);
+    expect(given.b.href).toBe('https://snow.test/assets/o.js');
+    expect(() => openerFunction('import{a}from"./b.js";export{a};', '/o.js')).toThrow(/carry/u);
+  });
+});
+
+describe('the map’s takeover of a page', () => {
+  const PAGE = '/schools/ks/wrenwood-hill-school-201164001574/';
+  const front: Front = {
+    attributes: [['data-accounts', '']],
+    viewport: 'width=device-width, viewport-fit=cover',
+    head: '<style data-of="front">#app{color:red}</style><meta name="theme-color" content="#000">',
+    body: '<div id="app"><main data-static-shell></main></div>',
+    title: 'The map',
+    description: 'The country.',
+    app: '/assets/index-1.js',
+  };
+  let answer: () => void = () => undefined;
+  const lost = vi.fn((error?: unknown): never => {
+    throw error;
+  });
+
+  function open(gl: object | null, address = PAGE): void {
+    history.replaceState(null, '', address);
+    document.head.innerHTML =
+      '<meta name=viewport content="width=device-width"><title>Its page</title><meta name=description content="Its words"><link rel=stylesheet href=/pages/a.css>';
+    document.body.innerHTML =
+      '<header><a href=/>Snowlight</a></header><div data-nosnippet>Page built</div><main data-live="3,1"><h1>Wrenwood Hill School</h1></main><footer>Live map</footer>';
+    vi.stubGlobal('WebGL2RenderingContext', vi.fn());
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(gl as never);
+    window.snowlightLost = lost;
+    window.snowlightOpen = {
+      answered: new Promise<void>((resolve) => {
+        answer = resolve;
+      }),
+    } as unknown as NonNullable<typeof window.snowlightOpen>;
+    takeOver({ front, scripts: [], live: '/pages/live.js' });
+  }
+  const GL = { getExtension: () => null };
+  const scripts = (): string[] =>
+    [...document.head.querySelectorAll('script')].map((each) => each.getAttribute('src') ?? '');
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  const mount = (panel: string): void => {
+    const app = document.querySelector('#app');
+    if (app !== null) app.innerHTML = `<main></main>${panel}`;
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('<p>the page now</p>'))),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    lost.mockClear();
+    history.replaceState(null, '', '/');
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+    delete window.snowlightPage;
+    delete window.snowlightOpen;
+  });
+
+  it('keeps the text up, whole, until the panel says its answer, then changes places in one step', async () => {
+    open(GL);
+    expect(scripts()).toEqual(['/assets/index-1.js']);
+    const text = document.querySelector('body > main');
+    const app = document.querySelector<HTMLElement>('#app');
+    expect(text?.textContent).toBe('Wrenwood Hill School');
+    expect(app?.inert).toBe(true);
+    mount('<aside class="detail" aria-busy="true"><h2>Wrenwood Hill School</h2></aside>');
+    await tick();
+    // The panel is there, its answer not yet.
+    expect(text?.isConnected).toBe(true);
+    answer();
+    await tick();
+    await tick();
+    expect(document.querySelector('body > main, body > header, body > footer')).toBeNull();
+    expect(app?.inert).toBe(false);
+    expect(location.pathname).toBe(PAGE);
+    expect(document.querySelector('meta[name=viewport]')?.getAttribute('content')).toBe(
+      front.viewport,
+    );
+    // What the page said is the panel's now, all but the site's name over it.
+    const served = servedPage(PAGE);
+    expect(served?.title).toBe('Its page');
+    expect(served?.text.textContent).toBe('Page builtWrenwood Hill SchoolLive map');
+    expect(served?.text.querySelector('main')).toBeNull();
+    expect(served?.text.querySelector('[data-live]')?.getAttribute('data-live')).toBe('3,1');
+  });
+
+  it('leaves the page as it is with no WebGL, and has its status kept up', () => {
+    open(null);
+    expect(scripts()).toEqual(['/pages/live.js']);
+    expect(document.querySelector('#app')).toBeNull();
+    expect(window.snowlightPage).toBeUndefined();
+    expect(document.querySelector('body > main h1')?.textContent).toBe('Wrenwood Hill School');
+  });
+
+  it('goes back to the page as it was when a script of the map is lost, and loads it again only for a newer build', async () => {
+    open(GL);
+    const gone = new TypeError('Failed to fetch');
+    expect(() => window.snowlightLost(gone)).toThrow(gone);
+    expect(document.querySelector('#app')).toBeNull();
+    expect(document.querySelector('[data-of=front]')).toBeNull();
+    expect(document.querySelector('body > main h1')).not.toBeNull();
+    expect(scripts()).toContain('/pages/live.js');
+    await tick();
+    // jsdom names no current script, so there is no build to compare: nothing is loaded again.
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it('asks for the map’s files at once and for the rest beside them, and keeps the text’s status up without it', () => {
+    history.replaceState(null, '', `${PAGE}?mode=flights`);
+    vi.stubGlobal('WebGL2RenderingContext', vi.fn());
+    const ask = vi.fn(() => {
+      // A page is Schools', whatever mode its address names.
+      expect(`${location.pathname}${location.search}`).toBe(PAGE);
+    });
+    const parts = {
+      app: ['/assets/index-1.js', '/assets/boot-1.js'],
+      rest: '/assets/p/2.js',
+      live: '/pages/live.js',
+    };
+    startPage({ ask, ...parts });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(
+      [...document.head.children].map(
+        (each) => each.getAttribute('href') ?? each.getAttribute('src'),
+      ),
+    ).toEqual(['/assets/index-1.js', parts.rest, '/assets/boot-1.js']);
+    expect(scripts()).toEqual([parts.rest]);
+    document.head.querySelector('script')?.dispatchEvent(new Event('error'));
+    expect(scripts()).toEqual([parts.rest, parts.live]);
+
+    // A browser that cannot draw the map asks for none of it.
+    vi.stubGlobal('WebGL2RenderingContext', undefined);
+    Reflect.deleteProperty(window, 'WebGL2RenderingContext');
+    document.head.innerHTML = '';
+    startPage({ ask, ...parts });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(document.head.querySelector('link')).toBeNull();
+  });
+
+  it('does nothing on an address that is no school’s or district’s page', () => {
+    open(GL, '/schools/ks/');
+    expect(scripts()).toEqual([]);
+  });
+
+  it('holds the pages’ own styles to the page’s text', () => {
+    expect(textOnly('h1')).toBe(':root body>h1,body>:not([data-front]) h1');
+    expect(textOnly('body')).toBe('body');
+  });
+});

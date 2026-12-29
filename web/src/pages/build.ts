@@ -111,6 +111,8 @@ export interface RawInputs {
   readonly css: string;
   /** The live refresh's script's address ("/pages/<hash>.js", live.ts), when built. */
   readonly live?: string;
+  /** The script that brings the live map onto a page ("/assets/p/<hash>.js", takeover.ts), when built. */
+  readonly map?: string;
   /** Whether the page for developers is built (tools/developers-page.ts openApiOn); default no. */
   readonly developers?: boolean;
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
@@ -696,6 +698,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           : {
               live: { script: raw.live, district: records[school.index]?.district?.index ?? -1 },
             }),
+        ...(raw.map === undefined ? {} : { map: raw.map }),
       }),
     );
   };
@@ -706,7 +709,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   }
   const districtPages: SitemapPage[] = [];
   for (const district of districts) {
-    write(fileOf(district.path), districtPage(district, statePath(district.state), css));
+    write(fileOf(district.path), districtPage(district, statePath(district.state), css, raw.map));
     districtPages.push({ path: district.path, modified: district.modified });
   }
   const hubs: SitemapPage[] = [

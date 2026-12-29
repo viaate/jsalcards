@@ -14,18 +14,20 @@
  * 404.html.
  *
  * The pages live under about/, schools/, districts/, sitemaps/ and pages/ (their style sheet),
- * away from assets/: the service worker neither precaches nor routes them, and its navigation fallback
- * answers the root alone, so a visit to a school's address always gets the school's page.
+ * away from assets/: the service worker precaches none of them, and answers a visit to a school's
+ * address with the site's own page for it whenever there is a network (src/pwa/config.ts).
  *
  * The pages are made with the school panel's own modules (src/data/school-day.ts and the rest),
  * by the pages' writer (tools/school-pages-writer.ts): a Node process of its own, which loads them
  * from their source, apart from whatever process runs the build (an e2e worker, say).
  *
- * In a build that names a live root (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), each school
- * page also names the live refresh (src/pages/live.ts): one small script, bundled here on its own
- * into pages/<hash>.js with the roots and the directory's stamp, which works the page's
- * status and chance out again from the live files for a visitor with JavaScript on. The map's
- * scripts, its first script among them, are untouched.
+ * Each school's and each district's page names one script (tools/page-takeover.ts), which brings
+ * the live map in on the page itself, for every visitor alike. In a build that names a live root
+ * (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), that script asks for the live refresh
+ * (src/pages/live.ts) where the map does not come: a small script of its own, bundled here into
+ * pages/<hash>.js with the roots and the directory's stamp, which works a school page's status and
+ * chance out again from the live files. The map's scripts, its first script among them, are
+ * untouched.
  */
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -33,13 +35,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { build } from 'vite';
-import type { Plugin, ResolvedConfig } from 'vite';
+import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
 
 import { plainPath } from '../src/data/paths.ts';
 import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import type { DirectoryStamp } from '../src/types/generated/index.ts';
 import { listDataFiles, stampOf } from './data-files.ts';
 import { openApiOn } from './developers-page.ts';
+import { takeoverScripts } from './page-takeover.ts';
 import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -207,9 +210,30 @@ export interface SchoolPagesOptions {
 /** The Vite plugin, placed after dataFiles and schoolNames. */
 export function schoolPages(options: SchoolPagesOptions): Plugin {
   let config: ResolvedConfig | null = null;
+  const indexFile = options.indexFile ?? path.join(options.root, 'index.html');
+  const isOpen = (base: string, staged: boolean): boolean =>
+    siteOpen({
+      waitlistOff: options.waitlistOff,
+      // With no index.html to read, the site is taken to be locked.
+      indexHtml: existsSync(indexFile) ? readFileSync(indexFile, 'utf8') : 'lock-form',
+      base,
+      ship: options.ship,
+      staged,
+    });
   return {
     name: 'snowlight:school-pages',
     apply: 'build',
+    // The map's own code is told whether there are pages, whose addresses it then shows and gives
+    // (src/state/url-store.ts).
+    config(user: UserConfig) {
+      const publicDir = user.publicDir === false ? null : (user.publicDir ?? 'public');
+      const staged =
+        publicDir !== null &&
+        stagedFiles(path.resolve(user.root ?? options.root, publicDir, 'data')) !== null;
+      return {
+        define: { __SCHOOL_PAGES__: JSON.stringify(isOpen(user.base ?? '/', staged)) },
+      };
+    },
     configResolved(resolved) {
       config = resolved;
     },
@@ -219,16 +243,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
         if (config?.build.ssr !== false) return;
         const dataDir = config.publicDir === '' ? '' : path.join(config.publicDir, 'data');
         const staged = dataDir === '' ? null : stagedFiles(dataDir);
-        const indexFile = options.indexFile ?? path.join(options.root, 'index.html');
-        const open = siteOpen({
-          waitlistOff: options.waitlistOff,
-          // With no index.html to read, the site is taken to be locked.
-          indexHtml: existsSync(indexFile) ? readFileSync(indexFile, 'utf8') : 'lock-form',
-          base: config.base,
-          ship: options.ship,
-          staged: staged !== null,
-        });
-        if (!open || staged === null) return;
+        if (staged === null || !isOpen(config.base, true)) return;
         const outDir = path.resolve(config.root, config.build.outDir);
         const job: PagesJob = {
           root: options.root,
@@ -246,15 +261,34 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
         const stamp = stampOf(
           JSON.parse(readFileSync(path.join(dataDir, staged.meta), 'utf8')) as unknown,
         );
-        let live: string | undefined;
-        if (roots.length > 0 && stamp !== null) {
-          const script = await liveScript(options.root, { roots, stamp });
+        const put = (script: { readonly path: string; readonly code: string }): string => {
           const target = path.join(outDir, script.path.slice(1));
           mkdirSync(path.dirname(target), { recursive: true });
           writeFileSync(target, script.code);
-          live = script.path;
+          return script.path;
+        };
+        const live =
+          roots.length > 0 && stamp !== null
+            ? put(await liveScript(options.root, { roots, stamp }))
+            : null;
+        // The live map, in a build that has the front page (a test may build a part of the site).
+        const front = path.join(outDir, 'index.html');
+        let map: string | null = null;
+        if (existsSync(front)) {
+          const { first, rest } = await takeoverScripts({
+            root: options.root,
+            html: readFileSync(front, 'utf8'),
+            read: (address) => readFileSync(path.join(outDir, address.slice(1)), 'utf8'),
+            live,
+          });
+          put(rest);
+          map = put(first);
         }
-        const summary = await runWriter(live === undefined ? job : { ...job, live });
+        const summary = await runWriter({
+          ...job,
+          ...(live === null ? {} : { live }),
+          ...(map === null ? {} : { map }),
+        });
         config.logger.info(`school pages: ${JSON.stringify(summary)}`);
       },
     },

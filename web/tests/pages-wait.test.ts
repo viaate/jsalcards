@@ -111,7 +111,7 @@ const idOf = (row: number): string => ROWS[row]?.[0] ?? '';
 
 /** A page's part under "Snow day chance", up to the link to the map. */
 function chanceIn(html: string): string {
-  return /<h2>Snow day chance<\/h2>(.*?)<p><a /u.exec(html)?.[1] ?? '';
+  return /<h2>Snow day chance<\/h2>(.*?)<h2>/u.exec(html)?.[1] ?? '';
 }
 
 /** The one line in the chance's place. */

@@ -402,7 +402,7 @@ export function llmsText(schools: number, states: number): string {
     `- A state: ${SITE}/schools/<state>/`,
     `- A state's private schools: ${SITE}/schools/<state>/private/`,
     `- A state's schools by name: ${SITE}/schools/<state>/names/<first two letters of the name>.txt`,
-    `- A school on the live map: ${SITE}/?school=<NCES school id>`,
+    `- The live map opens on a school’s and a district’s page itself: give a person that same address`,
     '',
   ].join('\n');
 }
@@ -413,10 +413,13 @@ export function llmsText(schools: number, states: number): string {
  * The 404 page's one script, by hand and small, so the page carries no bundle. At a school's
  * address that is no page (/schools/<st>/<anything>-<id>/, or /schools/<st>/<id>/), with a public
  * school's 12-digit NCES id or a private school's 8 characters, it reads the id's file (slug.ts
- * idKey and idsPath) and goes to the page its line names, on this site. Anywhere else, and when
- * the file or the line is not there, it does nothing: the page's words say how to find a school.
+ * idKey and idsPath) and goes to the page its line names, on this site. At a district's
+ * (/districts/<st>/<anything>-<id>/), as one kept from before its district took another name, it
+ * goes to the map by the district's id, which shows it at the address it has now. Anywhere else,
+ * and when the file or the line is not there, it does nothing: the page's words say how to find a
+ * school.
  */
-export const NOT_FOUND_SCRIPT = String.raw`(function(){var m=/^\/schools\/[a-z]{2}\/(?:[^\/]*-)?([^\/-]+)\/?$/i.exec(location.pathname),id=m?m[1].toUpperCase():'';if(!/^(?:\d{12}|\d{8}|[A-Z]\d{7}|[A-Z]{2}\d{6})$/.test(id))return;fetch('${INDEX_PATH}ids/'+id.slice(0,id.length===12?${String(ID_KEY_PUBLIC)}:${String(ID_KEY_OTHER)})+'.txt').then(function(r){return r.ok?r.text():''}).then(function(t){t.split('\n').some(function(l){var f=l.split(' | ');if(f[0]!==id)return false;var p=new URL(f[f.length-1],location.href).pathname;if(p.indexOf('${INDEX_PATH}')===0&&p!==location.pathname)location.replace(p);return true})}).catch(function(){})})();`;
+export const NOT_FOUND_SCRIPT = String.raw`(function(){var d=/^\/districts\/[a-z]{2}\/(?:[^\/]*-)?(\d{7})\/?$/i.exec(location.pathname);if(d)return location.replace('/?district='+d[1]);var m=/^\/schools\/[a-z]{2}\/(?:[^\/]*-)?([^\/-]+)\/?$/i.exec(location.pathname),id=m?m[1].toUpperCase():'';if(!/^(?:\d{12}|\d{8}|[A-Z]\d{7}|[A-Z]{2}\d{6})$/.test(id))return;fetch('${INDEX_PATH}ids/'+id.slice(0,id.length===12?${String(ID_KEY_PUBLIC)}:${String(ID_KEY_OTHER)})+'.txt').then(function(r){return r.ok?r.text():''}).then(function(t){t.split('\n').some(function(l){var f=l.split(' | ');if(f[0]!==id)return false;var p=new URL(f[f.length-1],location.href).pathname;if(p.indexOf('${INDEX_PATH}')===0&&p!==location.pathname)location.replace(p);return true})}).catch(function(){})})();`;
 
 /** A link, as the pages write one. */
 function anchor(path: string, text: string): string {

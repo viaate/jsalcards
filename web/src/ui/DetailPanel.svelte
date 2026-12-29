@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
-  import { panelPageShown } from '../app/page-link';
+  import { nameTab, panelPageShown } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
@@ -19,8 +19,8 @@
     onclose: () => void;
     onpin: () => void;
     /**
-     * The link to the school (`?school=ID`), for Copy link and the share cards; none while the
-     * page cannot write a link yet: the panel has no Share then.
+     * The link to the school, its own page's address, for Copy link and the share cards; none
+     * while the page cannot write a link yet: the panel has no Share then.
      */
     link?: (() => string | null) | undefined;
     /** Loads the share cards' code (ui/share-cards.ts), on the first press of Share. */
@@ -174,15 +174,11 @@
   $effect(() => {
     const place = view.place?.split(' · ')[0] ?? null;
     if (place === null) return;
-    const meta = document.querySelector('meta[name="description"]');
-    const title = document.title;
-    const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.schoolTitle(view.name, place);
-    meta?.setAttribute('content', pagesFormat.schoolDescription(view.name, place));
-    return () => {
-      document.title = title;
-      if (described !== null) meta?.setAttribute('content', described);
-    };
+    return nameTab(
+      view.page,
+      pagesFormat.schoolTitle(view.name, place),
+      pagesFormat.schoolDescription(view.name, place),
+    );
   });
 
   async function shareCard(kind: CardKind): Promise<void> {
@@ -248,6 +244,7 @@
   busy={view.loading}
   loading={view.loading && view.name === ''}
   shows={view.id}
+  page={view.page}
   {onclose}
   {onsettle}
   bind:element

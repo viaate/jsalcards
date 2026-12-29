@@ -6,6 +6,11 @@
  *   ?zip=<ZIP code>            a ZIP code (5 digits)
  *   ?at=<lat>,<lon>,<zoom>     the map view
  *
+ * On the open site a school and a district have a page of their own, and that page's address is
+ * the one the address bar shows and a share gives (url-store.ts): /schools/<st>/<name>-<id>/ and
+ * /districts/<st>/<name>-<id>/ (page-path.ts). The two parameters are the way in by id alone, for
+ * every link sent before that and for what knows no name; they work for ever.
+ *
  * One selection at a time: when a link names several, the most specific wins
  * (school, then district, then ZIP). Values that do not parse are ignored, as
  * are parameters this module does not know; those are kept, untouched, when
@@ -15,6 +20,7 @@
 import { CENTER_BOUNDS, MAX_ZOOM, MIN_ZOOM, clampToBounds } from '../map/basemap/bounds';
 import type { DistrictId, SchoolId } from '../types/generated';
 import { parseDistrictId, parseSchoolId, parseZipCode } from './ids';
+import { frontPath, pagePlace } from './page-path';
 
 export type Selection =
   | { readonly kind: 'school'; readonly id: SchoolId }
@@ -202,6 +208,12 @@ export function parseUrlState(search: string): UrlState {
   return { selection, view: first(PARAMS.at, parseView) };
 }
 
+/** The school or district whose page `pathname` is, or null. */
+export function pageSelection(pathname: string): Selection | null {
+  const place = pagePlace(pathname);
+  return place === null ? null : parseSelectionValue(place.kind, place.id);
+}
+
 /** The owned parameters for a state, in canonical order, e.g. "school=…&at=…". */
 export function stateQuery(state: UrlState): string {
   const parts: string[] = [];
@@ -230,18 +242,26 @@ export function mergeQuery(search: string, state: UrlState): string {
   return all.length === 0 ? '' : `?${all.join('&')}`;
 }
 
-/** `href` with its query rewritten for `state`; the path and hash are kept. */
-export function mergeHref(href: string, state: UrlState): string {
+/**
+ * `href` rewritten for `state`, its hash and what the query holds of others kept. `page` is the
+ * page of what `state` has open, and then the whole of its address: the view is not in it
+ * (url-store.ts keeps it with the entry). Without one, the state is in the query of the map's own
+ * path.
+ */
+export function mergeHref(href: string, state: UrlState, page: string | null = null): string {
   const url = new URL(href);
-  const query = mergeQuery(url.search, state);
-  return `${url.origin}${url.pathname}${query}${url.hash}`;
+  const query = mergeQuery(url.search, page === null ? state : EMPTY_STATE);
+  return `${url.origin}${page ?? frontPath(url.pathname)}${query}${url.hash}`;
 }
 
-/** A clean link to `state` on the page at `href`: only the owned parameters, no hash. */
-export function shareHref(href: string, state: UrlState): string {
+/**
+ * A clean link to `state` on the site at `href`: only the owned parameters, no hash; the address
+ * of `page`, the page of what `state` has open, in place of its parameter.
+ */
+export function shareHref(href: string, state: UrlState, page: string | null = null): string {
   const url = new URL(href);
-  const query = stateQuery(state);
-  return `${url.origin}${url.pathname}${query === '' ? '' : `?${query}`}`;
+  const query = stateQuery(page === null ? state : { selection: null, view: state.view });
+  return `${url.origin}${page ?? frontPath(url.pathname)}${query === '' ? '' : `?${query}`}`;
 }
 
 export function sameSelection(a: Selection | null, b: Selection | null): boolean {

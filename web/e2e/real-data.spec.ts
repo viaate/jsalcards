@@ -31,6 +31,7 @@ import type { Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
+import { addressOf, viewAt } from './address';
 import { copy } from '../src/copy';
 import { districtBucket, schoolBucket } from '../src/data/open-address';
 import type { DistrictsFile, SchoolsFile } from '../src/data/open-format';
@@ -427,7 +428,9 @@ async function recordFrames(page: Page): Promise<void> {
           lit: count,
           read,
           held: heldLit(),
-          at: new URL(location.href).searchParams.get('at'),
+          at:
+            (history.state as { snowlightAt?: string } | null)?.snowlightAt ??
+            new URL(location.href).searchParams.get('at'),
           coarsest: coarsest(),
         });
       });
@@ -902,7 +905,7 @@ test('searching “nashua” lists Nashua Elementary, and choosing it goes there
   expect((await mapView(page)).zoom).toBeLessThan(13);
   expect(await keepsTiles(page)).toBe(true);
   await expect(input).toHaveValue(NASHUA_NAME);
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(NASHUA.id);
+  await expect.poll(() => addressOf(page.url()).get('school')).toBe(NASHUA.id);
   // It lands in the school's panel: the name, what the school is and where, from the directory.
   const panel = page.locator('aside.detail');
   await expect(panel.locator('h2')).toHaveText(NASHUA_NAME);
@@ -1175,7 +1178,7 @@ test('a school’s name typed as the map shows it finds that school first, its n
   await first.click();
   await expect(input).toHaveValue('Citizens of the World Charter - Elementary School');
   await expect
-    .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: 30_000 })
+    .poll(() => addressOf(page.url()).get('school'), { timeout: 30_000 })
     .toBe(CITIZENS_ELEMENTARY);
   await expect
     .poll(async () => (await mapView(page)).zoom, { timeout: 30_000 })
@@ -1305,7 +1308,11 @@ for (const { name, query, pick, straight } of OFF_SCREEN) {
     await expect(option).toHaveCount(1, { timeout: 30_000 });
     // The address names where it is going from the start; the map gets there.
     const at = (): Promise<string | null> =>
-      page.evaluate(() => new URL(location.href).searchParams.get('at'));
+      page.evaluate(
+        () =>
+          (history.state as { snowlightAt?: string } | null)?.snowlightAt ??
+          new URL(location.href).searchParams.get('at'),
+      );
     const before = await at();
     await recordFrames(page);
     await option.click();
@@ -1645,13 +1652,13 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   const openedNothing = async (): Promise<void> => {
     await page.waitForTimeout(1500);
     await expect(panel).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
   };
   /** Where the map lands for Lincoln College Prep.: the view in the address, and the school on the screen. */
   const landing = async (): Promise<number[]> => {
     await expectLandedBesidePanel(page, LINCOLN_PREP);
     await settle(page);
-    const at = (new URL(page.url()).searchParams.get('at') ?? '').split(',').map(Number);
+    const at = ((await viewAt(page)) ?? '').split(',').map(Number);
     const where = await schoolOnScreen(page, LINCOLN_PREP);
     return [...at, where.x, where.y];
   };
@@ -1712,7 +1719,7 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   dot = await schoolOnScreen(page, LINCOLN_PREP);
-  const unopened = new URL(page.url()).searchParams.get('at');
+  const unopened = await viewAt(page);
   // Once the taps' code is in, as the cursor says: a double click before it zooms the map, which
   // drops the click kept for it.
   await page.mouse.move(dot.x, dot.y);
@@ -1724,18 +1731,18 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await expectLandedBesidePanel(page, LINCOLN_PREP);
   await page.goBack();
   await expect(panel).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('at')).toBe(unopened);
+  expect(await viewAt(page)).toBe(unopened);
 
   // A click on the dot, from zoom 14: the school's panel, its address and the pick's camera.
   await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
   await settle(page);
   dot = await schoolOnScreen(page, LINCOLN_PREP);
-  const before = new URL(page.url()).searchParams.get('at');
+  const before = await viewAt(page);
   await page.mouse.click(dot.x + 2, dot.y + 2);
   await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  await expect.poll(() => addressOf(page.url()).get('school')).toBe(LINCOLN_PREP.id);
   await expect(page.locator('input.search-input')).toHaveValue(LINCOLN_PREP_NAME);
   await expect(panel).toBeFocused();
   const clicked = await landing();
@@ -1751,11 +1758,11 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await page.mouse.click(empty.x, empty.y);
   await page.waitForTimeout(1500);
   await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME);
-  expect(new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  expect(addressOf(page.url()).get('school')).toBe(LINCOLN_PREP.id);
   // The click was a step of its own: Back goes to the view before it.
   await page.goBack();
   await expect(panel).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('at')).toBe(before);
+  expect(await viewAt(page)).toBe(before);
 
   // Picked in search from that same view, the school lands as the click took it: the same panel,
   // the same address, and the same camera, as near as the search index's places go. It keeps
@@ -1767,7 +1774,7 @@ test('a school’s dot takes a click and opens as a search pick does; a drag ope
   await input.pressSequentially('lincoln college', { delay: 20 });
   await page.locator('[role="option"]', { hasText: LINCOLN_PREP_NAME }).click();
   await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME);
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  await expect.poll(() => addressOf(page.url()).get('school')).toBe(LINCOLN_PREP.id);
   await expect(panel).toBeFocused();
   const picked = await landing();
   expect(clicked).toHaveLength(5);
@@ -1822,7 +1829,7 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
   const openedNothing = async (): Promise<void> => {
     await page.waitForTimeout(1500);
     await expect(sheet).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
   };
 
   await page.goto(`${site}?at=${AT_LINCOLN_PREP}`);
@@ -1876,7 +1883,7 @@ test('on a phone a tap a little off a dot opens it; a drag, a pinch or a double 
     timeout: 30_000,
   });
   await expect(sheet).toHaveAttribute('data-detent', 'open');
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  await expect.poll(() => addressOf(page.url()).get('school')).toBe(LINCOLN_PREP.id);
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
   const barBottom = await page
     .locator('.bar')
@@ -1989,7 +1996,7 @@ test('a click heard before the taps’ code is in opens the school clicked, and 
   await expect(panel.locator('h2')).toHaveText(LINCOLN_PREP_NAME, {
     timeout: 30_000,
   });
-  expect(new URL(page.url()).searchParams.get('school')).toBe(LINCOLN_PREP.id);
+  expect(addressOf(page.url()).get('school')).toBe(LINCOLN_PREP.id);
 
   // Clicked on Lincoln College Prep.'s dot, and the map dragged until Lincoln College Academy
   // Middle is where the
@@ -2035,7 +2042,7 @@ test('a click heard before the taps’ code is in opens the school clicked, and 
   code.letGo();
   await page.waitForTimeout(2000);
   await expect(panel).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+  expect(addressOf(page.url()).get('school')).toBeNull();
   // The taps are in: over Lincoln College Academy Middle now, the cursor says a click would open
   // it.
   await page.mouse.move(clicked.x, clicked.y);
@@ -2125,7 +2132,7 @@ test('specks too faint to be half drawn take no click; from where they are, a cl
   await page.mouse.click(faint.x, faint.y);
   await page.waitForTimeout(1500);
   await expect(panel).toHaveCount(0);
-  expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+  expect(addressOf(page.url()).get('school')).toBeNull();
   expect((await mapView(page)).zoom).toBeCloseTo(7.5, 2);
 
   // At zoom 8.2 the specks are more than half drawn: one takes the pointer, and a click on it
@@ -2136,9 +2143,7 @@ test('specks too faint to be half drawn take no click; from where they are, a cl
   await page.mouse.move(speck.x, speck.y);
   await expect.poll(() => mapCursor(page)).toBe('pointer');
   await page.mouse.click(speck.x, speck.y);
-  await expect
-    .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: 30_000 })
-    .toBe(speck.id);
+  await expect.poll(() => addressOf(page.url()).get('school'), { timeout: 30_000 }).toBe(speck.id);
   await expect(panel).toHaveCount(1);
   expect(problems).toEqual([]);
   await context.close();

@@ -57,7 +57,7 @@ function chanceFor(main: Element): string {
 
 /**
  * What a page has under `heading`: the elements after it, up to the next heading or, under the
- * last of the dated parts, the link to the live map. No line of a dated part has a link.
+ * last of the dated parts, a link's own line. No line of a dated part has a link.
  */
 function under(heading: Element): Element[] {
   const found: Element[] = [];
@@ -149,7 +149,7 @@ export function refresh(
   now: Date,
   stamp: DirectoryStamp,
 ): boolean {
-  const main = doc.querySelector('main[data-live]');
+  const main = doc.querySelector('[data-live]');
   if (!(main instanceof HTMLElement)) return false;
   // Where the school and its district are in the directory (render.ts schoolPage).
   const place = /^(\d+),(-?\d+)$/u.exec(main.dataset.live ?? '');
@@ -199,7 +199,7 @@ export function start(
   doc: Document = document,
   fetcher: typeof fetch = fetch,
 ): void {
-  if (settings.roots.length === 0 || doc.querySelector('main[data-live]') === null) return;
+  if (settings.roots.length === 0 || doc.querySelector('[data-live]') === null) return;
   let last = -Infinity;
   let busy = false;
   const tick = (): void => {
