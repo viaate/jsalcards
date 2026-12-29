@@ -26,7 +26,13 @@ import type { AppData } from './data';
 
 /** How often the build's facts are asked for again: a new build comes every few minutes in a storm. */
 const FACTS_MS = 10 * 60_000;
-const NO_FACTS: AnswerFacts = Object.freeze({ v: 1, at: null, chance: null, names: {} });
+const NO_FACTS: AnswerFacts = Object.freeze({
+  v: 1,
+  at: null,
+  chance: null,
+  directory: null,
+  names: {},
+});
 
 export interface WordsOptions {
   readonly data: AppData;
@@ -106,6 +112,12 @@ export function startWords({ data, signal, now = () => new Date() }: WordsOption
     return places.read;
   };
 
+  /** Takes the answer out once it is too old. */
+  const dropOld = (): void => {
+    const age = now().getTime() - Date.parse(answer.dataset.at ?? '');
+    if (!(age <= ANSWER_FRESH_MS)) answer.replaceChildren();
+  };
+
   const show = async (): Promise<void> => {
     const mine = ++turn;
     const file = reader.current;
@@ -123,12 +135,14 @@ export function startWords({ data, signal, now = () => new Date() }: WordsOption
       const said = pieces.map((piece) => (typeof piece === 'string' ? piece : piece.text)).join('');
       // The same words stay as they are, with a keyboard's place on one of their links.
       if (answer.textContent !== said) answer.replaceChildren(...nodesOf(pieces));
-    } else if (!(at.getTime() - Date.parse(answer.dataset.at ?? '') <= ANSWER_FRESH_MS)) {
-      answer.replaceChildren();
+    } else {
+      dropOld();
     }
   };
 
   const refresh = (): void => {
+    // Before any read: a tab opened again after a night may wait long for its first.
+    dropOld();
     void Promise.all([readFacts(), reader.read()]).then(show);
   };
   refresh();

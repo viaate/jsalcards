@@ -9,9 +9,9 @@
  * list of files is made, so a new sentence never makes a new worker.
  */
 import { underWay } from '../app/chance.ts';
-import { answerFormat, LOW_CHANCE } from '../copy-answer.ts';
+import { answerFormat } from '../copy-answer.ts';
 import type { AnswerChance, AnswerInput } from '../copy-answer.ts';
-import { answerInput, fewUnits } from '../data/answer.ts';
+import { answerInput, daysAhead, fewUnits, noDayAhead, overLow } from '../data/answer.ts';
 import type { AnswerFacts, AnswerPlaces, UnitKey } from '../data/answer.ts';
 import { isSchoolDay } from '../data/school-calendar.ts';
 import { PREDICTIONS_FRESH_MS, sameStamp } from '../data/school-day.ts';
@@ -75,19 +75,31 @@ export function unitChances(context: LiveContext, places: AnswerPlaces): UnitCha
   return out;
 }
 
-/** The most each state's chances give, in percent, for the states over LOW_CHANCE, highest first. */
-export function chanceOf(chances: readonly UnitChance[]): AnswerChance {
-  if (chances.length === 0) return { none: true };
+/**
+ * The most each state's chances give for each of the file's `days` still ahead, in percent, for the
+ * states over LOW_CHANCE, highest first; null where one of the map's `states` has no chance for one
+ * of the days, since the answer speaks for every state it does not name.
+ */
+export function chanceOf(
+  chances: readonly UnitChance[],
+  days: readonly LocalDate[],
+  states: Iterable<string>,
+  now: Date,
+): AnswerChance | null {
+  const ahead = daysAhead(days, now);
+  if (ahead.length === 0) return noDayAhead(now);
   const most = new Map<string, number>();
-  for (const { state, noSchool } of chances) {
-    most.set(state, Math.max(most.get(state) ?? 0, Math.round(noSchool * 100)));
+  for (const { state, day, noSchool } of chances) {
+    const key = `${state} ${day}`;
+    most.set(key, Math.max(most.get(key) ?? 0, Math.round(noSchool * 100)));
   }
-  return {
-    none: false,
-    over: [...most]
-      .filter(([, percent]) => percent > LOW_CHANCE)
-      .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)),
-  };
+  const rows: [string, number[]][] = [];
+  for (const state of states) {
+    const percents = ahead.flatMap((day) => most.get(`${state} ${day}`) ?? []);
+    if (percents.length < ahead.length) return null;
+    rows.push([state, percents]);
+  }
+  return { none: false, days: ahead, over: overLow(rows) };
 }
 
 export interface BuiltAnswer {
@@ -96,11 +108,12 @@ export interface BuiltAnswer {
   readonly input: AnswerInput | null;
 }
 
-/** The answer at the build. `name` gives a unit's name, place, page and schools. */
+/** The answer at the build. `states` are those with a school; `name` gives a unit's name, place, page and schools. */
 export function builtAnswer(
   context: LiveContext,
   places: AnswerPlaces,
   chances: readonly UnitChance[] | null,
+  states: Iterable<string>,
   name: (key: UnitKey) => AnswerFacts['names'][string],
 ): BuiltAnswer {
   const { closings, predictions, builtAt } = context.live;
@@ -109,7 +122,8 @@ export function builtAnswer(
   const facts: AnswerFacts = {
     v: 1,
     at: chances === null ? null : (predictions?.generated_at ?? null),
-    chance: chances === null ? null : chanceOf(chances),
+    chance: chances === null ? null : chanceOf(chances, predictions?.days ?? [], states, builtAt),
+    directory: context.stamp,
     names: Object.fromEntries(units.map((key) => [key, name(key)])),
   };
   return { facts, input: usable === null ? null : answerInput(usable, facts, builtAt, places) };

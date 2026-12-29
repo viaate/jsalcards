@@ -40,7 +40,8 @@ const file = (at: string, schools: readonly number[]): unknown => ({
 const FACTS = {
   v: 1,
   at: '2026-12-08T11:30:00Z',
-  chance: { none: false, over: [['VT', 40]] },
+  chance: { none: false, days: ['2026-12-08', '2026-12-09'], over: [['VT', [40, 10]]] },
+  directory: STAMP,
   names: {},
 };
 
@@ -91,7 +92,7 @@ describe('the map in words', () => {
     start();
     await wait(50);
     expect(said()).toBe(
-      'Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today in 2 states: Kansas (1) and Virginia (1). More can come in these 2 and in Vermont: open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for today, snow day chance 5% or less.',
+      'Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today (Tue, Dec 8) in 2 states: Kansas (1 district or school) and Virginia (1). More can come in these 2 and in Vermont: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8), and the snow day chance for today (Tue, Dec 8) and tomorrow (Wed, Dec 9) is 5% or less. Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.',
     );
     expect(
       [...document.querySelectorAll('#words a')].map((link) => link.getAttribute('href')),
@@ -101,7 +102,7 @@ describe('the map in words', () => {
   it('asks for no directory while nothing is listed', async () => {
     start();
     await wait(50);
-    expect(said()).toContain('No closings or delays are posted yet for today.');
+    expect(said()).toContain('Snowlight has found no closings or delays so far for today');
     expect(directory).not.toHaveBeenCalled();
   });
 
@@ -110,7 +111,9 @@ describe('the map in words', () => {
     await wait(50);
     served.closings = file('2026-12-08T11:47:00Z', [2]);
     await wait(3 * 60_000);
-    expect(said()).toMatch(/^Tue, Dec 8, 2026, 6:47 AM EST\. .*in 1 state: Missouri \(1\)\./u);
+    expect(said()).toMatch(
+      /^Tue, Dec 8, 2026, 6:47 AM EST\. .*in 1 state: Missouri \(1 district or school\)\./u,
+    );
   });
 
   it('lets no sentence stand past its time: offline, it goes once the file is 90 minutes old', async () => {
@@ -118,9 +121,25 @@ describe('the map in words', () => {
     await wait(50);
     served = { closings: null, facts: null };
     await wait(80 * 60_000);
-    expect(said()).toContain('No closings or delays are posted yet');
+    expect(said()).toContain('Snowlight has found no closings or delays');
     await wait(10 * 60_000);
     expect(said()).toBe('');
+  });
+
+  it('drops last night’s words at once when the tab is seen again, though no read answers', async () => {
+    start();
+    await wait(50);
+    expect(said()).not.toBe('');
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      await wait(10 * 3_600_000);
+      seen.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(said()).toBe('');
+    } finally {
+      seen.mockRestore();
+    }
   });
 
   it('empties the build’s own words too once they are old, with no answer from the start', async () => {

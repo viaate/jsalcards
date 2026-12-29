@@ -674,7 +674,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       schools: district?.schools ?? 1,
     };
   };
-  const answer = builtAnswer(context, places, chances, (key) => {
+  const statesOn = new Set(records.map(({ state }) => state));
+  const answer = builtAnswer(context, places, chances, statesOn, (key) => {
     const at = Number(key.slice(1));
     const {
       name,
