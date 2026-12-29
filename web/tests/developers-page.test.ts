@@ -122,7 +122,7 @@ describe('the page for developers (developers.html, vite.developers.config.ts)',
       /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/u.exec(page)?.[1] ?? '';
     expect(policy.split('; ').sort()).toEqual([
       "base-uri 'none'",
-      `connect-src ${API}`,
+      `connect-src https://api.snowlightmap.com ${API}`,
       "default-src 'none'",
       "font-src 'self'",
       "form-action 'none'",
@@ -130,8 +130,11 @@ describe('the page for developers (developers.html, vite.developers.config.ts)',
       "script-src 'self'",
       "style-src 'unsafe-inline'",
     ]);
-    expect(apiSource(null)).toBe("'none'");
-    expect(apiSource('http://127.0.0.1:8787/x')).toBe('http://127.0.0.1:8787');
+    // The printed address too, which "Try it" asks, and each once.
+    const printed = 'https://api.snowlightmap.com';
+    expect(apiSource(null)).toBe(printed);
+    expect(apiSource('http://127.0.0.1:8787/x')).toBe(`${printed} http://127.0.0.1:8787`);
+    expect(apiSource(`${printed}/`)).toBe(printed);
   });
 
   it('prints the address that lasts, never the Worker’s own', () => {

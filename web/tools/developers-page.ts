@@ -157,9 +157,13 @@ export function fillCode(html: string, fills: ReadonlyMap<string, string>): stri
   return filled;
 }
 
-/** The accounts API this build talks to, as the page's policy names it: its origin, or none. */
+/**
+ * Who the page may ask, as its policy names them: the address its first call is printed with, which
+ * "Try it" asks (src/developers/try.ts), and the accounts API this build talks to, if it has one.
+ */
 export function apiSource(root: string | null): string {
-  return root === null ? "'none'" : new URL(root).origin;
+  const origins = [OPEN_ROOT, ...(root === null ? [] : [root])].map((each) => new URL(each).origin);
+  return [...new Set(origins)].join(' ');
 }
 
 export interface DevelopersPageSettings {

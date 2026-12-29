@@ -1,6 +1,6 @@
 /**
- * The script of /developers/ (developers.html, vite.developers.config.ts): Copy for the first call,
- * the keys of whoever is logged in on the map in this browser, and for the admin everyone's use.
+ * The script of /developers/ (developers.html, vite.developers.config.ts): Try it and Copy for the
+ * first call, the keys of whoever is logged in on the map in this browser, and for the admin everyone's use.
  * The page reads whole without it. No code of the map's own is in it, and the map loads none of it.
  */
 
@@ -9,6 +9,7 @@ import { developersKeysCopy } from '../copy-developers-keys';
 import type { Call } from './call';
 import { copyText } from './dom';
 import { showKeys } from './keys';
+import { showTry } from './try';
 
 const find = (selector: string): HTMLElement => {
   const element = document.querySelector<HTMLElement>(selector);
@@ -30,6 +31,12 @@ copyCall.addEventListener('click', () => {
 const keyPlace = find('.call mark');
 const noKey = keyPlace.textContent;
 
+const trying = showTry({
+  box: find('#try'),
+  // As it is printed: what is tried is the call that is copied. It stands in quotes.
+  address: find('.call .address').textContent.replaceAll('"', ''),
+});
+
 const use = find('#use');
 
 /** The admin's part, once the server says that this session is the admin's. */
@@ -45,8 +52,9 @@ showKeys({
   said: find('#said'),
   root: checkApiRoot(import.meta.env.VITE_API_ROOT, false),
   terms: `${import.meta.env.BASE_URL}?terms`,
-  showing: (key) => {
+  showing: (key, counted) => {
     keyPlace.textContent = key ?? noKey;
+    trying.use(key, counted);
   },
   loggedIn: (call) => {
     if (call === asked) return;

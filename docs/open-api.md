@@ -261,7 +261,9 @@ world in `open-world.ts`.
 
 `/developers/` on the site says what one can ask, shows an answer of each kind, the limits and the
 rules, and has "Your keys" for whoever is logged in on the map in the same browser. It has no log in of
-its own. A key just made stands in the first call too, as long as it is shown. The admin also sees "Your
+its own. A key just made stands in the first call too, as long as it is shown. "Try it" makes that same call from
+the page and says in words whether the key works: with the key just made, or with one pasted into its field,
+logged in or not. It counts like any other call. The admin also sees "Your
 own keys" there, and "Everyone's use" with a button that stops a key.
 
 | File in `web/` | |
@@ -269,7 +271,8 @@ own keys" there, and "Everyone's use" with a button that stops a key.
 | `developers.html` | the page; it reads whole without a script |
 | `src/copy-developers.ts` | its words. The numbers come from `plans.ts` |
 | `src/copy-developers-keys.ts`, `-use.ts` | the words of the keys and of the admin's part |
-| `src/developers/` | its script: the keys, and the admin's part in a file of its own |
+| `src/copy-developers-try.ts` | what "Try it" says after it asked |
+| `src/developers/` | its script: the keys, Try it (`try.ts`), and the admin's part in a file of its own |
 | `tools/developers-page.ts` | puts the calls and answers in, from `api/test/open-golden.json` |
 | `vite.developers.config.ts` | a build of its own after the site's, into the same `dist/` |
 
@@ -281,8 +284,10 @@ address with nothing at it. To look at it:
 cd web && VITE_API_ROOT=https://api.example.org npx vite build --config vite.developers.config.ts --mode show --outDir /tmp/developers
 ```
 
-The page prints `https://api.snowlightmap.com` as the API's address (`OPEN_ROOT`). Its own script asks the Worker where the map asks it (`VITE_API_ROOT`),
-and the page's policy lets it ask nothing else. A key is shown once and kept nowhere in the browser.
+The page prints `https://api.snowlightmap.com` as the API's address (`OPEN_ROOT`). "Try it" asks that address, so
+it goes the way a program's call goes. The keys and the admin's part ask the Worker where the map asks it
+(`VITE_API_ROOT`), and the page's policy lets the page ask these two and nothing else. A key is shown once and
+kept nowhere in the browser; one pasted into the field is gone when the page is left.
 
 ## The owner's plan
 

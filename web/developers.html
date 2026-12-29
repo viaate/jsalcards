@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <!-- Its own script and nobody else's, and one server to ask: the site's own (tools/developers-page.ts). -->
+    <!-- Its own script and nobody else's, and two servers of our own to ask (tools/developers-page.ts). -->
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; img-src 'self'; connect-src %developers.api%; base-uri 'none'; form-action 'none'"
@@ -19,7 +19,7 @@
       /developers/ once the API is switched on (vite.developers.config.ts). Its words are in
       src/copy-developers.ts. What is no word, a call, a parameter, a field and the answers, the
       build puts into each data-fill (tools/developers-page.ts) from the API's own examples. All of
-      it reads without a script; src/developers/main.ts adds Copy and "Your keys".
+      it reads without a script; src/developers/main.ts adds Try it, Copy and "Your keys".
     -->
     <style>
       @font-face {
@@ -452,6 +452,51 @@
         margin-top: 12px;
       }
 
+      /* Trying a key: the field and its button side by side, one over the other on a phone. */
+      #try form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 10px 16px;
+      }
+
+      #try-typed {
+        flex: 1 1 260px;
+      }
+
+      #try-typed input {
+        width: 100%;
+      }
+
+      #try-fresh {
+        align-self: center;
+      }
+
+      #try-cost {
+        margin-top: 10px;
+      }
+
+      #tried:not(:empty) {
+        margin-top: 16px;
+        font-size: 16px;
+        line-height: 1.6;
+        text-wrap: pretty;
+      }
+
+      #try-sent {
+        margin-top: 8px;
+      }
+
+      /* A whole state on a storm day is long: it scrolls in its own box. */
+      #try-sent .code {
+        max-height: 320px;
+        overflow-y: auto;
+      }
+
+      #try + .lead {
+        margin-top: 28px;
+      }
+
       .measure {
         display: flex;
         justify-content: space-between;
@@ -609,6 +654,10 @@
       }
 
       @media (max-width: 479px) {
+        #try .button {
+          flex: 1 1 100%;
+        }
+
         .field input {
           flex-basis: 100%;
         }
@@ -716,6 +765,36 @@
 
       <section>
         <h2>%copy.developers.first.heading%</h2>
+        <!-- Nothing of it works without a script (src/developers/try.ts). -->
+        <div id="try" hidden>
+          <p class="lead">%copy.developers.first.tryLead%</p>
+          <form novalidate>
+            <div id="try-typed">
+              <label for="try-key">%copy.developers.first.tryKey%</label>
+              <input
+                id="try-key"
+                type="password"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                aria-describedby="tried"
+                data-1p-ignore
+                data-lpignore="true"
+              />
+            </div>
+            <p id="try-fresh" hidden>%copy.developers.first.tryFresh%</p>
+            <button class="button" type="submit">%copy.developers.first.try%</button>
+          </form>
+          <p class="small" id="try-cost">%copy.developers.first.tryCost%</p>
+          <p id="tried" role="status"></p>
+          <details id="try-sent" hidden>
+            <summary>
+              <span><strong>%copy.developers.first.trySent%</strong></span>
+            </summary>
+            <div class="code" tabindex="0"><code></code></div>
+          </details>
+        </div>
         <p class="lead">%copy.developers.first.lead%</p>
         <div class="code call">
           <code data-fill="call"></code>

@@ -42,8 +42,18 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
 
   first: {
     heading: 'Your first call',
+    /** Over the button that makes the call from the page; without a script none of it shows. */
+    tryLead: 'See if your key works. The button makes the call in the box below.',
+    tryKey: 'Paste your key',
+    /** In the field's place while a key just made is shown. */
+    tryFresh: 'This uses the key you just made.',
+    try: 'Try it',
+    /** api/src/open/plans.ts PRICES.closings. */
+    tryCost: 'It counts as one call.',
+    /** Over what the API answered, as it came. */
+    trySent: 'What we sent back',
     /** Over the call to copy, where the key's place is marked. */
-    lead: 'Put your key in the blue box, then run this. It asks about a whole state.',
+    lead: 'In a terminal: put your key in the blue box, then run this. It asks about a whole state.',
     /** Under it: PowerShell has another program by the name curl. */
     windows: 'Windows: type curl.exe instead of curl.',
   },
