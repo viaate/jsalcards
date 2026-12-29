@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 /** Three schools of a district, one of them over the state's line, and one of none. */
-function stage(): string {
+function stage({ shown = true } = {}): string {
   folder = mkdtempSync(path.join(tmpdir(), 'snowlight-find-files-'));
   mkdirSync(path.join(folder, 'schools/details'), { recursive: true });
   const put = (name: string, value: unknown): void => {
@@ -56,10 +56,12 @@ function stage(): string {
       row('269999000001', 'WRENWOOD', 'MI', 'PK', '05'),
       row('269999000002', 'WRENWOOD', 'MI', '09', '12'),
     ],
-    shown: [
-      ['Quenby Elementary', 'Wrenwood Schools'],
-      ['Wrenwood High School', 'Wrenwood Schools'],
-    ],
+    ...(shown && {
+      shown: [
+        ['Quenby Elementary', 'Wrenwood Schools'],
+        ['Wrenwood High School', 'Wrenwood Schools'],
+      ],
+    }),
   });
   put('schools/details/1.json', {
     first: 2,
@@ -67,10 +69,12 @@ function stage(): string {
       row('269999000003', 'Two Rivers', 'WI', 'KG', '08'),
       row('Z9999901', null, 'WI', '01', '03'),
     ],
-    shown: [
-      ['Border School', 'Wrenwood Schools'],
-      ['Quenby Academy', null],
-    ],
+    ...(shown && {
+      shown: [
+        ['Border School', 'Wrenwood Schools'],
+        ['Quenby Academy', null],
+      ],
+    }),
   });
   return folder;
 }
@@ -89,6 +93,12 @@ describe('the finder’s files', () => {
     expect(listed[0]).toMatchObject({ city: 'Wrenwood', low: -1, high: 5, position: 0 });
     expect(listed[2]).toMatchObject({ low: 0, high: 8, position: 2 });
     expect(listed[4]).toMatchObject({ first: 0, schools: 3, grades: null });
+  });
+
+  it('have a directory’s own names where it has none for the site', () => {
+    const listed = listedIn(stage({ shown: false }), SOURCES);
+    expect(listed[0]).toMatchObject({ name: 'AS WRITTEN', districtName: 'WRENWOOD SCHOOLS' });
+    expect(listed[4]).toMatchObject({ id: '2699990', name: 'WRENWOOD SCHOOLS' });
   });
 
   it('are written gzipped, with one that says the folder is there', () => {

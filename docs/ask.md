@@ -80,14 +80,14 @@ taken off.
 
 | Questions                                            | Computing, middle and 99th of 100 | Answer, middle and 99th |
 | ---------------------------------------------------- | --------------------------------- | ----------------------- |
-| California                                           | 4.4, 17.3 ms                      | 8, 33 ms                |
-| Texas                                                | 3.9, 18.9 ms                      | 7, 31 ms                |
-| New York                                             | 4.1, 12.8 ms                      | 7, 18 ms                |
-| no state                                             | 4.3, 19.3 ms                      | 8, 24 ms                |
-| the same one again and again                         | 1.3, 4.4 ms                       | 4, 10 ms                |
+| California                                           | 3.8, 15.1 ms                      | 7, 18 ms                |
+| Texas                                                | 3.6, 14.7 ms                      | 6, 18 ms                |
+| New York                                             | 4.0, 23.0 ms                      | 7, 26 ms                |
+| no state                                             | 3.8, 15.0 ms                      | 7, 18 ms                |
+| the same one again and again                         | 1.1, 4.2 ms                       | 4, 9 ms                 |
 | 1,222 different ones, each by its usual time of four | 3.8, 9.1 ms                       |                         |
 | the same through `/mcp`                              | 3.2, 7.9 ms                       |                         |
-| the first question of a fresh copy                   | 16 ms, 21 at most                 |                         |
+| the first question of a fresh copy                   | 14 ms, 16 at most                 |                         |
 
 The answer times are without the way to our hosts and back, which was three or four trips. About 4 in 100 went over
 10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a very common name

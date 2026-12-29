@@ -3320,7 +3320,11 @@ test.describe('with data staged', () => {
     expect(
       new Set(all.filter((file) => open.test(file)).map((file) => file.split('/')[2])).size,
     ).toBe(1);
-    const shipped = all.filter((file) => !open.test(file));
+    // The small files the Worker's search finds a name in (tools/find-files.ts), of one version too.
+    const find = /^schools\/find\/[0-9a-f]{10}\/(?:all|w\d+|d[a-z0-9])\.bin$/u;
+    const finder = all.filter((file) => find.test(file));
+    expect(new Set(finder.map((file) => file.split('/')[2])).size).toBe(1);
+    const shipped = all.filter((file) => !open.test(file) && !find.test(file));
     expect(shipped).toEqual([
       'files.json',
       'live/closings.json',

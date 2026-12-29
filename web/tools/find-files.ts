@@ -50,10 +50,11 @@ export function listedIn(dir: string, sources: OpenSources): Listed[] {
     const shard = json(`${folder}/${file}`) as {
       readonly first: number;
       readonly rows: readonly DetailRow[];
-      readonly shown: readonly (readonly [string, string | null])[];
+      /** The names as the site says them; a directory without them has its own (row). */
+      readonly shown?: readonly (readonly [string, string | null])[];
     };
     shard.rows.forEach((row, n) => {
-      const [name, districtName] = shard.shown[n] ?? [row[1], null];
+      const [name, districtName] = shard.shown?.[n] ?? [row[1], row[5]];
       const [id, , , district, districtId, , , city, state, , , low, high] = row;
       const position = shard.first + n;
       schools.push({
