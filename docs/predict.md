@@ -2954,7 +2954,8 @@ a snow alert stay closed too ("Levels raised by a state's own record").
 
 **By state**, a first cold day at -5 F or colder, before any live label. The mean of the districts with a
 count of their own, then the lowest and the highest; *before* is the mean of the class level. A district
-without one (most are charter districts) takes its county's: with those Minnesota's mean is 58%.
+without one (most are charter districts) takes its county's: with those Minnesota's mean is 58%. The
+limit of 6 closings a winter is not in the table: with it Montana's mean is 60% and Colorado's 77%.
 
 | State | Before | Now |
 |---|---|---|
@@ -2970,7 +2971,7 @@ without one (most are charter districts) takes its county's: with those Minnesot
 | Colorado | 10% | 78% (33% to 80%) |
 | Kansas | 9% | 79% (56% to 80%) |
 | Wisconsin | 10% | 80% (72% to 80%) |
-| Every other state but Missouri | 10% to 11% | 80% |
+| Every other state but Missouri | 10% to 12% | 80% |
 
 **How it can be wrong.**
 
