@@ -3080,8 +3080,8 @@ number stands on (`three_states`, `between`, `often`, `own` for North Dakota its
 set by hand); `run`, the cold days in a row with school held; `after`, no school the day before; `felt`
 where the start does not count in full (`part`, `none`, `unread`); and the day's `weather`, or the
 stronger `alert` beside it. Every other field is as it was, and the kind is new so that a reader from
-before it shows the chance and says nothing of where it starts: the iPhone app's reader leaves a base it
-does not know out. A chance that changed only because of the new rule gets no "Up from".
+before it shows the chance and says nothing of where it starts. A chance that changed only because of the
+new rule gets no "Up from".
 
 **What the site says.** `web/src/data/forecast-detail.ts` reads the base, and leaves the whole reason out
 where it does not know one of its values. The panel (`coldView` in `web/src/app/steps.ts`, the words in
@@ -3107,6 +3107,10 @@ the 80%, the 9%, the span the 80% could be in (65% to 90%), and what nobody has 
 What is true: in Illinois, Ohio and Missouri, schools closed or went remote on about 8 in 10 such days.
 Where the file says that a cold warning is over (`why.alert_over`), only the cold warning is said to be:
 the file does not tell whether a stronger alert beside it is.
+
+**The iPhone app says the same words** (`ChanceDetailFile.swift`, `ChanceDetailWhy.swift`; the golden
+family `chance-details` holds them to the page's), with one difference: of a private school it says only
+that such days are rare, come now and then or are common, where the site counts its county's.
 
 **The switch.** `cold_start.serve: "off"` puts everything back: every cold day starts at its class level
 again, and the served file is the same byte for byte as from the code before

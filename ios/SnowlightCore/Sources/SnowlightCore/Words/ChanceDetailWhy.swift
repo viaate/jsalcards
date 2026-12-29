@@ -2,17 +2,20 @@ import Foundation
 
 // How the chance adds up, in plain words: the site's "Why 22%" (web/src/app/steps.ts
 // `stepsView`, with web/src/app/chance.ts `whyView`'s checks): a storm-class day (`classView`,
-// `fallbackView`), an alert day from a state's own school records (`levelView`, `unreadView`), any
+// `fallbackView`), an extreme cold warning day (`coldView`), an alert day from a state's own school
+// records (`levelView`, `unreadView`), any
 // other day as it is (`ordinaryView`), and a day the test step moved (`trialView`). Every number is
 // a field of the predictions file's sum or of the standing file it names; where the parts do not
 // add up to the chance shown, or one of them cannot be said, there is no why at all.
 //
-// The app differs from the site in two things. The district is named whole, as the app's header
+// The app differs from the site in three things. The district is named whole, as the app's header
 // names it ("Synthetic District One"), where the site says its short name, which it makes with a
 // list of the districts of a state that read the same. And a storm-class day has the site's full
 // rows (where the district stands, its part of the country, the limits, the usual snow) only where
 // the district's own past storm days moved its start (`past`): on every other one the app says the
-// start as the file gives it, as it did before it read the standing file at all.
+// start as the file gives it, as it did before it read the standing file at all. And the app does not
+// read the standing file's rows of private schools: on an extreme cold warning day it says of one that
+// such days are rare or common, where the site counts them for its county.
 //
 // Held to the site's `whyView`, string for string, by the golden family chance-details.json.
 //
@@ -82,6 +85,8 @@ enum ChanceSum {
         } else if case .stormClass(let standing) = why.base.kind {
             let full = (try? classView(why, percent: percent, context)).flatMap { $0 }
             made = full.flatMap { adds($0, percent) ? $0 : nil } ?? (try? fallbackView(why, standing, percent: percent, context)).flatMap { $0 }
+        } else if case .coldStart(let cold) = why.base.kind {
+            made = try? coldView(why, cold, percent: percent, context)
         } else if case .stateLevel(let state, _, let floor) = why.base.kind {
             made = try? levelView(why, state, floor: floor, percent: percent, context)
         } else {
@@ -154,6 +159,32 @@ enum ChanceSum {
             totalLabel: ChanceWords.total,
             totalNumber: "\(percent)%"
         )
+    }
+
+    // An extreme cold warning day (`coldView`) ----------------------------------------------------
+
+    /// One start, which how often such days come here sets, with the days before and the feel at 7 AM
+    /// in it. No row of the forecast's stands beside it but the word that school is on. How often they
+    /// come is from the standing file; without it the row says the rest.
+    private static func coldView(_ why: ChanceWhy, _ cold: ColdStart, percent: Int, _ context: ChanceWords.LineContext) throws -> PlainWhy {
+        let was = why.alertOver ? try SiteFormat.weekday(context.day).drawnString : nil
+        let saidOpen = why.reasons.contains { $0.reason.kind == "said_open" }
+        var days: Double?
+        var county: String?
+        if case .district(let place) = context.past {
+            days = StormClass.allCases.firstIndex(of: StormClass.cold).flatMap { at in place.unit.winter.map { $0[at] } }
+            county = place.unit.borrowed ? context.district : nil
+        }
+        let start = WhyRow(
+            key: "start",
+            points: why.base.points,
+            title: ChanceWords.capital(NamedAlert(DayWeather.cold).name),
+            text: ChanceWords.coldRow(why.base.points, cold, beside: namedAlert(why.base), days: days, county: county)
+        )
+        let headline = try saidOpen
+            ? ChanceWords.saidOpenHeadline(context.district)
+            : ChanceWords.coldStart(context.day, why.base.points, cold, was: was)
+        return finish(percent, headline, try [start] + lineRows(why, context), still: ChanceWords.coldStill)
     }
 
     // A storm-class day (`fallbackView`) -------------------------------------------------------
@@ -326,7 +357,7 @@ enum ChanceSum {
             return floor == RecordFloor.dayAfter ? 0 : own(after: after, floor: floor == RecordFloor.advisory)
         case .stateLevel(_, let after, let floor):
             return own(after: after, floor: floor)
-        case .alert, .dayAfter, .similarDays, .pooled, .afterHigh, .daysOff:
+        case .alert, .dayAfter, .similarDays, .pooled, .afterHigh, .daysOff, .coldStart:
             return 0
         }
     }
@@ -520,7 +551,7 @@ enum ChanceSum {
     /// Whether a day is one the standing file says more of, so that the file is read for it (`stormDay`).
     static func standingSaysMore(_ base: ChanceBase) -> Bool {
         switch base.kind {
-        case .stormClass, .stateLevel:
+        case .stormClass, .stateLevel, .coldStart:
             return true
         case .stateRecord:
             return recordDay(base)
@@ -738,7 +769,7 @@ enum ChanceSum {
             lent = why.base.borrowed
         case .afterHigh:
             lent = why.base.points >= 32
-        case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .stormClass, .stateLevel:
+        case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .stormClass, .stateLevel, .coldStart:
             lent = false
         }
         if !snowy, !lent {
@@ -844,7 +875,7 @@ enum ChanceSum {
             daysOff = true
             text = try ChanceWords.daysOffStart(storm, late: late != nil, watch: watch != nil) + " " + ChanceWords.ordinaryShare(points, own: false)
             headline = try joined(ChanceWords.daysOff(storm, points), timed)
-        case .stormClass, .stateLevel:
+        case .stormClass, .stateLevel, .coldStart:
             return nil
         }
         // Its own past where it moved the day more than every line: then the start says that an alert

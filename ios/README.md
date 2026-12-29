@@ -1366,6 +1366,17 @@ of the day after. An older file has the bases it had, and the app says the site'
 too. The first day back after a storm over the days off (`days_off`) has its words as well; the
 forecast does not use it yet.
 
+**An extreme cold warning day.** Its start follows how many such days the place gets a winter (the base
+`cold_start`, `docs/predict.md`), and the Why page says what the number comes from: "A cold warning is
+out. We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days
+like this."; where they come now and then, "We don’t know yet how often schools close on such days here.";
+and in North Dakota, "Schools in North Dakota rarely close for one." A run of cold days with school on, a
+day after a day off, and a morning that will not feel that cold, or was not read, say that. Its one part
+says how often such days come here, from the standing file, which is read for such a day too. The card and
+the row under the chance name the cold warning, and never a stronger alert beside it: the file does not say
+whether that one is over. Of a private school the app says only that such days are rare, come now and then
+or are common, where the site counts them for its county.
+
 **A watch.** It moves no chance and has no row or card under it. Where a winter storm watch or a cold watch
 is out for a day with no alert that counts (`why.watch`), the Why page says so: "A winter storm watch
 is out for Tuesday. The National Weather Service is watching for a big storm. If the watch turns into a
@@ -4417,18 +4428,18 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 5,323,722 bytes in 41 files (the
+both together. The golden folder is 5,422,662 bytes in 41 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
-R36's families came; no file over 700 KB), and making it takes about 4 seconds.
+R36's families came; no file over 840 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000, `chance-details` 420,000 (255,000 until it had the day after a
-closing by its forecast high, the watches and the days after days off), `school-chance` 40,000,
+each family it writes: `chance-view` 60,000, `chance-details` 840,000 (740,000 until it had the extreme cold warning
+days), `school-chance` 40,000,
 `school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-glow` 160,000, `map-tap` 70,000, `school-share` 60,000, `share-card` 170,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (36 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
-snow line beside a night chart, by the clocks of the schools nearby, by the night beside a posted day and the season file's days, and by the light of the map's schools) and
+the app's rules version (37 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+snow line beside a night chart, by the clocks of the schools nearby, by the night beside a posted day and the season file's days, by the light of the map's schools, and by where an extreme cold warning day starts) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

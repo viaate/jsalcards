@@ -1,6 +1,6 @@
 {"family": "details", "min_cases": 320, "made_from": [
 {"path": "web/src/copy-details.ts", "sha256": "2c0ebacc64a8649d1bd12ce3ed2c8b3716041168b635190a2eeb574bdb0500bb"},
-{"path": "web/src/types/generated/index.ts", "sha256": "725f4989bc8ab1e08cd2c2f49958ebb44f195fc4a7a0ccd3251bf385afdf7534"}
+{"path": "web/src/types/generated/index.ts", "sha256": "1b09afe0ac206aa4af95dd545d1716386d067b17e615342e4e5558761eedd040"}
 ], "cases": [
 [[0],"For students and staff."],
 [[1],"Staff go in, students stay home."],

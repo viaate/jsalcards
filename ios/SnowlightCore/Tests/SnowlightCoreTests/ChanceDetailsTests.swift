@@ -172,6 +172,7 @@ final class ChanceDetailsTests: XCTestCase {
     /// The day right after a winter closing by its forecast high, a watch and the first day back after a
     /// storm: the row under the chance is the sum's own first line, and an alert has its card only where
     /// one counts for the day. A watch is no alert that counts, and is only ever said on the Why page.
+    /// An extreme cold warning day names the cold warning, whatever stronger alert is out beside it.
     func testTheRowsOfADayAfterAClosingAndOfAWatch() throws {
         let family = try family()
         var seen: [String: Int] = [:]
@@ -185,6 +186,8 @@ final class ChanceDetailsTests: XCTestCase {
                 kind = "high"
             case .daysOff:
                 kind = "days off"
+            case .coldStart:
+                kind = "cold"
             case .alert, .dayAfter, .similarDays, .pooled, .stateRecord, .stateLevel, .stormClass:
                 break
             }
@@ -195,6 +198,10 @@ final class ChanceDetailsTests: XCTestCase {
             let page = try XCTUnwrap(model.why, "\(entries): this day has no why")
             let first = try XCTUnwrap(page.parts.first?.title, "\(entries)")
             XCTAssertNotNil(page.sentence, "\(entries)")
+            if of == "cold" {
+                XCTAssertEqual(first.drawnString, "Cold warning", "\(entries)")
+                XCTAssertFalse(page.whole?.contains("storm") ?? true, "\(entries)")
+            }
             if why.base.alert != nil || why.base.weather != nil {
                 XCTAssertEqual(model.rows.first { $0.icon == ChanceDetails.Icon.alert }?.title, first, "\(entries)")
                 XCTAssertEqual(page.alert == nil, why.alertOver, "\(entries)")
@@ -205,7 +212,7 @@ final class ChanceDetailsTests: XCTestCase {
             }
             seen[of, default: 0] += 1
         }
-        for kind in ["high", "watch", "days off"] {
+        for kind in ["high", "watch", "days off", "cold"] {
             XCTAssertGreaterThan(seen[kind] ?? 0, 5, kind)
         }
     }

@@ -408,6 +408,9 @@ enum ChanceDetailLines {
             return ChanceSum.namedAlert(base)
         case .alert, .similarDays, .pooled:
             return base.borrowed ? nil : ChanceSum.namedAlert(base)
+        case .coldStart:
+            // The cold warning alone: the file does not say whether a stronger alert beside it is over.
+            return NamedAlert(DayWeather.cold)
         case .dayAfter, .daysOff:
             return nil
         }
