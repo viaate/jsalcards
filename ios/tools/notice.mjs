@@ -8,9 +8,11 @@
 //
 // It looks for the icon alone, a gray square of 38 pt with a white gear, in the top 200 pt, wherever it is there,
 // in either look and at any brightness: the picture's top in cells of 2 pt against the icon's own 19 x 19 cells
-// (GEAR, read from that run's picture), by how closely the two rise and fall together (1 is the same). That
-// picture gives 1.00; the 262 others that run kept at full size (app, map, the iPad's and iOS 27's), none of them
-// with a notice, 0.57 at the most.
+// (GEAR, read from that run's picture), by how closely the two rise and fall together (1 is the same). The icon's
+// edge and corners are left out: they show the notice's own ground, white in the light look and near black in the
+// dark one, and with them a dark picture gave 0.51 and was called clear (dark-callit-town, iOS app run 52462306571).
+// That picture gives 1.00, as does the first run's light one; of 2,931 pictures without a notice, in both looks
+// (app, map, the iPad's and iOS 27's), none gives more than 0.65.
 // It judges no color of the app and loosens none: a picture it calls clear is held to its points as ever.
 // What it does not see: a notice of another app, and one still sliding in or out over the top edge.
 //
@@ -29,6 +31,15 @@ const SIDE = 19;
 const ALIKE = 0.8;
 /** The icon's cells, row by row, each its lightness. */
 const GEAR = '9fXr0cO9urm4t7a0s7O3w+D19fXesaqqqqqqqquqqqqqqqqs0Pbqrqenp6q0uNXb1rayqaenp6nhzaKiorLA3PHv5/Dv17qvoqKiv7menq6/8vbQnKafqdfttqmdnquumZy57sXK48bJxriYxOivmpmgp5Sj09GPxe25lqC5vJTWyJ2UmqGPpOactbWn4ZCPj7eppOKajpacisXkjL2WidHRm46ft67ntYeTlofJ1o+5iYW9kePk5/Dn4LiEj4+AvNqDso2AzMKIfI+nl9ytfYyJfJDSjZyjmtF5e32rmJXPh3qJg3eHtrl3o96je4unn3jDrn92hn5zdZPKrbPGl6OfjnSux4pycoWBbm5+j8K9p3B3c4m4woh4bW6KlGlpaXiFoLW+u8W8oYF0aGlpoMlmZGRkZnBylZyUcW1kY2Rka9b0pWNhYWFhYF5gXl9gYWFhaLf49PPIjnRpZ2lrbG5wcXaBntf6+Q==';
+
+/** How round the icon's corners are, in cells. */
+const ROUND = 5;
+/** The icon's own cells, by their place in GEAR. Not its edge and its corners: what is seen there is the notice itself, white in the
+ * light look and near black in the dark one. */
+const OWN = Array.from({ length: SIDE * SIDE }, (_, i) => i).filter((i) => {
+  const off = (at) => Math.max(0, ROUND - 0.5 - at, at + ROUND + 0.5 - SIDE);
+  return Math.hypot(off(i % SIDE), off(Math.floor(i / SIDE))) < ROUND - 0.5;
+});
 
 /** The lightness of the picture's top, one number a point: {wide, high, light}. */
 export function top(png) {
@@ -95,9 +106,10 @@ export function top(png) {
 
 /** Where the picture's top is most like the icon: {alike, x, y}, x and y in points. */
 export function likest({ wide, high, light }) {
-  const count = SIDE * SIDE;
+  const count = OWN.length;
+  const gear = Buffer.from(GEAR, 'base64');
   // The icon less its mean, and its length then: so the place's own mean falls out of the sum.
-  const icon = Float64Array.from(Buffer.from(GEAR, 'base64'));
+  const icon = Float64Array.from(OWN, (i) => gear[i]);
   const mean = icon.reduce((sum, one) => sum + one, 0) / count;
   let length = 0;
   for (let i = 0; i < count; i++) {
@@ -113,21 +125,20 @@ export function likest({ wide, high, light }) {
       cells[at] = (light[at] + light[at + 1] + light[at + wide] + light[at + wide + 1]) / 4;
     }
   }
+  // How far each of the icon's cells is from its first, in points of this picture.
+  const steps = Int32Array.from(OWN, (i) => 2 * Math.floor(i / SIDE) * wide + 2 * (i % SIDE));
   let best = { alike: 0, x: 0, y: 0 };
   for (let y = 0; y + 2 * SIDE <= high; y++) {
     for (let x = 0; x + 2 * SIDE <= wide; x++) {
+      const from = y * wide + x;
       let sum = 0;
       let all = 0;
       let squares = 0;
-      let i = 0;
-      for (let down = 0; down < SIDE; down++) {
-        let at = (y + 2 * down) * wide + x;
-        for (let across = 0; across < SIDE; across++, at += 2, i++) {
-          const one = cells[at];
-          sum += icon[i] * one;
-          all += one;
-          squares += one * one;
-        }
+      for (let i = 0; i < count; i++) {
+        const one = cells[from + steps[i]];
+        sum += icon[i] * one;
+        all += one;
+        squares += one * one;
       }
       const here = Math.sqrt(Math.max(0, squares - (all * all) / count));
       // A place with next to nothing drawn on it is not the icon, whatever its faint shades do.

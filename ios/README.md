@@ -353,8 +353,8 @@ change rarely.
   the app's other form, with its two extensions in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, four groups, My School's, the map's, the taps and drags, Call it's with them, which go on with
-  the map's simulator, at most 18 minutes each for the first two, of which the first builds them, and 15 for
-  the taps and for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
+  the map's simulator, at most 24 minutes for the first, which builds them, 25 for the second, 40 for
+  the taps, which took 28:30 on a slow machine with none failed, and 20 for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
   is started before the tests until a start takes 20 seconds or less (four times at most), since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225). Then Xcode opens it once, in a run of one small test that nobody judges and that is not
   counted: Xcode's own first start on a new simulator is slow too (run 51830650914), and it then falls there and
@@ -386,8 +386,9 @@ change rarely.
 **A notice of iOS's own over a picture.** Some minutes after a simulator's first start iOS lays "Ready for Apple
 Intelligence" over the app for some seconds. In run 51870381920 it stood over `light-myschool-closed`, and its
 shadow darkened the school's marker. The tours (`tools/tour.sh`, `tools/duo.sh`) look at each picture for the
-notice's icon (`tools/notice.mjs`), say so in the log, and take the picture again until the notice is gone
-(`tools/notice.sh`); no color is held to less for it. No setting that keeps the notice away is known. The first
+notice's icon (`tools/notice.mjs`, in both looks: the icon without its edge, where the notice's own ground shows),
+say so in the log, and take the picture again until the notice is gone (`tools/notice.sh`); no color is held to
+less for it. No setting that keeps the notice away is known. The first
 time a run meets one, the log has what SpringBoard says of it. The iPad's pictures of the UI tests are only looked at.
 
 **A map picture that was "not idle after 20 s"** can be a Mac that stood still. In run 51849156237 the app's own
@@ -507,7 +508,7 @@ left and the top:
 | Pictures | Point | Must be |
 |---|---|---|
 | all but the probe, the map and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-callit`); not on the map | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, on iOS 26 still to be), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); so over Call it's dark panel with the game on it, within 4 of `#24262c` (run 51761092669) |
+| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, on iOS 26 still to be), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); over Call it's dark panel with the game on it, whose page ends at the bar, within 4 of `#1a1a1e` (run 52443277354) |
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
@@ -949,8 +950,12 @@ district line in a row of 36 pt, the school's name, the status word with the day
 the day row (the day, the draft's clock glyph and Posted), the details line when the school posted any, and
 the cards: the other posted days, the next day's chance, the season, and the schools around ("What the
 renders add to a status's page" below). The page ends at the tab bar's top edge, and under the bar lies
-the panel's own ground, as on Call it (`endsAtBar`, `Panel/PanelStage.swift`): over a dark card iOS 26 turned the bar's glass dark and its
-tabs could not be read, whatever color they were given. Three states are built, on the iPhone and on the closed Duo:
+the panel's own ground, as on Call it (`endsAtBar`, `Panel/PanelStage.swift`). iOS 26's bar takes the tone of its glass, and whether it is
+dark or light, from the scroll view that lies behind it, and goes by what that holds, not by a ground drawn over it: a black card under that ground turned
+the bar gray over a white page, and its tabs could not be read, whatever color they were given. So there the scroll view itself ends at the bar, and the page
+fades in the 8 pt over it; on iOS 27, whose glass goes by what is seen, the page runs on and fades behind the bar's first 16 pt.
+
+Three states are built, on the iPhone and on the closed Duo:
 
 | State | Approved picture | Shapes | Tour fixture |
 |---|---|---|---|
@@ -1126,9 +1131,8 @@ spec's section 3; LEAD-RULINGS R17 to R23), and nothing else:
   the draft).
 - **What the system draws:** the callout's glass (Liquid Glass), the tab bar with only the
   draft's four icons and the chosen one's ink (black on light glass, white on dark, whichever look the app is in:
-  iOS turns the glass by what lies under it; `RootView.colorTabs`), the search button with the system's magnifier, the status bar (the
-  tour's override: 6:55, or 4:15 for tomorrow), the scroll edge effect above the tab bar
-  (a faint neutral grey over the panel near the bar), the home indicator (never in a
+  iOS turns the glass by what lies under it, iOS 26 by what the scroll view there holds; `RootView.colorTabs`), the search button with the system's magnifier, the status bar (the
+  tour's override: 6:55, or 4:15 for tomorrow), the tab bar's soft shadow on the panel around it, the home indicator (never in a
   simulator picture); on the closed Duo the system's side column, icons only. The panel is
   our own scroll view, not a system sheet, and does not snap in M1.
 - **The system's font:** with the whole line's width held to the draft's, the letters of the
@@ -2103,6 +2107,14 @@ that failed `tools/ui-test.sh` prints what the tour said of itself on those laun
 A made-up fixture goes with a launch on My School alone, so the test of the sixth school opens there and
 taps Search.
 
+A saved school's row can be held and dragged to its place, and drawn aside to its Delete button. The system tells the two apart by
+time: a finger that has not gone ten points in about 0.35 seconds holds the row, and drawing it aside then does nothing, in Apple's own
+list too (measured on iOS 26 and 27: a finger at 80 points a second or faster uncovers Delete, one at 40 or slower, or one that rests
+for 0.4 seconds first, holds the row; it goes back to its place and nothing is lost). An app on a busy Mac hears of a flick's moves late
+and all at once, and now and then takes it for such a rest. So with `-tour.finger told` the app says how long it took to hear that a
+finger was on its way (`Tour/TourFinger.swift`), and the tests that draw a row aside go by it: a finger heard within 0.3 seconds
+has to uncover Delete the first time, and one heard later is made again, ten times at most.
+
 ## Call it (R36)
 
 The Call it tab is a small game on the phone: call Closed or Open for the
@@ -2505,7 +2517,7 @@ sells them overlap, so for one second after the first is tapped the other does n
 (`CallItScreen.sellsAfter`; `testTwoQuickTapsOnPutSellNothing`).
 
 *Seen whole.* The page ends at the tab bar's top edge (`endsAtBar`, `Panel/PanelStage.swift`), as My School's does: under
-it lies the panel's own ground, into which the page fades over the bar's first 16 pt, so no button and no number is half read there. With
+it lies the panel's own ground, into which the page fades, so no button and no number is half read there. With
 the last result's card still over the question the button, or the line under it, could end under the bar. So a tap on a tile, and one on an amount, which brings the button,
 take the page up until all of it stands over the bar (`pageShows`, `KeepsScroll`; at once with less motion), and do nothing where it
 does already, as on all the pictures. Opened, the page stands at its top: on a small phone, with a result's card and flakes on at once, the button
@@ -4095,7 +4107,9 @@ card's words, but over Pick, opens the school's whole page ("Every saved school'
 - *Where it stands*: over the tab bar, in the place of the row and the key, never higher than 12 points under the
   round buttons, and longer words scroll in it (`MapTapTests` holds it on a 375 x 667 phone, the
   iPhone 17 Pro and both screens of the Duo). The map moves up where the light would be under it. A
-  ring marks the light.
+  ring marks the light. The row it covers is taken out of the page while it is open, not hidden alone: it was not in what the app
+  hands VoiceOver, and no finger reached it, but on iOS 26 a UI test still found it there and took it
+  for tappable (run 52434268306; `MapMoveTests`).
 - *It closes* with its button, the two-finger scrub, a tap where no school is, or by leaving the page.
   VoiceOver goes to it as it opens and says its words once they are had, and once more where what is
   known of its day comes after its name; a card that is only renewed says nothing (`MapCard.aloud`).
@@ -4726,7 +4740,7 @@ iOS app 42946510032.
   system's own floating bar: a rounded pill with a soft shadow, a darker capsule on the
   chosen tab, and a round search button apart at the right. Over the plain page the
   bar's glass is only a faint tint (`#fdfdfd` over `#ffffff`, `#17181b` over `#131418`; over a dark
-  page that scrolls, as Settings since version 4, `#1f2126`, and `#23252b` over My School's dark sheet, `#1b1c21`),
+  page that scrolls, as Settings since version 4, `#1f2126`, and `#1a1a1e` over My School's dark sheet, `#1b1c21`, since its page ends at the bar),
   so those pictures cannot show glass bending what lies behind it. Over the probe's
   Metal teal, the glass button and the glass label take on a darker teal of their own,
   with a light rim and a soft shadow. Best seen in `light-myschool.jpg`,
@@ -4996,4 +5010,5 @@ with Xcode 27.2, on the closed iPhone Duo first, then in the open one's room and
 - **Gestures are never switched off under a finger.** The engine then never tells again of a move's begin or end, and the button back never came.
   The map is taken out of the finger first, and the gestures go off once it is up (`MapHostWatch.heedHand`; `testTheMapTakenFromAFingerMovesAgain`).
 - **The tab bar.** With the panel's own ground under it the chosen tab's glyph stands at least 11 to 1 from its glass on every picture of "How cooked are you",
-  on iOS 27.2. There Search lies in the same bar, and the dark glass of the tabs not chosen is lighter than on iOS 26, where the bar's points are judged.
+  on iOS 27.2, and on iOS 26 too since the page's scroll view ends at the bar there ("The screen" above).
+  On iOS 27 Search lies in the same bar, and the dark glass of the tabs not chosen is lighter than on iOS 26, where the bar's points are judged.

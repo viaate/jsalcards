@@ -190,7 +190,11 @@ final class GlowFewTests: XCTestCase {
             }
         }
         // Over ten states, in no order.
-        let places = (0..<2100).map { MapPlace(lat: 36 + Double($0 * 37 % 1009) / 1009 * 9, lon: -96 + Double($0 * 53 % 997) / 997 * 20) }
+        let places = (0..<2100).map { (at: Int) -> MapPlace in
+            let north = Double(at * 37 % 1009) / 1009
+            let east = Double(at * 53 % 997) / 997
+            return MapPlace(lat: 36 + north * 9, lon: -96 + east * 20)
+        }
         for (at, step) in [6, 5, 4].enumerated() {
             for count in [1, 11, 60, 399, 400, 410, 700, 1200, 1600, 1990, 1999, 2000, 2050] {
                 let before = lit(Array(places.prefix(count)), .chances, light: step), after = lit(Array(places.prefix(count + 1)), .chances, light: step)
@@ -282,7 +286,11 @@ final class GlowFewTests: XCTestCase {
         var most = zooms.map { _ in 0.0 }
         for count in stride(from: 5, through: 1000, by: 10) {
             // Within some 25 kilometers, in no order.
-            let sheet = lit((0..<count).map { MapPlace(lat: 41 + Double($0 * 37 % 101) / 101 * 0.4, lon: -88 + Double($0 * 53 % 97) / 97 * 0.5) })
+            let sheet = lit((0..<count).map { (at: Int) -> MapPlace in
+                let north = Double(at * 37 % 101) / 101
+                let east = Double(at * 53 % 97) / 97
+                return MapPlace(lat: 41 + north * 0.4, lon: -88 + east * 0.5)
+            })
             let more = sheet.few.reduce(0.0) { $0 + Double($1.y) }
             for (at, zoom) in zooms.enumerated() {
                 let light = Double(count) + Double(frame(zoom, .dark, calm: 1).few.share.x) * more
