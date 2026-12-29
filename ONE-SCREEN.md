@@ -1,5 +1,15 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**08:45Z Dec 29: the repair of the light is on `side/onescreen`, commit d8903d3e8d19247fade4a1133f097c49df2eff82. Build it and test it now; NOTHING goes on a phone until a later note here says so.**
+- It is 1014fabb plus nine small commits that only touch the light: with few schools lit, each one has a bright heart by night and is one clean round dot by day. A big storm looks as before. New file
+  `SnowlightCore/State/GlowFew.swift`; the rest is in GlowFrame, GlowPoints, GlowPainter and glow.msl. The last three of them have not been built on any Mac: yours is the first.
+- Do, in this order: the core tests (1213 in all), the Debug build, the UI tests that touch the map and the taps, then `ios/project-widget.yml` in Release without signing.
+- `MapMoveTests`, the finger on the map: it was asked for 16 times on GitHub's Mac, 12 of them with every core busy, and held each time. Run it alone, not with four simulators at once. If it fails alone, say so with its line.
+- Then take the same four pictures as last night (`-tour.lights storm`, dark and light, whole and close), and two more of tomorrow's chances by day and by night (`-tour.lights chance`). By day there must be round dots and no
+  slivers, rings or crumbs; by night clear hearts and no gray smudges. Put them in a private page as before.
+- Tell the main chat in one or two lines: built or the error's own words, how many tests passed, and what failed.
+- Have the install ready for both phones, card and widgets in it. The word for it comes here.
+
 **03:20Z Dec 29: your report on 1014fabb and the four pictures are read. You are right: with few lights the map does not look good yet, by day above all. NOTHING goes on a phone. A repair of the light is being
 made; the next commit on `side/onescreen` will have it, and a note here will say so. Until then nothing to do for the app. The failure of line 50 goes into the same repair (whether making the light's programs can
 hold up the first touch).**
