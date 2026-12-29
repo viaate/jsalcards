@@ -380,6 +380,31 @@ describe('what is not known', () => {
   });
 });
 
+describe('two questions at once', () => {
+  it('keep the newer closings, though the one that waited hears that its own are unchanged', async () => {
+    const source = await moduleOf<typeof import('../src/open/source')>('open/source.ts');
+    const now = ms(AT);
+    const read = (at: number) => source.closingsOf(new source.Reader(at), STAMP);
+    const file = (at: string) =>
+      Promise.resolve(Response.json(closings(at, {}), { headers: { ETag: at } }));
+    let unchanged = (_: Response) => {};
+    const slow = new Promise<Response>((resolve) => (unchanged = resolve));
+    const answers = [file('2027-01-12T11:00:00Z'), slow, file('2027-01-12T11:05:00Z')];
+    const real = globalThis.fetch;
+    globalThis.fetch = () => answers.shift()!;
+    try {
+      await read(now);
+      const waits = read(now + 240_000);
+      await read(now + 240_100);
+      unchanged(new Response(null, { status: 304 }));
+      await waits;
+      assert.equal((await read(now + 250_000)).generated_at, '2027-01-12T11:05:00Z');
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
+
 describe('the door', () => {
   it('is open to any origin and keeps an answer for a minute', async () => {
     const r = await search('q=pine+hollow+high&state=mi');

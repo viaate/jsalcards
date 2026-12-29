@@ -236,8 +236,8 @@ async function readClosings(reader: Reader, fresh: boolean): Promise<Closings> {
     (response.status === 304 || (response.ok && etag !== null && etag === known.etag))
   ) {
     await response.body?.cancel();
+    // Another request may have read a newer file while this one waited: it stays.
     known.at = reader.now;
-    closings = known;
     return known;
   }
   if (response.status !== 200) throw new Unreadable('closings.json');
