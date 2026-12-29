@@ -1,6 +1,6 @@
 # The white map's water on a Mac's own graphics, for one branch alone: its color where the map can be read back, what a frame costs
-# against the code before it, and the black map's light held against that code to the last bit (proof/water/run.sh); and the tour's
-# lights on a second phone (proof/water/phone.sh). The app's own checks run beside it, as they are (ios-app.yml, ios-core.yml).
+# against the code before it, and the black map's light held against that code to the last bit (proof/water/run.sh); the tour's
+# lights on a second phone (proof/water/phone.sh); and one UI test's quick finger, told moment by moment (proof/water/flick.sh). The app's own checks run beside it, as they are (ios-app.yml, ios-core.yml).
 # No signing identity, no account and no secret is involved.
 name: Water proof
 on:
@@ -53,5 +53,28 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: water-phone
+          path: out
+          retention-days: 14
+  flick:
+    name: a quick finger in the UI tests' own order, ${{ matrix.turn }}
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [1, 2]
+    runs-on: macos-26
+    timeout-minutes: 100
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIM_OS_PREFIX: "iOS 26."
+      SIM_DEVICE: "iPhone 17 Pro"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash proof/water/flick.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: water-flick-${{ matrix.turn }}
           path: out
           retention-days: 14
