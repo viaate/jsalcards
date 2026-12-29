@@ -142,8 +142,9 @@ struct GlowCrowd {
 }
 
 extension GlowFrame {
-    /// How far the lights of few are drawn the app's way at a zoom: by night their light, by day their dots.
-    private static let fewByNight: GlowNumbers.Stops = [(3, 1), (5.5, 0)]
+    /// How far the lights of few are drawn the app's way at a zoom: by night their light, by day their dots. By night it goes slowly: a
+    /// state with forty schools closed was duller at zoom 5 than from far out.
+    private static let fewByNight: GlowNumbers.Stops = [(3, 1), (6.5, 0)]
     private static let dotsByDay: GlowNumbers.Stops = [(6, 1), (7.5, 0)]
     private static let bareByDay: GlowNumbers.Stops = [(5, 1), (6.5, 0)]
     /// So long a dot stays solid, and shrinks to the size of the light's own point, which then takes its place.

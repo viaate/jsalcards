@@ -18,7 +18,7 @@ final class GlowFewTests: XCTestCase {
                 let site = frame(zoom, look, calm: 0)
                 XCTAssertTrue(site.lift.gain == 1 && site.lift.knee == 1)
                 let few = frame(zoom, look, calm: 1)
-                let isOver = zoom >= (look == .dark ? 5.5 : 8.6)
+                let isOver = zoom >= (look == .dark ? 6.5 : 8.6)
                 XCTAssertEqual(few.few.share == SIMD4<Float>(0, 0, 0, 0), isOver, "\(look) \(zoom)")
                 if isOver {
                     XCTAssertTrue(few.lift.gain == 1 && few.lift.knee == 1)
