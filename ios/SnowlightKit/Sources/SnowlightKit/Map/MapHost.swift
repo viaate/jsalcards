@@ -1485,6 +1485,10 @@ final class MapHostWatch: NSObject, MLNMapViewDelegate {
         let calls = Int(renderingStats.numDrawCalls)
         MainActor.assumeIsolated {
             TourSights.drew(encoding: encoding, rendering: rendering, calls: calls)
+            TouchWatch.frame(encoding: encoding, rendering: rendering)
+            if fullyRendered {
+                TouchWatch.whole()
+            }
         }
     }
     #endif

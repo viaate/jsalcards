@@ -106,6 +106,9 @@ final class MapGlow {
             return
         }
         self.painter = painter
+        #if DEBUG
+        TouchWatch.begin()
+        #endif
         painter.pulses = !isStill
         painter.refused = { [weak self] in
             self?.giveUp()
@@ -195,7 +198,29 @@ final class MapGlow {
 
     /// Nil where the phone's graphics refuse one of the programs.
     private static func works(on device: any MTLDevice, for surface: GlowSurface) async -> GlowWorks? {
-        await Task.detached(priority: TaskPriority.userInitiated) {
+        #if DEBUG
+        if TouchWatch.how == "never" {
+            return nil
+        }
+        if TouchWatch.how == "low" || TouchWatch.how == "later" {
+            if TouchWatch.how == "later" {
+                await TouchWatch.waitForTheMap()
+            }
+            return await withCheckedContinuation { (done: CheckedContinuation<GlowWorks?, Never>) in
+                TouchWatch.low.async {
+                    guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
+                        done.resume(returning: nil)
+                        return
+                    }
+                    TouchWatch.mark("the programs begin")
+                    let made = try? GlowWorks.made(device, for: surface, text: TouchWatch.isFresh ? TouchWatch.fresh(numbers + programs) : numbers + programs)
+                    TouchWatch.mark("the programs are made")
+                    done.resume(returning: made)
+                }
+            }
+        }
+        #endif
+        return await Task.detached(priority: TaskPriority.userInitiated) {
             guard let numbers = MapResources.styleText(at: MapNames.glowNumbers), let programs = MapResources.styleText(at: MapNames.glowPrograms) else {
                 return nil
             }
@@ -204,8 +229,13 @@ final class MapGlow {
             if UserDefaults.standard.bool(forKey: "tour.refuse") {
                 text += "this is no program"
             }
+            if TouchWatch.isFresh {
+                text = TouchWatch.fresh(text)
+            }
+            TouchWatch.mark("the programs begin")
             let start = ProcessInfo.processInfo.systemUptime
             defer {
+                TouchWatch.mark("the programs are made")
                 Tour.note(String(format: "the light's programs took %.0f ms", (ProcessInfo.processInfo.systemUptime - start) * 1000))
             }
             #endif

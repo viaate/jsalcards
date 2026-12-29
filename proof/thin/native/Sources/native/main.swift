@@ -3,7 +3,8 @@
 // keeps off the sea by that. The map under the light is the picture the simulator gave of the same place with no lights, and the
 // lights are the same made-up ones: TEST LIGHTS, NOT REAL.
 //
-//     native <the site's files.json> <points.bin> <folder with numbers.msl and glow.msl> <out/real> <where to>
+//     native <the site's files.json> <points.bin> <folder with numbers.msl and glow.msl> <out/real> <where to> [<folder of lights>]
+//     native programs <folder with numbers.msl and glow.msl> <a word for this start>     how long the programs take, and what waits for them
 
 import CoreGraphics
 import Foundation
@@ -23,7 +24,12 @@ func end(_ why: String) -> Never {
 }
 
 let words = CommandLine.arguments
-guard words.count == 6 else { end("five words are needed") }
+if words.count == 4, words[1] == "programs" {
+    programs(words[2], words[3])
+    exit(0)
+}
+guard words.count >= 6 else { end("five words are needed") }
+let written = words.count > 6 ? words[6] : ""
 guard let list = FileManager.default.contents(atPath: words[1]), let site = SiteFiles.decode(list),
       let bytes = FileManager.default.contents(atPath: words[2]), let points = SchoolPoints.decode(bytes, of: site) else {
     end("no places")
@@ -48,6 +54,9 @@ func lights(_ kind: String) -> MapLive {
         if let code = code {
             lists[code].append((school: school, place: place))
         }
+    }
+    if TestLights.isListed(kind) {
+        lists = TestLights.listed((try? String(contentsOfFile: written + "/" + kind + ".txt", encoding: .utf8)) ?? "")
     }
     if kind == "lone" {
         for (at, one) in TestLights.lone.enumerated() {
@@ -143,38 +152,53 @@ func frame(_ painter: GlowPainter, _ view: GlowView, _ look: MapLook, on picture
     return (commands.gpuEndTime - commands.gpuStartTime) * 1000
 }
 
-let places: [(kind: String, lat: Double, lon: Double, zooms: [String])] = [
-    (kind: "storm", lat: 40.44, lon: -79.99, zooms: ["2.3", "3", "4", "5", "6", "7", "9"]),
-    (kind: "town", lat: 44.95, lon: -93.09, zooms: ["2.3", "3", "4", "5", "6", "7", "9"]),
-    (kind: "lone", lat: 44.978, lon: -93.265, zooms: ["2.3", "3", "4", "5", "6", "7", "9"]),
-    (kind: "chances", lat: 40.44, lon: -79.99, zooms: ["2.3", "3", "4", "5", "6", "7", "9"]),
+let sights: [(at: String, lat: Double, lon: Double, zoom: Double)] = [
+    (at: "z2.3", lat: 37.7, lon: -95.8, zoom: 2.3), (at: "z2.6", lat: 40.6, lon: -84, zoom: 2.6), (at: "z3", lat: 41, lon: -83, zoom: 3),
+    (at: "z4", lat: 41.5, lon: -82, zoom: 4), (at: "z5", lat: 41.5, lon: -82, zoom: 5), (at: "z6", lat: 41.5, lon: -82, zoom: 6), (at: "z7", lat: 41.5, lon: -82, zoom: 7),
 ]
-for place in places {
-    let live = lights(place.kind)
-    for (name, look) in [("light", MapLook.pale), ("dark", MapLook.dark)] {
-        let own = painter(live)
-        try? FileManager.default.createDirectory(atPath: words[5] + "/" + name, withIntermediateDirectories: true)
-        for zoom in place.zooms {
-            let ground = words[4] + "/" + name + "/empty-" + (place.kind == "chances" ? "storm" : place.kind) + "-z" + zoom + ".png"
-            guard let map = read(ground), let number = Double(zoom) else {
-                print("no map: " + ground)
-                continue
+for kind in ["t12", "t60", "t291", "t1000", "s1000", "s2000", "storm", "lone", "chances"] {
+    let live = lights(kind)
+    var drawn: [String: [UInt8]] = [:]
+    for asTheSite in [false, true] {
+        GlowTried.asTheSite = asTheSite
+        for (name, look) in [("light", MapLook.pale), ("dark", MapLook.dark)] {
+            let own = painter(live)
+            try? FileManager.default.createDirectory(atPath: words[5] + "/" + name, withIntermediateDirectories: true)
+            for sight in sights {
+                let ground = words[4] + "/" + name + "/empty-" + sight.at + ".png"
+                guard let map = read(ground) else {
+                    print("no map: " + ground)
+                    continue
+                }
+                let picture = surface(.bgra8Unorm, map.width, map.height, .shared)
+                let depth = surface(.depth32Float_stencil8, map.width, map.height, .private)
+                let whole = MTLRegionMake2D(0, 0, map.width, map.height)
+                picture.replace(region: whole, mipmapLevel: 0, withBytes: map.pixels, bytesPerRow: map.width * 4)
+                _ = frame(own, camera(sight.lat, sight.lon, sight.zoom, map.width, map.height), look, on: picture, depth, clears: false)
+                var out = [UInt8](repeating: 0, count: map.pixels.count)
+                picture.getBytes(&out, bytesPerRow: map.width * 4, from: whole, mipmapLevel: 0)
+                write(out, map.width, map.height, map.space, to: words[5] + "/" + name + "/" + kind + (asTheSite ? "-was-" : "-") + sight.at + ".png")
+                let key = name + sight.at
+                if let before = drawn[key] {
+                    var most = 0
+                    var many = 0
+                    for at in out.indices where out[at] != before[at] {
+                        most = max(most, abs(Int(out[at]) - Int(before[at])))
+                        many += 1
+                    }
+                    print("SAY \(kind) \(name) \(sight.at): against the light as it was, the most a number differs by \(most) of 255, \(many) numbers differ")
+                } else {
+                    drawn[key] = out
+                }
             }
-            let picture = surface(.bgra8Unorm, map.width, map.height, .shared)
-            let depth = surface(.depth32Float_stencil8, map.width, map.height, .private)
-            let whole = MTLRegionMake2D(0, 0, map.width, map.height)
-            picture.replace(region: whole, mipmapLevel: 0, withBytes: map.pixels, bytesPerRow: map.width * 4)
-            _ = frame(own, camera(place.lat, place.lon, number, map.width, map.height), look, on: picture, depth, clears: false)
-            var out = [UInt8](repeating: 0, count: map.pixels.count)
-            picture.getBytes(&out, bytesPerRow: map.width * 4, from: whole, mipmapLevel: 0)
-            write(out, map.width, map.height, map.space, to: words[5] + "/" + name + "/" + place.kind + "-z" + zoom + ".png")
         }
     }
 }
+GlowTried.asTheSite = false
 print("the pictures are made")
 
 // What the light alone costs these graphics, with the camera another one in every frame: from zoom 2.3 to 6 and back.
-for kind in ["none", "storm", "chances"] {
+for kind in ["none", "t60", "t291", "t1000", "storm", "chances", "none", "t291", "storm"] {
     let live = lights(kind)
     for (name, look) in [("light", MapLook.pale), ("dark", MapLook.dark)] {
         let own = painter(live)

@@ -1,39 +1,11 @@
-name: iOS app
+name: The light of a few schools on a real Mac
 
-# The iPhone app (ios/), built on GitHub's standard hosted Macs: the core tests on Apple's
-# Foundation, then an unsigned build for the simulator from a project that XcodeGen makes
-# from ios/project.yml, then pictures of the app taken from the real simulator screen. The
-# pictures come back as small artifacts (ios-shots and its siblings); the color at a named
-# point of each picture is printed in the log, so the log alone tells a light screen from a
-# dark one. A UI test reads the words on the screen. No signing identity, no account and no
-# secret is involved.
-# Logic lives in the ios/tools scripts so this file changes rarely: every change to it
-# also runs the normal CI.
-#
-# There are five jobs. The first is the one that counts for the app's own screens: the
-# Xcode pinned by its path, on the settled image. The map job takes the map's pictures
-# (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
-# with the map engine's probe; then every screen once on an iPad; then it builds the app's
-# other form, with its two extensions in it, the live card in Messages and the Lock Screen's widgets,
-# unsigned (lead R39). The ui job runs the UI tests, in four groups (My School,
-# then the map, then taps and drags, on the map's simulator, then seven screens on an iPad held
-# each way). The three jobs run side by side on
-# the settled image. The fourth does the app job's steps on the newer image with whatever Xcode
-# is its default, on an iOS 27 simulator, without the iPhone Duo's leg and the core tests; the
-# last takes the iPhone Duo's tour on that image, from a Debug build alone (M3 cut (3)), and then
-# runs those core tests. That image is
-# still marked a preview, so those two jobs may fail without failing the run, and what
-# they did is read from their logs.
+# A try, on one branch only: the app's light on days with few closings, at the website's own places and zooms, and whether the
+# compiling of the light's programs holds up the first finger on the map. It ends well whatever it finds: what it found is in each
+# job's log and in its artifact. No signing identity, no account and no secret is involved.
 on:
   push:
-    paths:
-      - ios/**
-      - .github/workflows/ios-app.yml
-  pull_request:
-    paths:
-      - ios/**
-      - .github/workflows/ios-app.yml
-
+    branches: [side/map-dots-try]
 permissions:
   contents: read
 
@@ -46,349 +18,45 @@ env:
   XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
 
 jobs:
-  app:
-    name: app (macos-26, Xcode 26.6)
-    # A standard runner: free for this public repository.
-    # The limit only ends a job that hangs. Run 51215714686 took 23:45, and at the 30 minutes it
-    # was a slow machine or version 4's longer build could have stopped a job in which nothing was
-    # wrong. At 40 one did: the joined app's build took 14 minutes on a slow machine, not 8, and its
-    # pictures were cut off after 20 with nothing wrong in them (run 52059127966). The tours have
-    # limits of their own inside it.
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      SIM_OS_PREFIX: "iOS 26."
-      SIM_DEVICE: "iPhone 17 Pro"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: What this machine has
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "::error::The pinned Xcode is gone from this image. Bump DEVELOPER_DIR in this workflow (ios/README.md says how)."
-            ls /Applications | grep -i xcode || true
-            exit 1
-          fi
-          sw_vers
-          uname -m
-          xcodebuild -version
-          swift --version
-          date +%Z
-          xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -i iphone || true
-          xcrun simctl help launch || true
-          xcbeautify --version || true
-          df -h /
-      - name: Core tests on macOS, in a half-hour zone with clock changes
-        env:
-          TZ: America/St_Johns
-          SNOWLIGHT_EXPECT_ZONE: America/St_Johns
-        run: swift test --package-path ios/SnowlightCore
-      - name: XcodeGen, pinned and checked
-        run: bash ios/tools/get-xcodegen.sh
-      - name: Generate the project
-        run: |
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
-      - name: Build for the simulator, unsigned
-        run: bash ios/tools/build.sh
-      - name: The phone script, dry, and the path of its settings file, unsigned (M6)
-        run: |
-          /bin/bash ios/tools/phone.sh --dry-run
-          /bin/bash ios/tools/phone.sh --prove-include
-      - name: Picture tour
-        run: bash ios/tools/tour.sh
-      - name: Colors at named points in the pictures
-        if: always()
-        run: |
-          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
-          "$RUNNER_TEMP/pixels" ios/out/full
-      - name: Small pictures
-        if: always()
-        run: bash ios/tools/shots.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-shots
-          path: ios/out/small/
-          if-no-files-found: warn
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-screens-full
-          path: ios/out/full/
-          if-no-files-found: ignore
-          retention-days: 7
-  map:
-    name: map (macos-26, Xcode 26.6)
-    # The map's pictures (M3), on the same image and Xcode as the app job: a Debug build
-    # alone (no Release build, no Release check, no iPhone build), then the tour's map
-    # list and the iPad's. Also a standard runner, free for this public repository.
-    # The limit was 30, of which run 51740269524 used 15; the iPad's step may take 12 more.
-    # At 42, run 52059127966 needed 39 and had not come to its last checks' end.
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      SIM_OS_PREFIX: "iOS 26."
-      SIM_DEVICE: "iPhone 17 Pro"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: What this machine has
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "::error::The pinned Xcode is gone from this image. Bump DEVELOPER_DIR in this workflow (ios/README.md says how)."
-            ls /Applications | grep -i xcode || true
-            exit 1
-          fi
-          sw_vers
-          uname -m
-          xcodebuild -version
-          swift --version
-          date +%Z
-          xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -i iphone || true
-          xcrun simctl help launch || true
-          xcbeautify --version || true
-          df -h /
-      - name: XcodeGen, pinned and checked
-        run: bash ios/tools/get-xcodegen.sh
-      - name: Generate the project
-        run: |
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
-      - name: Build for the simulator, unsigned, Debug alone
-        run: |
-          BUILD_SET=debug bash ios/tools/build.sh
-      - name: Picture tour, the map list
-        run: |
-          TOUR_SET=map bash ios/tools/tour.sh
-      - name: Picture tour, the iPad list
-        # A step of its own, after a map list that failed too: one run then tells of both.
-        if: ${{ success() || failure() }}
-        timeout-minutes: 12
-        run: |
-          TOUR_SET=ipad bash ios/tools/tour.sh
-      - name: Colors at named points in the pictures
-        if: always()
-        run: |
-          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
-          "$RUNNER_TEMP/pixels" ios/out/full
-      - name: Small pictures
-        if: always()
-        run: bash ios/tools/shots.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-shots-map
-          path: ios/out/small/
-          if-no-files-found: warn
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-screens-full-map
-          path: ios/out/full/
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: The app with its two extensions in it, unsigned (lead R39)
-        # Last, and here, for the time this job has left: the other form of the app is every job's.
-        if: ${{ !cancelled() }}
-        run: bash ios/tools/widget-check.sh
-
-  ui:
-    name: ui (macos-26, Xcode 26.6)
-    # The on-screen words, read by the UI tests (M1 6.3; M3 6.2), on the same image and
-    # Xcode as the app job: the packages resolved once into a folder of this job's own,
-    # then four groups, the second and third on one simulator, built for testing unsigned once by
-    # the first. The number of tests the groups ran together is held to
-    # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
-    # The limit is the four groups' own, 72 minutes, and what comes before them, some 2, with room
-    # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
-    runs-on: macos-26
-    timeout-minutes: 77
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      SIM_OS_PREFIX: "iOS 26."
-      SIM_DEVICE: "iPhone 17 Pro"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: What this machine has
-        run: |
-          set -euo pipefail
-          if [ ! -d "$DEVELOPER_DIR" ]; then
-            echo "::error::The pinned Xcode is gone from this image. Bump DEVELOPER_DIR in this workflow (ios/README.md says how)."
-            ls /Applications | grep -i xcode || true
-            exit 1
-          fi
-          sw_vers
-          uname -m
-          xcodebuild -version
-          swift --version
-          date +%Z
-          xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -i iphone || true
-          xcrun simctl help launch || true
-          xcbeautify --version || true
-          df -h /
-      - name: XcodeGen, pinned and checked
-        run: bash ios/tools/get-xcodegen.sh
-      - name: Generate the project
-        run: |
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
-      - name: Resolve the packages
-        timeout-minutes: 10
-        run: |
-          xcodebuild -resolvePackageDependencies -project ios/Snowlight.xcodeproj -scheme Snowlight -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"
-      - name: The on-screen words of My School, read by a UI test
-        # It builds the tests too: 13:17 on a slow machine (run 51257986225), 14:57 in run 52059127966.
-        timeout-minutes: 24
-        run: bash ios/tools/ui-test.sh my-school
-      - name: The on-screen words of the map, read by a UI test
-        # It took 13:05 in run 51741921312, before the test of a tab with no school.
-        timeout-minutes: 18
-        run: bash ios/tools/ui-test.sh map
-      - name: Taps on the map and drags of the panels, by UI tests
-        # After a map group that failed too: one run then tells of every fault.
-        if: ${{ success() || failure() }}
-        timeout-minutes: 15
-        run: bash ios/tools/ui-test.sh taps
-      - name: Seven screens on an iPad held each way, by UI tests
-        # After a group that failed too, as the one before it.
-        if: ${{ success() || failure() }}
-        timeout-minutes: 15
-        run: bash ios/tools/ui-test.sh ipad
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-shots-ipad
-          path: ios/out/ui/ipad/
-          if-no-files-found: warn
-          retention-days: 14
-
-  app-27:
-    name: app (xcode-27, may fail)
-    # The second leg: the same steps on the newer image, with its default Xcode and the
-    # newest iOS 27 simulator it has. Also a standard runner, free for this public
-    # repository. The image is still marked a preview, so this job is allowed to fail:
-    # the run stays green on the first job alone, and this job's result is recorded.
-    # A workflow has no include, so the steps are written out again; the steps left out
-    # are the test that the pinned Xcode exists, because nothing is pinned here. The UI
-    # tests and the map's pictures run on the settled image only (the ui and map jobs), and
-    # the iPhone Duo's tour and the core tests in the duo job (DUO=0 here).
-    # The limit only ends a job that hangs, as the app job's: run 51215714686 took 28:07, 3 of them
-    # the core tests, and 19 the pictures, which this image's simulator draws slowly.
+  proof:
+    name: the light of a few, iOS 27
     runs-on: xcode-27
-    continue-on-error: true
-    timeout-minutes: 50
-    env:
-      SIM_OS_PREFIX: "iOS 27."
-      SIM_DEVICE: "iPhone 18 Pro"
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
+        continue-on-error: true
         with:
           persist-credentials: false
-      - name: What this machine has
-        run: |
-          set -euo pipefail
-          sw_vers
-          uname -m
-          xcode-select -p
-          xcodebuild -version
-          swift --version
-          date +%Z
-          xcrun simctl list runtimes
-          xcrun simctl list devicetypes | grep -i iphone || true
-          xcrun simctl help launch || true
-          xcbeautify --version || true
-          df -h /
-      - name: XcodeGen, pinned and checked
-        run: bash ios/tools/get-xcodegen.sh
-      - name: Generate the project
-        run: |
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
-      - name: Build for the simulator, unsigned
-        run: bash ios/tools/build.sh
-      - name: Picture tour, without the iPhone Duo's leg
-        run: |
-          DUO=0 TOUR_SECONDS=1900 bash ios/tools/tour.sh
-      - name: Colors at named points in the pictures
-        if: always()
-        run: |
-          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
-          "$RUNNER_TEMP/pixels" ios/out/full
-      - name: Small pictures
-        if: always()
-        run: bash ios/tools/shots.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - continue-on-error: true
+        timeout-minutes: 85
+        run: bash proof/thin/run.sh || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          name: ios-shots-27
-          path: ios/out/small/
-          if-no-files-found: warn
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ios-screens-full-27
-          path: ios/out/full/
-          if-no-files-found: ignore
+          name: thin-proof
+          path: out
           retention-days: 7
-
-  duo:
-    name: duo (xcode-27, may fail)
-    # The iPhone Duo's tour (tools/duo.sh), closed, on the newer image with its default
-    # Xcode and an iOS 27 runtime that makes the Duo, from a Debug build alone, given 1600
-    # seconds of its own (M3 cut (3): moved here out of the job above), and after it that job's
-    # core tests on Apple's Foundation. Also a standard runner, free for this public repository,
-    # and allowed to fail as the job above is.
-    runs-on: xcode-27
-    continue-on-error: true
-    timeout-minutes: 40
+  touch:
+    name: the first finger, iOS 26
+    runs-on: macos-26
+    timeout-minutes: 70
     env:
-      SIM_OS_PREFIX: "iOS 27."
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIM_OS_PREFIX: "iOS 26."
+      SIM_DEVICE: "iPhone 17 Pro"
     steps:
       - uses: actions/checkout@v7
+        continue-on-error: true
         with:
           persist-credentials: false
-      - name: XcodeGen, pinned and checked
-        run: bash ios/tools/get-xcodegen.sh
-      - name: Generate the project
-        run: |
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
-      - name: Build for the simulator, unsigned, Debug alone
-        run: |
-          BUILD_SET=debug bash ios/tools/build.sh
-      - name: The iPhone Duo's tour
-        run: |
-          DUO_BUDGET=1600 bash ios/tools/duo.sh
-      - name: Colors at named points in the pictures
-        if: always()
-        run: |
-          xcrun swiftc -O ios/tools/pixels.swift -o "$RUNNER_TEMP/pixels"
-          "$RUNNER_TEMP/pixels" ios/out/full
-      - name: Small pictures
-        if: always()
-        run: bash ios/tools/shots.sh
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - continue-on-error: true
+        timeout-minutes: 60
+        run: bash proof/thin/touch.sh || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
         with:
-          name: ios-shots-duo
-          path: ios/out/small/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Core tests on macOS, in a half-hour zone with clock changes
-        # Here and not in the job above, which has no time to spare: this one is done some 15 minutes sooner.
-        # Last, and after a tour that failed too: the two have nothing to do with each other.
-        if: ${{ !cancelled() }}
-        env:
-          TZ: America/St_Johns
-          SNOWLIGHT_EXPECT_ZONE: America/St_Johns
-        run: swift test --package-path ios/SnowlightCore
+          name: thin-touch
+          path: out
+          retention-days: 7

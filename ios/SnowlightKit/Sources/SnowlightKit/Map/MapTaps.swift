@@ -92,6 +92,7 @@ final class MapTaps: NSObject, UIGestureRecognizerDelegate {
         wasStill = MapMarks.wasStill(touched: touched, moved: lastMoved())
         #if DEBUG
         Tour.noteMapTouch(at: touch.location(in: nil), made: touch.timestamp)
+        TouchWatch.touch(made: touch.timestamp)
         #endif
         return true
     }

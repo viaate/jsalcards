@@ -61,6 +61,13 @@ struct GlowCover {
     float4 color;
 };
 
+struct GlowFew {
+    float4 share;
+    float4 dot;
+    float4 turn;
+    float4 ground;
+};
+
 // Where each light is and what it is (State/GlowPoints.swift).
 struct Packed {
     // The world's x and y, and what those leave out.
@@ -68,6 +75,17 @@ struct Packed {
     // When it came in, and its status or its chance's step.
     float4 what;
 };
+
+// The app's own, of the same light (State/GlowFew.swift): how far it is one of few, how much of their strength it has by night,
+// how far it is one of a group, and how much of its color its dot has. What a look and a zoom make of them is GlowFew's.
+struct Own {
+    float4 few;
+};
+
+// How much of a light is laid down in flat steps by day: one of few is a dot instead.
+static float laid_flat(Own own, constant GlowFew &few) {
+    return 1.0 - few.share.z * smoothstep(few.turn.z, few.turn.w, own.few.x);
+}
 
 constexpr sampler smooth_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
 
@@ -107,17 +125,20 @@ struct Glint {
 };
 
 vertex Glint glow_light_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
-                               constant GlowPlace &place [[buffer(1)]], constant GlowLight &look [[buffer(2)]]) {
+                               constant GlowPlace &place [[buffer(1)]], constant GlowLight &look [[buffer(2)]],
+                               const device Own *own [[buffer(3)]], constant GlowFew &few [[buffer(4)]]) {
     Packed light = lights[id];
     float2 beat = pulse(light.what.x, place);
-    float across = beat.x > 0.0 ? 2.0 * look.core.x * beat.y : 0.0;
+    // The app's own: far out one of few shines stronger by night, and by day it is a dot and gives no light.
+    float strength = (1.0 + few.share.x * own[id].few.y) * laid_flat(own[id], few);
+    float across = beat.x > 0.0 && strength > 0.0 ? 2.0 * look.core.x * beat.y : 0.0;
     int status = int(light.what.y);
     Glint out;
     out.at = placed(light, across, place);
     out.across = sprite(across);
     // One status a channel.
     float4 channel = float4(status == 0 ? 1.0 : 0.0, status == 1 ? 1.0 : 0.0, status == 2 ? 1.0 : 0.0, status == 3 ? 1.0 : 0.0);
-    out.light = channel * (look.halo.z * beat.x);
+    out.light = channel * (look.halo.z * beat.x * strength);
     return out;
 }
 
@@ -330,6 +351,8 @@ struct Mark {
     float tone [[flat]];
     float reach [[flat]];
     float radius [[flat]];
+    float solid [[flat]];
+    float rim [[flat]];
     int status [[flat]];
 };
 
@@ -349,6 +372,8 @@ static Mark marked(Packed light, float alone, float tone, constant GlowPlace &pl
     out.tone = tone;
     out.reach = reach;
     out.radius = radius;
+    out.solid = 0.0;
+    out.rim = 1.0;
     out.status = round ? 4 + status : status;
     return out;
 }
@@ -360,9 +385,11 @@ vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights 
 
 // The app's own: by day, a mark for each school that the light leaves bare on every side, or shows as no more than a speck.
 // Strong where it stands alone and has to be found by itself; in company it is as pale as the light beside it, so that the edge
-// of a storm is no louder than its middle.
+// of a storm is no louder than its middle. One of few is a dot whatever lies beside it, in the group's one size and strength,
+// and solid, so that two that meet are no darker than one; the rims of all of them are drawn first, under the dots.
 vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]], constant GlowPlace &place [[buffer(1)]],
                              constant GlowMarks &look [[buffer(2)]], constant GlowLaying &laying [[buffer(3)]],
+                             const device Own *own [[buffer(4)]], constant GlowFew &few [[buffer(5)]],
                              texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]]) {
     float2 at = placed(lights[id], 1.0, place).xy / place.origin.zw * 0.5;
     float v = 0.0;
@@ -370,11 +397,28 @@ vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights 
         float2 beside = float2(0.5 + at.x, 0.5 - at.y) + float2(look.kind.y, look.kind.z) * RING[i];
         v = max(v, brightest(toned(shown_light(beside, cores, spread, laying), laying)));
     }
-    float tone = mix(1.0, laying.tones.x, lights[id].what.z);
-    return marked(lights[id], 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x), tone, place, look);
+    float bare = 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x);
+    float shown = smoothstep(0.0, 0.1, bare);
+    float dot = few.share.y * smoothstep(few.turn.x, few.turn.y, own[id].few.x);
+    float laid = laid_flat(own[id], few);
+    float dotted = smoothstep(0.0, 0.2, dot);
+    // The rims go as the flat light comes, or they would cut it to pieces.
+    bool under = few.dot.w > 0.5;
+    float rim = 1.0 - smoothstep(0.0, 0.5, laid);
+    float tone = mix(mix(1.0, laying.tones.x, lights[id].what.z), mix(own[id].few.w, 1.0, few.dot.y), dotted);
+    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted), tone, place, look);
+    if (dot > 0.0) {
+        // A dot shrinks into the flat light; a mark on bare ground stays.
+        float size = mix(1.0, few.dot.x, own[id].few.z);
+        out.radius *= mix(size * dot, mix(1.0, size, dot), shown);
+        out.solid = dotted;
+        out.rim = under ? 2.0 : shown * (1.0 - dot);
+    }
+    return out;
 }
 
-fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]]) {
+fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]],
+                                   constant GlowFew &few [[buffer(1)]]) {
     float2 p = (at * 2.0 - 1.0) * in.reach;
     float r = in.radius;
     float len = length(p);
@@ -392,7 +436,11 @@ fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord
     float cover = look.shape.w > 0.0 ? clamp(0.5 - (d - look.shape.w), 0.0, 1.0) : fill;
     int status = in.status % 4;
     float3 color = status == 0 ? look.color0.xyz : status == 1 ? look.color1.xyz : status == 2 ? look.color2.xyz : look.color3.xyz;
-    return float4(color * fill * in.tone + look.outline.xyz * (cover - fill), fill * in.tone + cover - fill) * in.alpha;
+    // A rim alone, whose dot is drawn later, is white all over.
+    if (in.rim > 1.5) return float4(look.outline.xyz, 1.0) * cover * in.alpha;
+    float ground = (1.0 - in.tone) * in.solid;
+    float rim = (cover - fill) * in.rim;
+    return float4((color * in.tone + few.ground.xyz * ground) * fill + look.outline.xyz * rim, fill * (in.tone + ground) + rim) * in.alpha;
 }
 
 // The app's own: the ground over a lit school's plain dot, which the site leaves out.

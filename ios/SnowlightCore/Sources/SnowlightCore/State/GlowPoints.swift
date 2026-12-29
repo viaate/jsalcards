@@ -61,9 +61,15 @@ public struct GlowSheet: Sendable {
     /// Two groups a light: its place (east and south on the world, 0 to 1, then what those leave out), then when it came in
     /// (seconds), its status or its chance's step, and how much company it has (`GlowCompany`).
     public let packed: [SIMD4<Float>]
+    /// One group a light: how far it is one of few (`GlowFewness`), for what the app does where the site's light is not enough.
+    public let few: [SIMD4<Float>]
     /// West, north, east and south of them all, on the world.
     let bounds: SIMD4<Double>
     let lastBorn: Double
+    /// How far there are few lights and no storm on the whole map, 1 to 0 (`GlowFewness`).
+    public let calm: Double
+    /// Whether any of them is one of few.
+    public let hasFew: Bool
 
     public var count: Int {
         return packed.count / 2
@@ -73,6 +79,8 @@ public struct GlowSheet: Sendable {
         self.kind = kind
         var packed = [SIMD4<Float>]()
         packed.reserveCapacity(2 * groups.reduce(0) { $0 + $1.places.count })
+        var places = [SIMD2<Double>]()
+        places.reserveCapacity(packed.capacity / 2)
         var bounds = SIMD4(Double.infinity, .infinity, -.infinity, -.infinity)
         var lastBorn = GlowSheet.always
         let company = GlowCompany(groups)
@@ -86,11 +94,17 @@ public struct GlowSheet: Sendable {
                 let isNew = known.map { !$0.contains(group.schools[at]) } ?? false
                 packed.append(SIMD4(near.x, near.y, rest.x, rest.y))
                 packed.append(SIMD4(Float(isNew ? now : GlowSheet.always), status, company.of(world), 0))
+                places.append(world)
                 lastBorn = isNew ? now : lastBorn
                 bounds = SIMD4(lowHalf: pointwiseMin(bounds.lowHalf, world), highHalf: pointwiseMax(bounds.highHalf, world))
             }
         }
         self.packed = packed
+        // The chances are drawn as they were: no storm is told by them, and a low one must stay below a high one.
+        let told = kind == .lights && !GlowTried.asTheSite ? GlowFewness.of(places) : (few: [SIMD4<Float>](repeating: GlowFewness.storms, count: places.count), calm: 0)
+        few = told.few
+        hasFew = told.few.contains { $0.x > 0 }
+        calm = told.calm
         self.bounds = bounds
         self.lastBorn = lastBorn
     }

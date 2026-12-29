@@ -1,37 +1,27 @@
-# The app as it is on the site's real files (a part of the script proof/dots/run.sh puts together; Tour/TourSights.swift is
+# The app as it is on the site's real files (a part of the script proof/thin/run.sh puts together; Tour/TourSights.swift is
 # the app's side): the map with no school picked, at one place and zoom after the other, under made-up lights. The places and
 # the zooms are those of the website's own pictures they are held against.
 set +e
 say() { echo "[$SECONDS s] $*" | tee -a "$OUT_DIR/said.txt"; }  # here too: a Mac has a program of that name
 # Made-up lights alone on the map, and marked on every picture: TEST LIGHTS, NOT REAL.
 # (Functions and not one long $(...): a Mac's own bash takes the first ")" of a case for that one's end.)
-ZOOMS="2.3 3 4 5 6 7 9 11 13"
-place_of() {
-  case $1 in
-    storm|chances|both) echo "40.44,-79.99" ;;
-    town) echo "44.95,-93.09" ;;
-    lone) echo "44.978,-93.265" ;;
-  esac
-}
 all_sights() {
-  local kind z at
-  for kind in storm town lone; do
-    at=$(place_of $kind)
-    for z in $ZOOMS; do
-      printf 'empty-%s-z%s:%s,%s:none/' "$kind" "$z" "$at" "$z"
-      printf '%s-z%s:%s,%s:%s/' "$kind" "$z" "$at" "$z" "$kind"
-      printf '%s-z%s-before:%s,%s:%s+before/' "$kind" "$z" "$at" "$z" "$kind"
+  local kind at z as
+  for at in 37.7,-95.8,2.3 40.6,-84,2.6 41,-83,3 41.5,-82,4 41.5,-82,5 41.5,-82,6 41.5,-82,7; do
+    z=${at##*,}
+    printf 'empty-z%s:%s:none/' "$z" "$at"
+    for kind in t12 t60 t291 t1000 storm s1000 s2000 lone; do
+      case "$kind $z" in s1000*7|s2000*7|t12*[567]|t60*[567]|lone*2.6|lone*5) continue ;; esac
+      printf '%s-z%s:%s:%s/' "$kind" "$z" "$at" "$kind"
+      case "$kind" in t60|t291|storm) printf '%s-was-z%s:%s:%s+site/' "$kind" "$z" "$at" "$kind" ;; esac
     done
   done
-  at=$(place_of chances)
-  for z in 2.3 3 4 5 6 7 9 11; do printf 'chances-z%s:%s,%s:chances/' "$z" "$at" "$z"; done
-  for z in 2.3 4 6 9 11; do printf 'chances-z%s-before:%s,%s:chances+before/' "$z" "$at" "$z"; done
-  for z in 2.3 4 6 9; do printf 'both-z%s:%s,%s:both/' "$z" "$at" "$z"; done
-  # With all that the app has over its map, as a person sees it.
-  printf 'app-storm:39.0,-96.0,2.3:storm+app/app-storm-before:39.0,-96.0,2.3:storm+app+before/app-chances:39.0,-96.0,2.3:chances+app/app-storm-near:40.44,-79.99,5:storm+app/app-lone:39.0,-96.0,2.3:lone+app/'
+  for kind in t12 t60 t291 t1000 storm; do printf 'app-%s:39.0,-96.0,2.3:%s+app/' "$kind" "$kind"; done
+  printf 'app-t291-was:39.0,-96.0,2.3:t291+app+site/'
 }
 ALL=$(all_sights)
-PACE="pace:14:storm/pace:14:storm+before/pace:14:storm/pace:14:storm+before/pace:14:chances/pace:14:chances+before/pace:14:chances/pace:14:chances+before/pace:14:both/pace:14:none/pace:14:none/"
+PACE="pace:14:t291/pace:14:t291+site/pace:14:storm/pace:14:storm+site/pace:14:none/"
+lights_in() { local d; d="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/lights"; mkdir -p "$d"; cp proof/thin/lights/*.txt "$d/"; }
 snap() {  # snap <file>: until two in a row are the same
   local again=0
   xcrun simctl io "$UDID" screenshot --type=png "$1" > /dev/null 2>&1
@@ -49,6 +39,7 @@ sights() {  # sights <dark|light> <list>
   xcrun simctl ui "$UDID" appearance "$look"
   dir="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/sights"
   rm -rf "$dir"
+  lights_in
   xcrun simctl launch --terminate-running-process --stdout="$LOGS/real-$look.out" --stderr="$LOGS/real-$look.err" "$UDID" "$BUNDLE" \
     -schools.later YES -tour.sights "$list" || say "the app did not start ($look)"
   local all=() rest="$list"
@@ -96,40 +87,6 @@ sights() {  # sights <dark|light> <list>
 # The first sight of each look is only there to wait for: a phone that has just changed its look is slow with its first picture.
 WARM="first:39.0,-96.0,2.3:none/"
 if [ -n "${ONLY:-}" ]; then ALL="$ONLY"; fi
-sights dark "${WARM}${ALL}film:30:storm/film:30:storm+before/${PACE}"
-sights light "${WARM}${ALL}film:30:storm/film:30:storm+before/${PACE}"
-
-# What happens to a map with lights on it: another look, the app put away and back, another size, no pictures left; and a phone
-# whose graphics refuse the light.
-wait_for() {  # wait_for <number>
-  local i=0
-  while [ ! -f "$DIR/$1.txt" ] && [ $i -lt 1000 ]; do sleep 0.25; i=$((i + 1)); done
-  [ -f "$DIR/$1.txt" ] || { say "NEVER READY: turn $1"; tail -30 "$LOGS/turns.err"; return 1; }
-}
-turns() {
-  local at="40.44,-79.99,4"
-  mkdir -p "$OUT_DIR/real/turns"
-  xcrun simctl ui "$UDID" appearance dark
-  DIR="$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)/Documents/sights"; rm -rf "$DIR"
-  xcrun simctl launch --terminate-running-process --stdout="$LOGS/turns.out" --stderr="$LOGS/turns.err" "$UDID" "$BUNDLE" -schools.later YES \
-    -tour.sights "one:$at:storm/two:$at:storm+narrow/three:$at:storm/four:$at:storm+rest/five:$at:storm+before/six:$at:storm/"
-  wait_for 0 || return 0; snap "$OUT_DIR/real/turns/1-dark.png"
-  xcrun simctl ui "$UDID" appearance light; sleep 6; snap "$OUT_DIR/real/turns/2-turned-light.png"
-  xcrun simctl ui "$UDID" appearance dark; sleep 6; snap "$OUT_DIR/real/turns/3-dark-again.png"
-  xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null 2>&1; sleep 5
-  xcrun simctl launch "$UDID" "$BUNDLE" > /dev/null 2>&1; sleep 5; snap "$OUT_DIR/real/turns/4-back-in-front.png"
-  touch "$DIR/0.go"
-  local n=1 name
-  for name in 5-narrow 6-wide-again 7-pictures-given-back 8-circles 9-light-again; do
-    wait_for $n || return 0
-    snap "$OUT_DIR/real/turns/$name.png"; cp "$DIR/$n.txt" "$OUT_DIR/real/turns/$name.txt"; touch "$DIR/$n.go"; n=$((n + 1))
-  done
-  rm -rf "$DIR"
-  xcrun simctl launch --terminate-running-process --stdout="$LOGS/refused.out" --stderr="$LOGS/refused.err" "$UDID" "$BUNDLE" -schools.later YES \
-    -tour.refuse YES -tour.sights "one:$at:storm/"
-  wait_for 0 || return 0
-  snap "$OUT_DIR/real/turns/10-refused.png"; cp "$DIR/0.txt" "$OUT_DIR/real/turns/10-refused.txt"
-  say "the turns are done"
-}
-turns
+sights dark "${WARM}${ALL}${PACE}"
+sights light "${WARM}${ALL}${PACE}"
 grep -h "the graphics\|programs took\|lights are" "$LOGS"/*.err | sort | uniq -c | sort -rn | head -30 | tee -a "$OUT_DIR/said.txt"
