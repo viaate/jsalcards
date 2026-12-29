@@ -2956,8 +2956,9 @@ def _calm_model(model: ServeModel, index: int, day: date) -> ServeModel:
     (:attr:`ServeModel.earlier_model`), or the day's own where its national check fails: the
     forecast is then out of every chance, no-alert days included, so none rises over an alert day
     held at its class level. A district the served model alone holds at its class levels (its own
-    ``district_max``) is not: its no-alert day still rises, over its advisory day on much snow
-    (3 districts, and 7 more by a point: docs/predict.md, "The levels of Dec 22")."""
+    ``district_max``, or one held back for a national clause: :func:`_hold_back`) is not: its
+    no-alert day still rises, over its advisory day on much snow (at the starts 3 districts, and 7
+    more by a point: docs/predict.md, "The levels of Dec 22")."""
     serving = _on_day(model, index, day)
     check = serving.adjust_check
     if model.earlier_model is None or (check is not None and check.failing):

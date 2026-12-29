@@ -492,11 +492,12 @@ Missouri's own record in place of the class's level, with no standing and no reg
      the advisory and warning clause, warning too). The priors pass, so a live update cannot
      serve an implausible nation; this is Addendum A item 4's fallback, taken earlier. On
      today's exposure and starts, an advisory level that live storms teach alone is held to about
-     29.5% this way (the p99 clause; one taught 30% to 40% serves at 29.3% to 29.7%). Warnings
-     taught with it, or alone, reach the advisory and warning clause: there the 7,560 districts
-     over their class levels take national steps down to them, a few more with every tenth of a
-     point (a state far over the advisory level comes down by up to about 8 points on the way), and
-     past that both levels are held near 30% and 68%, or warnings alone near 79%.
+     29.5% this way (the p99 clause; one taught 30% to 40% serves at 29.0% to 29.7%). Warnings
+     taught with it, or alone, reach the advisory and warning clause: there about 7,550 districts
+     over their class levels take national steps down to them, three or four steps more with every
+     tenth of a point the advisory level is taught (a state far over that level comes down by up to
+     about 13 points on the way, 44% to 31%), and past that both levels are held near 30% and 68%,
+     or warnings alone near 79%.
   The three national clauses are asked with room for what serves on top of the levels ("Room under
   the national limits", below), so what is served holds them too.
   Every clause is judged on the chances **as published** (to the hundredth, with the 1% floor),
@@ -919,7 +920,7 @@ Three guards keep the average true:
 - G6 is checked again on the adjusted chances as published (to the hundredth, with the floor),
   averaged over each district's days and mornings (a class's at its highest situation's): a
   district whose days would then come to more than 6 closures a winter (and more than at its
-  class levels) is not adjusted at all. On the committed files no district is.
+  class levels) is not adjusted at all. At the levels of Dec 22 that is 3 districts (none before).
 - Then every G6 clause is asserted on those adjusted means in `build_model` (PHYS-R3-S3, the
   lead's ruling of Nov 1): the national advisory mean (at most 1.0) and p99 (3.0), the advisory
   and warning mean, and the most of any district. Where a clause fails, and the adjustment makes
@@ -948,8 +949,9 @@ what serves on top already counted (`anchor.OnTop`, `serve._on_top`):
   closings a winter to the country's advisory and warning mean.
 
 With today's levels no clause is near its limit and the room changes no byte. Near a limit it costs
-the class levels a little: warnings taught 81% alone serve at 79%, not 81%, and where both are at
-the limit the advisory level ends up to 0.7 of a point lower and the warning level up to 1.5. Levels
+the class levels a little. Both taught together from there up to 45% and 95%, the advisory level
+ends 0.6 of a point lower on average and 1.0 at most, the warning level 1.3 and 2.6. Warnings taught
+alone, up to 95%, end 2 points lower on average (81% serves at 79%) and 4 at most. Levels
 no pull can bring under a limit with the room (the registered starts themselves would have to be
 over it) are asked without the records, then without any, and the guard above does the rest. The
 log's `anchor plausibility` line says `held with room for the forecast and the states' records:` and
@@ -1385,14 +1387,15 @@ winter's rows.
   of snow, that a no-alert day rises from half an inch of snow or any ice by the snow buckets'
   steps (from 0.10 in of ice, the ice in place of the snow) and, before the test step, never goes
   above an advisory day with the same forecast, that the 6-day and national checks are on
-  alert-day chances, and that a day the national check fails leaves the forecast out of
-  every chance. (A failing check fills the usual snow with NaN at full shape, so
-  `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
-  chain's chance, a kept raise included; the served model's check, though the raise's cap comes
-  from the model at the levels before Dec 22. A district whose alert days are held at their class
-  levels alone by `district_max` still takes its no-alert raise, capped at the chance that model
-  gives its advisory day with the same read, which follows the forecast where it is not held there:
-  3 districts, "The levels of Dec 22".)
+  alert-day chances, and that a forecast that pushes the country's chances too high is left out
+  where it adds the most (`serve._hold_back`; before that rule it was out of every chance, and
+  still is where nothing else helps). (A failing check fills the usual snow with NaN at full shape,
+  so `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
+  chain's chance, a kept raise included; the served model's check, though the raise's cap comes from
+  the model at the levels before Dec 22. A district whose alert days are held at their class levels
+  alone, by `district_max` or for a national limit, still takes its no-alert raise, capped at the
+  chance that model gives its advisory day with the same read, which follows the forecast where it
+  is not held there: 3 districts, "The levels of Dec 22".)
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
