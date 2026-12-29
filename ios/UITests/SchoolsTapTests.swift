@@ -582,9 +582,10 @@ extension SchoolsTapTests {
     }
 
     /// Draws a row aside by the finger given, and gives its Delete button. The app tells how long it took to hear that the finger was on its
-    /// way (Tour/TourFinger.swift). A finger it heard of in time must do it, the first time. One it heard of only after 0.3 seconds or more
-    /// was no such finger to the app: it had rested on the row, and that holds a row that can be dragged to its place, in Apple's own list
-    /// too. That is a busy Mac's doing, and the finger is made again; late ten times, and the test fails.
+    /// way, and whether iOS let the app have it (Tour/TourFinger.swift). A finger it heard of in time, and that was let go, must do it, the
+    /// first time. One it heard of only after 0.3 seconds or more was no such finger to the app: it had rested on the row, and that holds a
+    /// row that can be dragged to its place, in Apple's own list too. And one that iOS kept for a gesture of its own no list ever gets. Both
+    /// are a busy Mac's doing, and the finger is made again; ten times, and the test fails.
     @MainActor
     private func draw(aside row: XCUIElement, in app: XCUIApplication, _ what: String, by finger: () -> Void) -> XCUIElement {
         let delete = button("Delete", in: app)
@@ -596,27 +597,30 @@ extension SchoolsTapTests {
                 Thread.sleep(forTimeInterval: 0.5)
                 heard = lastFinger(in: app)
             }
-            print("ui-read\tschools\tfinger \(turn): the app heard \(heard.count) in all, and of this one after \(heard.seconds) s")
+            let isThere = delete.waitForExistence(timeout: 3)
+            // Once more: iOS may have let go of the finger only after it was up.
+            heard = lastFinger(in: app)
+            print("ui-read\tschools\tfinger \(turn): the app heard \(heard.count) in all, of this one after \(heard.seconds) s; iOS: \(heard.way)")
             XCTAssertGreaterThan(heard.count, before.count, "the app tells how late it heard the finger")
-            let late = heard.count > before.count && heard.seconds >= 0.3
-            if !late || turn == 10 || delete.waitForExistence(timeout: 3) {
+            let isTheApps = heard.count == before.count || (heard.seconds < 0.3 && heard.way == "free")
+            if isThere || isTheApps {
                 break
             }
-            XCTAssertTrue(row.exists, "a finger that rested takes nothing off")
+            XCTAssertTrue(row.exists, "a finger that rested, or that iOS kept, takes nothing off")
         }
         expect(delete, State.tappable, what)
         return delete
     }
 
-    /// How many fingers the app has heard, and how long it took to hear that the last was on its way.
+    /// How many fingers the app has heard, how long it took to hear that the last was on its way, and what iOS did with it.
     @MainActor
-    private func lastFinger(in app: XCUIApplication) -> (count: Int, seconds: Double) {
+    private func lastFinger(in app: XCUIApplication) -> (count: Int, seconds: Double, way: String) {
         let point = app.descendants(matching: XCUIElement.ElementType.any)["tour-finger"].firstMatch
         let said = (point.exists ? point.value as? String ?? "" : "").split(separator: " ")
-        guard said.count == 2, let count = Int(said[0]), let seconds = Double(said[1]) else {
-            return (0, 0)
+        guard said.count == 3, let count = Int(said[0]), let seconds = Double(said[1]) else {
+            return (0, 0, "")
         }
-        return (count, seconds)
+        return (count, seconds, String(said[2]))
     }
 
     /// Taps a field and types into it.
