@@ -44,8 +44,8 @@ final class TourFingerView: UIView {
     }
 }
 
-/// It hears every finger beside whatever else does, wherever it goes, and takes none.
-final class TourEar: UIGestureRecognizer {
+/// It hears every finger beside whatever else does, wherever it goes, to its end, and takes none.
+final class TourEar: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// How far the system lets a finger stray that rests.
     private static let rest: CGFloat = 10
     /// What a UI test reads.
@@ -56,6 +56,7 @@ final class TourEar: UIGestureRecognizer {
     func listen(in window: UIWindow) {
         cancelsTouchesInView = false
         delaysTouchesEnded = false
+        delegate = self
         window.addGestureRecognizer(self)
         point.isUserInteractionEnabled = false
         point.backgroundColor = .clear
@@ -63,6 +64,23 @@ final class TourEar: UIGestureRecognizer {
         point.accessibilityIdentifier = "tour-finger"
         point.accessibilityValue = "0 0"
         window.insertSubview(point, at: 0)
+    }
+
+    // A recognizer hears no more of a finger once another has taken it, as a list's pan takes one that draws a row aside: unless
+    // it goes on beside the other. This one does, beside every other, and holds none back.
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
