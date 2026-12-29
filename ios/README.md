@@ -3057,7 +3057,9 @@ what the app makes of a refusal, a redirect (not followed), a page of another's,
 **The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the rights in
 `App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
 `alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
-built without them does not say of itself that it may have a storm card (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing. The map job builds this form, unsigned
+built without them does not say of itself that it may have a storm card (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing.
+The seven places in the code that keep it so are held by `alerts.part` as well: the pictures and the UI tests run with the tour, which
+has an answer of its own to whether alerts and friends are there, and cannot see the app's go wrong. The map job builds the form with alerts, unsigned
 (`tools/widget-check.sh`), and `store.sh` makes the App Store's build of it. What signing it needs of the Apple account is not proven yet.
 
 ### Alerts and the storm card
