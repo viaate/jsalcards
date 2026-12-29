@@ -3235,6 +3235,11 @@ what it is without the part.
 What the part adds to each district's day, in points, stands in the standing file (`history`), and the
 page says it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
 
+**Old readers.** A page opened before the site had that row passes over the field. Its chance is right and
+its rows add up, but under a district's past days it still says that they "do not change" the chance.
+It says so until it is loaded again, which it does by itself the first time it is hidden once the
+newer site is ready. The iPhone app never said it.
+
 ### The files
 
 `pipeline/data/records/own/own-ed<n>.csv.gz`, one line for each district, pinned by the SHA-256 of
