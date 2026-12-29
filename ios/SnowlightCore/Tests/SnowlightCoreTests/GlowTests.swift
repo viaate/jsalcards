@@ -291,6 +291,7 @@ final class GlowTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<GlowLaying>.size, 18 * 16)
         XCTAssertEqual(MemoryLayout<GlowMarks>.size, 7 * 16)
         XCTAssertEqual(MemoryLayout<GlowCover>.size, 2 * 16)
+        XCTAssertEqual(MemoryLayout<GlowFew>.size, 4 * 16)
     }
 
     // Reading the family ---------------------------------------------------------------------------------------------------------
