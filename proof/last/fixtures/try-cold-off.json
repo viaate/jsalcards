@@ -1,0 +1,445 @@
+{
+  "now": "2027-01-12T02:14:00Z",
+  "school": 1,
+  "school_zone": "America/Chicago",
+  "viewer_zone": "America/Chicago",
+  "record": {
+    "row": [
+      "000000000002",
+      "Synthetic Middle School B",
+      0,
+      0,
+      "0000001",
+      "Synthetic District One",
+      null,
+      null,
+      "IN",
+      null,
+      null,
+      "06",
+      "08",
+      null,
+      null,
+      []
+    ],
+    "shown": "Synthetic Middle School B",
+    "district_shown": "Synthetic District One"
+  },
+  "closings": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T02:10:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 6,
+      "districts": 2
+    },
+    "days": [
+      {
+        "day": "2027-01-11",
+        "gaps": [
+          1
+        ],
+        "statuses": [
+          0
+        ],
+        "announced": [
+          840
+        ],
+        "reasons": [
+          2
+        ],
+        "shifts": [],
+        "clocks": [],
+        "manual": [],
+        "details": []
+      }
+    ]
+  },
+  "season": {
+    "closed": [
+      2,
+      0,
+      1
+    ],
+    "content_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "delayed": [
+      1,
+      0,
+      0
+    ],
+    "directory": {
+      "districts": 2,
+      "generated_on": "2026-09-24",
+      "schools": 6
+    },
+    "early_dismissal": [
+      0,
+      1,
+      0
+    ],
+    "gaps": [
+      1,
+      0,
+      2
+    ],
+    "remote": [
+      0,
+      0,
+      1
+    ],
+    "schema_version": 1,
+    "season": "2026-2027",
+    "since": "2026-10-27",
+    "through": "2027-01-12"
+  },
+  "predictions": {
+    "schema_version": 1,
+    "generated_at": "2027-01-12T01:37:00Z",
+    "directory": {
+      "generated_on": "2026-09-24",
+      "schools": 6,
+      "districts": 2
+    },
+    "days": [
+      "2027-01-11",
+      "2027-01-12"
+    ],
+    "districts": [
+      {
+        "district": 0,
+        "time_zone": "America/Chicago",
+        "neighbors": [
+          1
+        ],
+        "days": [
+          {
+            "state": "no_threat"
+          },
+          {
+            "state": "forecast",
+            "p_delay": 0.05,
+            "reasons": [
+              2
+            ],
+            "p_no_school": 0.96,
+            "why": {
+              "base": {
+                "kind": "cold_start",
+                "points": 96,
+                "weather": "cold",
+                "rests": "three_states",
+                "after": true
+              },
+              "reasons": []
+            }
+          }
+        ]
+      },
+      {
+        "district": 1,
+        "time_zone": "America/Chicago",
+        "neighbors": [
+          0
+        ],
+        "days": [
+          {
+            "state": "no_threat"
+          },
+          {
+            "state": "forecast",
+            "p_no_school": 0.2,
+            "p_delay": 0.15,
+            "reasons": [
+              0
+            ],
+            "why": {
+              "base": {
+                "kind": "pooled",
+                "scope": "nearby",
+                "points": 20
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "schools": [
+      {
+        "school": 4,
+        "zone": 0,
+        "neighbors": [
+          0,
+          1
+        ],
+        "days": [
+          0,
+          1
+        ]
+      },
+      {
+        "school": 5,
+        "zone": 0,
+        "days": [
+          2,
+          1
+        ]
+      }
+    ],
+    "outlooks": [
+      {
+        "state": "forecast",
+        "p_no_school": 0.01,
+        "p_delay": 0,
+        "reasons": [
+          0
+        ],
+        "why": {
+          "base": {
+            "kind": "pooled",
+            "scope": "nearby",
+            "points": 38,
+            "alert": "winter_storm_warning",
+            "of": "private_schools"
+          },
+          "reasons": [
+            {
+              "kind": "said_open",
+              "points": -37
+            }
+          ]
+        }
+      },
+      {
+        "state": "forecast",
+        "p_no_school": 0.2,
+        "p_delay": 0.1,
+        "reasons": [
+          0
+        ],
+        "why": {
+          "base": {
+            "kind": "pooled",
+            "scope": "region",
+            "points": 20,
+            "of": "private_schools"
+          }
+        }
+      },
+      {
+        "state": "no_threat"
+      }
+    ],
+    "zones": [
+      "America/Chicago"
+    ],
+    "night_at": "2027-01-12T00:00:00Z",
+    "standing": "6d437a2cf989"
+  },
+  "past": {
+    "standing": {
+      "alone": {
+        "advisory": [
+          null,
+          null
+        ],
+        "warning": [
+          null,
+          null
+        ]
+      },
+      "climate_window": "whole",
+      "climate_winters": [
+        2018,
+        2025
+      ],
+      "directory": {
+        "generated_on": "2026-09-24",
+        "schools": 6,
+        "districts": 2
+      },
+      "flags": [
+        0,
+        0
+      ],
+      "generated_at": "2026-01-01T00:00:00Z",
+      "held": {
+        "advisory": [],
+        "cold": [],
+        "warning": []
+      },
+      "levels": {
+        "advisory": {
+          "alpha": -2.9529999928928157,
+          "fit": 10,
+          "now": 10,
+          "prior": 10,
+          "q": 0.11,
+          "storms": 0,
+          "tau": 1.5
+        },
+        "cold": {
+          "alpha": -2.952998869854552,
+          "fit": 10,
+          "now": 10,
+          "prior": 10,
+          "q": 0.11,
+          "storms": 0,
+          "tau": 1.5
+        },
+        "warning": {
+          "alpha": -0.28479967745807505,
+          "fit": 45,
+          "now": 45,
+          "prior": 45,
+          "q": 0.11,
+          "storms": 0,
+          "tau": 1.5
+        }
+      },
+      "nodes": 20,
+      "own": {
+        "advisory": [
+          0,
+          9
+        ],
+        "warning": [
+          0,
+          0
+        ]
+      },
+      "private": {
+        "held": {
+          "advisory": [],
+          "cold": [],
+          "warning": []
+        },
+        "of": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "record": {
+          "advisory": [],
+          "cold": [],
+          "warning": []
+        },
+        "record_sum": {
+          "advisory": [
+            0,
+            0,
+            0
+          ],
+          "cold": [
+            0,
+            0,
+            0
+          ],
+          "warning": [
+            0,
+            0,
+            0
+          ]
+        },
+        "rows": [
+          [
+            [
+              5,
+              0.5,
+              0
+            ],
+            4,
+            0
+          ],
+          [
+            null,
+            0,
+            0
+          ]
+        ]
+      },
+      "record": {
+        "advisory": [],
+        "cold": [],
+        "warning": []
+      },
+      "record_sum": {
+        "advisory": [
+          0,
+          0,
+          0
+        ],
+        "cold": [
+          0,
+          0,
+          0
+        ],
+        "warning": [
+          0,
+          0,
+          0
+        ]
+      },
+      "record_winters": [
+        2023,
+        2024
+      ],
+      "ref": {
+        "advisory": 4,
+        "cold": 0.3,
+        "warning": 1.4
+      },
+      "region": {
+        "advisory": [],
+        "cold": [],
+        "warning": []
+      },
+      "region_delta": {
+        "advisory": [],
+        "cold": [],
+        "warning": []
+      },
+      "schema_version": 1,
+      "stamp": "6d437a2cf989",
+      "usual": {
+        "advisory": [
+          178,
+          144
+        ],
+        "warning": [
+          356,
+          365
+        ]
+      },
+      "winter": [
+        [
+          3,
+          1.4,
+          0.4
+        ],
+        [
+          3,
+          1.4,
+          0.4
+        ]
+      ],
+      "winters": [
+        2015,
+        2024
+      ],
+      "history": [
+        [
+          0,
+          3,
+          4,
+          5,
+          6,
+          8,
+          9,
+          10,
+          45
+        ]
+      ]
+    }
+  }
+}

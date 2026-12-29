@@ -819,6 +819,79 @@ describe('the first day back after a storm on days off, from a state’s own sch
   });
 });
 
+describe('an extreme cold warning day, by how many of them the place gets', () => {
+  const day = (base: Json, why: Json = {}): Json => ({
+    state: 'forecast',
+    p_no_school: 0.8,
+    p_delay: 0,
+    reasons: [],
+    why: {
+      base: { kind: 'cold_start', points: 80, rests: 'three_states', weather: 'cold', ...base },
+      ...why,
+    },
+  });
+  const plain = {
+    kind: 'cold_start',
+    points: 80,
+    rests: 'three_states',
+    weather: 'cold',
+    borrowed: false,
+    live: false,
+  };
+
+  it('reads what the number rests on, and each thing that moves it', () => {
+    expect(read(day({})).why?.base).toEqual(plain);
+    for (const rests of ['three_states', 'between', 'often', 'own', 'winter']) {
+      expect(read(day({ rests })).why?.base).toEqual({ ...plain, rests });
+    }
+    for (const run of [1, 4, 9]) {
+      expect(read(day({ run })).why?.base).toEqual({ ...plain, run });
+    }
+    for (const felt of ['part', 'none', 'unread']) {
+      expect(read(day({ felt })).why?.base).toEqual({ ...plain, felt });
+      expect(read(day({ felt, after: true })).why?.base).toEqual({ ...plain, felt, after: true });
+    }
+    // No school the day before, said only where it is so.
+    expect(read(day({ after: false })).why?.base).toEqual(plain);
+    expect(read(day({}, { alert_over: true })).why?.alertOver).toBe(true);
+  });
+
+  it('reads the stronger alert beside it as the one name of the day', () => {
+    for (const alert of ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning']) {
+      const { weather, ...rest } = plain;
+      expect(weather).toBe('cold');
+      expect(read(day({ weather: undefined, alert })).why?.base).toEqual({ ...rest, alert });
+    }
+    for (const weather of ['lake_snow', 'tropical']) {
+      expect(read(day({ weather })).why?.base).toEqual({ ...plain, weather });
+    }
+  });
+
+  it('reads no base whose sentence could name the wrong records', () => {
+    for (const base of [
+      { rests: undefined },
+      { rests: 'two_states' },
+      { felt: 'warm' },
+      { run: 0 },
+      { run: 10 },
+      { run: 1.5 },
+      { run: '2' },
+      { run: 2, after: true },
+      { after: 'yes' },
+      { weather: undefined },
+      { weather: 'advisory' },
+      { weather: 'fog' },
+      { alert: 'winter_storm_warning' },
+      { weather: undefined, alert: 'winter_weather_advisory' },
+      { weather: undefined, alert: 'extreme_cold_warning' },
+      { borrowed: true },
+      { live: true },
+    ]) {
+      expect([base, read(day(base)).why]).toEqual([base, null]);
+    }
+  });
+});
+
 describe('the day after a winter closing, from a state’s own school records', () => {
   const record = (base: Json, why: Json = {}): Json => ({
     state: 'forecast',

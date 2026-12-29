@@ -84,14 +84,25 @@ def day_after_high(
 def before_dec_22(config: PredictConfig) -> PredictConfig:
     """``config`` as the code before Dec 22, 2026 read it: the class levels
     ``live_score.earlier_levels`` keeps back in ``prior``, and that block gone (one model then
-    serves the alert days, the no-alert days and the A that C reads). The live scoring rules'
-    sha256 is then the one those days' records name (test_retention.py holds it). For the tests
-    that hold bytes written with the older code, and those that say what the levels changed."""
+    serves the alert days, the no-alert days and the A that C reads), and every extreme cold
+    warning day at its class level (:func:`cold_start_off`: the cold start came later). The live
+    scoring rules' sha256 is then the one those days' records name (test_retention.py holds it).
+    For the tests that hold bytes written with the older code, and those that say what the levels
+    changed."""
     score = {key: dict(block) for key, block in config.live_score.items()}
     kept = score.pop("earlier_levels")
     del kept["read_by"]
     score["prior"].update(kept)
-    return config.model_copy(update={"live_score": score})
+    return cold_start_off(config.model_copy(update={"live_score": score}))
+
+
+def cold_start_off(config: PredictConfig) -> PredictConfig:
+    """``config`` with its one switch of the cold start off (``cold_start.serve``): every extreme
+    cold warning day starts at its class level, as before it."""
+    block = config.cold_start
+    if block is None:
+        return config
+    return config.model_copy(update={"cold_start": block.model_copy(update={"serve": "off"})})
 
 
 CONFIG = alert_levels_off(PredictConfig.load())

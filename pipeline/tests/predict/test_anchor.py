@@ -34,8 +34,10 @@ from predict import world
 from snowlight.predict import anchor as an
 from snowlight.predict import anchor_labels, exposure, live_read
 from snowlight.predict.anchor_labels import read_labels, serving_anchor
+from snowlight.predict.cold_start import line_of
 from snowlight.predict.config import CONFIG_PATH, LearnSettings, PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure, Tally
+from snowlight.predict.forecast_adjust import ROUNDED
 from snowlight.predict.serve import SITUATION_POSITION, ServeModel, build_model, forecast_file
 from snowlight.predict.situations import SITUATIONS, Situation, WeatherClass
 from snowlight.predict.why import class_base
@@ -625,6 +627,51 @@ def test_lifted_class_levels_never_serve_an_implausible_district(
     assert found.pull.rounds <= 20
 
 
+ROOM = an.OnTop(forecast=ROUNDED)
+STORMS = ("advisory", "warning")
+
+
+@pytest.mark.parametrize(
+    ("advisory", "warning"), [(0.31, 0.69), (0.25, 0.81), (0.36, 0.57), (0.40, 0.85)]
+)
+def test_the_national_clauses_leave_room_for_what_serves_on_the_levels(
+    advisory: float, warning: float
+) -> None:
+    anchor, units = committed_units()
+    rates = lifted(anchor, advisory=advisory, warning=warning).rates(units, on_top=ROOM)
+    days = np.array([anchor.exposure.districts[u.leaid or ""] for u in units])
+    every = np.ones(len(units), dtype=np.bool_)
+    rules = anchor.settings.plausibility
+    assert rates.plausible.passes
+    served = rates.p + np.array([ROUNDED, ROUNDED, 0.0])
+    assert an.failing(served, days, every, rules) == ()
+    # As every district's day comes out with the forecast in it, at the very most it left room for.
+    counted = rates.plausible.pull.counted
+    assert counted == an.implied_summary(served, days, every)
+    assert counted["advisory_mean"] <= rules.advisory_mean
+    assert counted["advisory_p99"] <= rules.advisory_p99
+    assert counted["advisory_warning_mean"] <= rules.advisory_warning_mean
+
+
+def test_the_room_changes_no_chance_at_the_registered_starts() -> None:
+    anchor, units = committed_units()
+    plain, room = anchor.rates(units), anchor.rates(units, on_top=ROOM)
+    assert plain.p.tobytes() == room.p.tobytes()
+    assert plain.plausible.line() == room.plausible.line()
+    assert plain.plausible.summary() == room.plausible.summary()
+
+
+def test_a_record_counts_only_where_it_is_over_the_class_level() -> None:
+    records = np.array([[0.4, np.nan, np.nan], [0.1, 0.9, 0.8], [np.nan, np.nan, np.nan]])
+    p = np.tile([0.25, 0.60, 0.10], (3, 1))
+    found = an.OnTop(0.01, records).counted(p)
+    assert found == pytest.approx(
+        np.array([[0.41, 0.61, 0.10], [0.26, 0.91, 0.80], [0.26, 0.61, 0.10]])
+    )
+    assert p.tolist() == [[0.25, 0.60, 0.10]] * 3  # the chances themselves stay
+    assert an.NOTHING.counted(p).tolist() == p.tolist()
+
+
 def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() -> None:
     anchor, units = committed_units()
     rates = lifted(anchor, advisory=0.518).rates(units)
@@ -637,6 +684,49 @@ def test_a_class_level_the_national_clauses_refuse_is_shrunk_toward_its_prior() 
     assert found.summary()["shrunk"] == dict(found.shrunk)
 
 
+@pytest.mark.parametrize(
+    ("advisory", "warning", "anew"),
+    [(0.35, 0.62, 1000), (0.38, 0.62, 1000), (0.25, 0.81, 1000), (0.60, 0.80, 0)],
+)
+def test_where_cold_days_start_moves_no_other_day_at_a_national_limit(
+    advisory: float, warning: float, anew: int
+) -> None:
+    known, units = exposure.load(), committed_units()[1]
+    line = line_of(PredictConfig.load(), known.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), known, an.NO_LABELS, {})
+    on = lifted(cold, advisory=advisory, warning=warning)
+    before = on.without_line().rates(units, on_top=ROOM)
+    now = on.rates(units, on_top=ROOM, settled=before)
+    # The levels are at a national limit: a class is shrunk, or districts step down.
+    was, found = before.plausible, now.plausible
+    assert was.shrunk or was.pull.rounds
+    assert found.passes
+    assert (found.shrunk, found.pull.rounds) == (was.shrunk, was.pull.rounds)
+    assert [found.levels[k] for k in STORMS] == [was.levels[k] for k in STORMS]
+    # Only the districts the limit of 6 a winter holds have other advisory and warning days.
+    days = np.array([known.districts[u.leaid or ""] for u in units])
+    moved = np.flatnonzero((now.p[:, :2] != before.p[:, :2]).any(axis=1))
+    assert 0 < moved.size < 500
+    assert (now.p * days).sum(axis=1)[moved].min() > 5.75
+    assert (now.p - before.p)[:, :2].max() <= 0.01 + 1e-9
+    # Settled anew with the cold starts, the coarse steps to the limit mostly move thousands.
+    alone = on.rates(units, on_top=ROOM)
+    assert int((alone.p[:, :2] != before.p[:, :2]).any(axis=1).sum()) > anew
+
+
+def test_the_settled_rates_change_nothing_where_no_national_limit_is_reached() -> None:
+    known, units = exposure.load(), committed_units()[1]
+    line = line_of(PredictConfig.load(), known.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), known, an.NO_LABELS, {})
+    before = cold.without_line().rates(units, on_top=ROOM)
+    alone = cold.rates(units, on_top=ROOM)
+    now = cold.rates(units, on_top=ROOM, settled=before)
+    assert not before.plausible.shrunk
+    assert before.plausible.pull.rounds == 0
+    assert now.p.tobytes() == alone.p.tobytes()
+    assert now.plausible.summary() == alone.plausible.summary()
+
+
 def test_with_no_label_the_committed_exposure_holds_some_districts_and_does_not_warn() -> None:
     # At the levels of Dec 22, 2026 some of the most exposed districts are held at six a winter
     # with no live label at all; nothing else is needed, and a pass warns only over the
@@ -646,8 +736,16 @@ def test_with_no_label_the_committed_exposure_holds_some_districts_and_does_not_
     found = anchor.rates(units).plausible
     assert found.passes
     assert (found.pull.pulled, found.pull.capped, dict(found.shrunk)) == (0, 89, {})
-    assert most == 100
+    assert most == 120
     assert not found.warns(most)
+    # Cold days that start at 80% where they are rare bring some more to the limit, still under the
+    # registered count.
+    line = line_of(PredictConfig.load(), anchor.exposure.f_ref["cold"])
+    cold = an.fit(an.with_cold_start(SETTINGS, line), anchor.exposure, an.NO_LABELS, {})
+    held = cold.rates(units).plausible
+    assert held.passes
+    assert (held.pull.pulled, held.pull.capped, dict(held.shrunk)) == (0, 97, {})
+    assert not held.warns(most)
     assert found.warns(88)  # more held than allowed: said
     assert replace(found, shrunk={"advisory": 0.5}).warns(most)  # a class shrunk: said
     assert replace(found, pull=replace(found.pull, failing=("advisory_mean",))).warns(most)

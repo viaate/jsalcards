@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
@@ -33,7 +33,7 @@ import pytest
 import shapely
 
 from predict import nine_pm
-from predict.world import before_alert_out, before_dec_22, says_alert_out
+from predict.world import before_alert_out, before_dec_22, cold_start_off, says_alert_out
 from snowlight.cli import main
 from snowlight.live import evidence
 from snowlight.predict import (
@@ -55,6 +55,7 @@ from snowlight.predict import (
 )
 from snowlight.predict.alerts_live import live_events, live_heads_ups
 from snowlight.predict.anchor import Grid
+from snowlight.predict.cold_start import FIRST
 from snowlight.predict.config import CONFIG_PATH, PIPELINE_ROOT, PredictConfig
 from snowlight.predict.publish import Mode
 from snowlight.predict.situations import Situation, WeatherClass
@@ -558,6 +559,14 @@ def test_the_drill_runs_the_real_loop_and_pass_on_its_clock(
     assert not any(drill.calm(c) for c in nine)
 
 
+def _cold_starts(model: serve.ServeModel, rows: Sequence[int]) -> list[int]:
+    """Where the model starts a first extreme cold warning day at each of ``rows``, at the drill's
+    feel, in the panel's percent."""
+    assert model.cold is not None
+    starts = [model.cold.day(i, FIRST, int(drill.EXTREME_FEELS)) for i in rows]
+    return [drill.percent(start.level) for start in starts if start is not None]
+
+
 def test_every_risk_row_shows_today(story: Spied) -> None:
     result = story.result
     model, world = result.story.model, result.story.world
@@ -577,8 +586,10 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
     eight = _cells(result, "watch", "d1_2000")
     late = _cells(result, "watch", "d1_2130")
     # The warning of 5 PM starts each at its class's points, the forecast on it from its first
-    # pass on: by 8 PM the chance the 9 PM read keeps, up from the no-alert day's raised one.
-    assert [c.points for c in eight] == [61, 57, 56, 53, 50, 36]
+    # pass on: by 8 PM the chance the 9 PM read keeps, up from the no-alert day's raised one. The
+    # last is held at 6 closings a winter, a point lower (35 for 36) since its extreme cold days
+    # count for more (test_the_cold_start_changes_only_extreme_cold_days_and_a_start_held_...).
+    assert [c.points for c in eight] == [61, 57, 56, 53, 50, 35]
     assert all(c.alert and c.forecast and c.said == "up" for c in eight)
     assert [c.prev for c in eight] == [c.p for c in four]
     assert eight == late
@@ -637,11 +648,12 @@ def test_every_risk_row_shows_today(story: Spied) -> None:
     ]
     assert not any(c.forecast for c in blizzard)
     cold = _cells(result, "extcold", "d1_2130")
-    assert [c.p for c in cold] == [6, 10, 10, 11]  # the last held at 6 closings a winter
-    assert [c.p for c in cold] == [
-        drill.level(model, i, WeatherClass.COLD) for i in world.of("extcold")
-    ]
-    assert all(c.base == "class" and not c.forecast for c in cold)
+    # Where each starts by the cold days it gets a winter: the first gets many, the others few, and
+    # the last is held at 6 closings a winter.
+    assert [c.p for c in cold] == [9, 80, 80, 79]
+    assert [c.p for c in cold] == _cold_starts(model, world.of("extcold"))
+    assert all(c.base == "cold_start" and not c.forecast for c in cold)
+    assert (cold[1].text()[-2:], "80%, 80%, 79%" in result.verdicts[8].line) == (" E", True)
     for key, weather in (("blizzard", WeatherClass.SNOW_WARNING), ("extcold", WeatherClass.COLD)):
         position = serve.SITUATION_POSITION[Situation.of(weather, False).key]
         for i in world.of(key):
@@ -1733,12 +1745,15 @@ def _story_off(
 ) -> tuple[Uploads, Standings]:
     """The uploads of the dry story once more with the ``model`` settings in ``off`` emptied,
     and the standing files it wrote (by key); ``levels`` ``"before"``: at the class levels before
-    Dec 22, 2026 (:func:`predict.world.before_dec_22`)."""
+    Dec 22, 2026 (:func:`predict.world.before_dec_22`); ``"class"``: at today's, an extreme cold
+    warning day at its class level too (:func:`predict.world.cold_start_off`)."""
 
     def build() -> tuple[Uploads, Standings]:
         config = world_inputs.config
         if levels == "before":
             config = before_dec_22(config)
+        elif levels == "class":
+            config = cold_start_off(config)
         emptied = config.model_copy(update={"model": config.model.model_copy(update=off)})
         temp = tmp_path_factory.mktemp(f"drill-{name}")
         labels = temp / "labels"
@@ -1760,12 +1775,13 @@ RECORDS_OFF: dict[str, object] = {"day_after": {}, "day_after_high": None, "aler
 def record_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
     """The uploads of the dry story once more with Missouri's records off, the day after's and
     its alert days' (``model.day_after`` and ``model.alert_levels`` empty, and no
-    ``model.day_after_high``), as the code before them served."""
+    ``model.day_after_high``) and with the cold start off, as the code before them served."""
     return _story_off(
         world_inputs,
         tmp_path_factory,
         RECORDS_OFF,
         "record_off",
+        levels="class",
     )[0]
 
 
@@ -1800,6 +1816,12 @@ def day_after_off(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory
     high (``model.day_after_high``) and Missouri's record of it."""
     off: dict[str, object] = {"day_after": {}, "day_after_high": None}
     return _story_off(world_inputs, tmp_path_factory, off, "day_after_off")[0]
+
+
+@pytest.fixture(scope="module")
+def class_cold(world_inputs: Inputs, tmp_path_factory: pytest.TempPathFactory) -> Uploads:
+    """The uploads of the dry story with the cold start alone off (``cold_start.serve``)."""
+    return _story_off(world_inputs, tmp_path_factory, {}, "class_cold", levels="class")[0]
 
 
 @pytest.fixture(scope="module")
@@ -1868,6 +1890,47 @@ def test_the_levels_of_dec_22_change_only_days_with_an_alert(
     assert calm > 0
     assert cold > 0
     assert risen > 0
+
+
+def test_the_cold_start_changes_only_extreme_cold_days_and_a_start_held_at_the_limit(
+    story: Spied, class_cold: Uploads
+) -> None:
+    # The story as served uploads at the same moments as with every cold day at its class level,
+    # and each file differs only in the extreme cold districts' cold day and, by a point, in the
+    # alert day of the one district the limit of 6 closings a winter holds a little lower for it.
+    world = story.result.story.world
+    host = cast(drill.DrillHost, story.host)
+    on = host.uploads()
+    assert [when for when, _ in on] == [when for when, _ in class_cold]
+    cold = set(world.of("extcold"))
+    started: set[int] = set()
+    held: dict[int, set[int]] = {}
+    for (when, now), (_same, then) in zip(on, class_cold, strict=True):
+        new, old = json.loads(now), json.loads(then)
+        new_districts, old_districts = new.pop("districts"), old.pop("districts")
+        new.pop("standing")
+        old.pop("standing")
+        assert new == old, when
+        for mine, theirs in zip(new_districts, old_districts, strict=True):
+            i = mine["district"]
+            for a, b in zip(mine.pop("days"), theirs.pop("days"), strict=True):
+                if a == b:
+                    continue
+                is_, was = a["why"]["base"], b["why"]["base"]
+                if i in cold:
+                    assert (is_["kind"], was["kind"], was["weather"]) == (
+                        "cold_start",
+                        "class",
+                        "cold",
+                    )
+                    started.add(i)
+                    continue
+                assert is_ | {"points": 0} == was | {"points": 0}, when
+                held.setdefault(i, set()).add(is_["points"] - was["points"])
+                assert -1 <= round(100 * (a["p_no_school"] - b["p_no_school"])) <= 0, when
+            assert mine == theirs
+    assert started == cold
+    assert list(held.values()) == [{-1}]
 
 
 def test_the_read_from_the_first_pass_changes_only_days_before_their_9_pm(

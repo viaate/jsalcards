@@ -73,6 +73,12 @@ const DAYS_OFF_STORMS = [
   'ice_storm_warning',
   'blizzard_warning',
 ] as const;
+/** What stands behind the start of an extreme cold warning day (`cold_start`), and why it does not
+ * count in full: every value the pipeline writes (ColdStartBase). */
+const COLD_RESTS = ['three_states', 'between', 'often', 'own', 'winter'] as const;
+const COLD_FELT = ['part', 'none', 'unread'] as const;
+/** The most cold warning days in a row a start names (9: 9 or more). */
+const COLD_RUN = 9;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -145,6 +151,12 @@ export type LevelState = keyof typeof LEVEL_KEYS;
 
 /** What was out over the days off before a first school day back. */
 export type DaysOffStorm = (typeof DAYS_OFF_STORMS)[number];
+
+/** What stands behind the start of an extreme cold warning day. */
+export type ColdRests = (typeof COLD_RESTS)[number];
+
+/** Why that start does not count in full: the morning's feel, or none read. */
+export type ColdFelt = (typeof COLD_FELT)[number];
 
 /** A district's standing in a storm class: it gets more of its alerts than most, fewer, or not. */
 export type ClassStanding = (typeof STANDINGS)[number];
@@ -269,6 +281,29 @@ export type BaseDetail =
       readonly state: RecordState;
       readonly storm: DaysOffStorm;
       /** Never lent to another state, and never a count of days read live. */
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
+       * An extreme cold warning day, whose start follows how many of them the place gets
+       * (pipeline `cold_start`; docs/predict.md, "Where an extreme cold warning day starts"):
+       * `rests` is what stands behind the number. Named by `cold`, or by the stronger alert out
+       * beside the cold warning, whose own start is lower.
+       */
+      readonly kind: 'cold_start';
+      readonly points: number;
+      readonly rests: ColdRests;
+      /** The cold warning days in a row just before on which school was on (9: 9 or more), which
+       * lower the start. Never with `after`. */
+      readonly run?: number;
+      /** No school on the school day before. */
+      readonly after?: true;
+      /** Why the start does not count in full; absent, it does. */
+      readonly felt?: ColdFelt;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: Exclude<CountedWeather, 'advisory'>;
+      /** Never counted over other days, and never a count of days read live. */
       readonly borrowed: false;
       readonly live: false;
     }
@@ -684,6 +719,12 @@ function weatherOf(named: CountedWeather | null): { readonly weather?: CountedWe
   return named === null ? {} : { weather: named };
 }
 
+/** The one of `list` that `value` is: null where the file says nothing, undefined for a value this
+ * page does not know. */
+function oneOf<T>(list: readonly T[], value: unknown): T | null | undefined {
+  return value === undefined || value === null ? null : list.find((item) => item === value);
+}
+
 /** An alert day from another state's own school records, or null where its names do not agree. */
 function levelOf(
   base: Fields,
@@ -741,14 +782,14 @@ function baseOf(value: unknown): BaseDetail | null {
     case 'similar_days':
       return { kind: 'similar_days', points, ...weatherOf(named), borrowed: lent, live };
     case 'pooled': {
-      const scope = SCOPES.find((item) => item === base.scope);
+      const scope = oneOf(SCOPES, base.scope);
       const alert = base.alert ?? null;
-      const of = POOLED_OF.find((item) => item === (base.of ?? 'districts'));
-      if (scope === undefined || (alert !== null && !ALERTS.includes(alert as AlertKind))) {
+      const of = oneOf(POOLED_OF, base.of ?? 'districts');
+      if (!scope || (alert !== null && !ALERTS.includes(alert as AlertKind))) {
         return null;
       }
       if (alert !== null && named !== null) return null;
-      if (of === undefined) return null;
+      if (!of) return null;
       return {
         kind: 'pooled',
         points,
@@ -771,40 +812,36 @@ function baseOf(value: unknown): BaseDetail | null {
       if (floor === 'day_after') {
         // An alert day right after a winter closing at the record of the day after: one name
         // for the day, its alert or its weather, never a later day's flag.
-        const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+        const alert = oneOf(DAY_AFTER_ALERTS, base.alert);
         if (state === undefined || live || (base.after ?? false) !== false) return null;
-        if ((base.alert ?? null) !== null && alert === undefined) return null;
-        if ((alert === undefined) === (named === null)) return null;
+        if (alert === undefined || (alert === null) === (named === null)) return null;
         return {
           kind: 'state_record',
           points,
           state,
-          ...(alert === undefined ? {} : { alert }),
-          ...(named === null ? {} : { weather: named }),
+          ...(alert && { alert }),
+          ...weatherOf(named),
           floor,
           borrowed: lent,
           live: false,
         };
       }
       if (floor !== null && floor !== 'advisory') return null;
-      const alert = (floor === null ? RECORD_ALERTS : FLOOR_ALERTS).find(
-        (item) => item === base.alert,
-      );
-      const weather = RECORD_WEATHERS.find((item) => item === named);
+      const alert = oneOf(floor === null ? RECORD_ALERTS : FLOOR_ALERTS, base.alert);
+      const weather = oneOf(RECORD_WEATHERS, named);
       const after = base.after ?? false;
       if (state === undefined || live || typeof after !== 'boolean') return null;
-      if ((base.alert ?? null) !== null && alert === undefined) return null;
-      if ((named !== null && weather === undefined) || (alert && weather)) return null;
+      if (alert === undefined || weather === undefined || (alert && weather)) return null;
       // A later day is an alert day's; a record lent to another state, the day after's.
-      if ((alert ?? weather) === undefined ? after : lent) return null;
-      if (floor !== null && alert === undefined) return null;
+      if ((alert ?? weather) === null ? after : lent) return null;
+      if (floor !== null && alert === null) return null;
       return {
         kind: 'state_record',
         points,
         state,
-        ...(alert === undefined ? {} : { alert }),
-        ...(weather === undefined ? {} : { weather }),
-        ...(after ? { after: true as const } : {}),
+        ...(alert && { alert }),
+        ...(weather && { weather }),
+        ...(after && { after }),
         ...(floor === null ? {} : { floor }),
         borrowed: lent,
         live: false,
@@ -813,39 +850,64 @@ function baseOf(value: unknown): BaseDetail | null {
     case 'after_high': {
       // The day's own name, its alert or its weather or none; a day held up by the chance of its
       // high has one.
-      const alert = DAY_AFTER_ALERTS.find((item) => item === base.alert);
+      const alert = oneOf(DAY_AFTER_ALERTS, base.alert);
       const high = base.high ?? null;
       const lower = base.lower ?? false;
       if (lent || live || typeof lower !== 'boolean') return null;
       if (high !== null && !isWhole(high, HIGH_FROM, HIGH_TO)) return null;
-      if ((base.alert ?? null) !== null && alert === undefined) return null;
-      if (alert !== undefined && named !== null) return null;
-      if (high === null && (alert !== undefined || named !== null)) return null;
+      if (alert === undefined || (alert && named)) return null;
+      if (high === null && (alert ?? named)) return null;
       return {
         kind: 'after_high',
         points,
         high,
         lower,
-        ...(alert === undefined ? {} : { alert }),
-        ...(named === null ? {} : { weather: named }),
+        ...(alert && { alert }),
+        ...weatherOf(named),
         borrowed: false,
         live: false,
       };
     }
     case 'days_off': {
       const state = RECORD_STATES.find((item) => item === base.state);
-      const storm = DAYS_OFF_STORMS.find((item) => item === base.storm);
-      if (state === undefined || storm === undefined || lent || live) return null;
+      const storm = oneOf(DAYS_OFF_STORMS, base.storm);
+      if (state === undefined || !storm || lent || live) return null;
       return { kind: 'days_off', points, state, storm, borrowed: false, live: false };
+    }
+    case 'cold_start': {
+      // What the number rests on must be known, or the sentence could name the wrong records: a
+      // value this page does not know leaves the reason out. One name for the day, its weather or
+      // the stronger alert beside it, and never a run of days with school after a day with none.
+      const rests = oneOf(COLD_RESTS, base.rests);
+      const alert = oneOf(DAY_AFTER_ALERTS, base.alert);
+      const felt = oneOf(COLD_FELT, base.felt);
+      const run = base.run ?? null;
+      const after = base.after ?? false;
+      if (!rests || alert === undefined || felt === undefined || lent || live) return null;
+      if (named === 'advisory' || (alert === null) === (named === null)) return null;
+      if (typeof after !== 'boolean') return null;
+      if (run !== null && (!isWhole(run, 1, COLD_RUN) || after)) return null;
+      return {
+        kind: 'cold_start',
+        points,
+        rests,
+        ...(run && { run }),
+        ...(after && { after }),
+        ...(felt && { felt }),
+        ...(alert && { alert }),
+        ...(named && { weather: named }),
+        borrowed: false,
+        live: false,
+      };
     }
     case 'class': {
       // One name for the day, its alert or its weather, and a standing only a district has.
       const alert = base.alert ?? null;
-      const standing = STANDINGS.find((item) => item === (base.standing ?? 'usual'));
-      const of = POOLED_OF.find((item) => item === (base.of ?? 'districts'));
+      const standing = oneOf(STANDINGS, base.standing ?? 'usual');
+      const of = oneOf(POOLED_OF, base.of ?? 'districts');
       if (alert !== null && !ALERTS.includes(alert as AlertKind)) return null;
       if ((alert === null) === (named === null)) return null;
-      if (standing === undefined || of === undefined) return null;
+      if (!standing || !of) return null;
       if (of === 'private_schools' && standing !== 'usual') return null;
       if (borrowed || live) return null;
       // A standing comes with the usual level it is said against, on its side of it.

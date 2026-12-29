@@ -1,0 +1,478 @@
+name: CI
+
+on:
+  push:
+    # A change to the archive request file only starts the archive-captures
+    # workflow; it touches no code.
+    paths-ignore:
+      - pipeline/config/archive-requests.json
+      # The iPhone app has its own workflows, and no job here reads it. Its workflow
+      # files are not listed: tests in the pipeline and web jobs read every workflow.
+      - ios/**
+      # The status page has its own workflow (status.yml), which tests and deploys it.
+      - status/**
+  pull_request:
+    paths-ignore:
+      - ios/**
+      - status/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The site's checks run in two jobs of about the same length side by side, and one last job,
+  # "web", is green only when both passed. As one job they took 7 minutes on most runners and
+  # 11.5 on a slow one, near its limit of 15. Half of that was one check, the read of the whole site
+  # for words outside the copy modules, which ran twice over on one CPU; "npm run lint:copy" now
+  # makes it once. It has a job without the other tests, so it never shares its CPU with them: it
+  # takes up to 160 s and its own limit is 300. web/tests/ci-web.test.ts holds that every test file
+  # is in exactly one of the two jobs, and that "npm run test" runs them all.
+  web-checks:
+    name: web checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # From the npm cache setup-node restores, keyed on the lockfile: no audit or fund
+      # request, and no cached package asked about again, so a slow registry costs little.
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run check
+      - run: npm run format:check
+      - run: npm run lint:copy
+      - run: npm run build
+
+  # ESLint is here, not with the other checks, only to keep the two jobs about even.
+  web-tests:
+    name: web tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run test:site
+
+  # All of the site's checks passed: the one job to read, or to require, for them. It always runs,
+  # since GitHub counts a skipped required check as passed, and it fails unless both succeeded.
+  web:
+    name: web
+    needs: [web-checks, web-tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: every web job passed
+        env:
+          CHECKS: ${{ needs.web-checks.result }}
+          TESTS: ${{ needs.web-tests.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS"
+          [ "$CHECKS" = success ] && [ "$TESTS" = success ]
+
+  # The tests of the tool that posts the storm videos (social/zernio, docs/reels.md). They use the
+  # official SDK with a fake service in memory or on this machine, never the network, and no key:
+  # this job is given none.
+  social:
+    name: social
+    runs-on: ubuntu-24.04
+    # About a minute; the limit leaves room for a day when Ubuntu's package mirror is slow.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: social/zernio
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: social/zernio/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # The tests make small videos, and the runner has no ffmpeg of its own.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm test
+
+  # The accounts API (api/): types and its tests, which run the Worker in
+  # Miniflare with a local D1 database. api.yml deploys it.
+  api:
+    name: api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+
+  # The end-to-end suite runs in five jobs side by side: the desktop tests in four, by their files,
+  # and the phone tests on their own (most phone tests skip themselves). The files are split by the
+  # time they take, not by their count: the first two parts are app.spec.ts by halves, with another
+  # file each, and the last is every file the others leave, so a new spec is always in one.
+  # Playwright hands out app.spec.ts in whole halves, in the files' order, so the files after it
+  # must hold fewer tests than the one before it. web/tests/ci-e2e.test.ts lists the parts and
+  # holds that, and that every test is in exactly one of them. When a part grows well past the
+  # others, move a file (docs/checks.md says how to see the times).
+  # Three tests run at once on a runner's four CPUs: the browser draws the map without a graphics
+  # card, so a fourth gains little. A file or describe in mode 'default' or 'serial' runs whole on
+  # one worker, so a long one sets its part's time on its own.
+  # The setup took 12 minutes on the day Ubuntu's package mirror was slow; the limit leaves room
+  # for that and a slow runner at once. Each test keeps its own limit.
+  e2e:
+    name: e2e (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: desktop app 1 of 2
+            args: --project=desktop --shard=1/2 'e2e/(accounts|app|map-limits)[.]'
+          - part: desktop app 2 of 2
+            args: --project=desktop --shard=2/2 'e2e/(accounts|app|map-limits)[.]'
+          - part: desktop flights
+            args: --project=desktop 'e2e/(area|flights|shell)[.]'
+          - part: desktop rest
+            args: --project=desktop 'e2e/(?!(accounts|app|map-limits|area|flights|shell)[.])'
+          - part: phone
+            args: --project=phone
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- --workers=3 ${{ matrix.args }}
+
+      # Traces of the tests that failed, for playwright show-trace.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-results-${{ strategy.job-index }}
+          path: web/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Lighthouse on the production build (perf/lighthouse.mjs): 90 or more in all
+  # four categories in the mobile and desktop presets, mobile FCP under 1.5 s,
+  # CLS 0, no console errors and no request leaving the site at the initial
+  # view. The script exits 1 when any gate fails.
+  perf:
+    name: perf
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      # Lighthouse drives the Chromium Playwright installs.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run perf
+      # A returning visitor who kept Snowball: its own style sheet, which the page waits for on a
+      # first load, and its face. The same gates: 90 or more, mobile FCP under 1.5 s, CLS 0.
+      - run: npm run perf -- --theme=snowball
+      # The site opened in Flights mode (/?mode=flights) with a made-up storm live file and a
+      # made-up track record in its data folder (perf/flights-fixture.mjs, LR-F13): the same
+      # gates, so the second mode never costs the first view (flights spec FL-2).
+      - run: npm run perf -- --mode=flights
+      # The waitlist build (tools/waitlist.ts) in both its looks: phone Performance 95 or more,
+      # CLS 0, no script file and nothing asked of another site before a signup.
+      - run: npm run perf:waitlist
+
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lighthouse
+          path: |
+            web/perf/lighthouse.json
+            web/perf/lighthouse-waitlist.json
+            web/perf/lighthouse-waitlist-chrome.json
+            web/perf/raw/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The pipeline's checks run in jobs side by side: ruff and mypy (pipeline-checks), the tests in
+  # three parts (pipeline-tests), the timing tests on a machine of their own (pipeline-timing), and
+  # one last job, "pipeline", that is green only when every one of them passed and the coverage of
+  # all of them together holds.
+  pipeline-checks:
+    name: pipeline checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # setup-uv stopped publishing floating major tags after v7, so this pins
+      # the v10.2.0 release commit instead.
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          # Resolved against working-directory, so this is pipeline/uv.lock.
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run mypy --strict snowlight tests
+
+  # Every test outside the timing tests, in three parts of about the same length (tests/predict,
+  # over a third of the whole, is cut in two by its files' first letters). The last part is
+  # everything the others leave, so a new test folder is always in one, and test_ci_workflow.py
+  # collects the parts and holds that every test file is in exactly one of them.
+  pipeline-tests:
+    name: pipeline tests (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    # As one job the suite took 22 to 26 minutes on most runners and up to 39 on the slowest
+    # seen, 1.7 times as long, and on Dec 22 two runs were cut at this limit of 40 minutes with no
+    # failure (one with only timing tests to go). A part should take 8 to 10 minutes on most
+    # runners and about 16 on the slowest: the limit is a backstop, not a budget. When a part
+    # nears 25 minutes, make a fourth.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: predict-stations
+            tests: tests/predict/test_[a-f]*.py tests/stations
+          - part: predict-live
+            tests: tests/predict/test_[g-z]*.py tests/live
+          - part: rest
+            tests: tests --ignore=tests/predict --ignore=tests/stations --ignore=tests/live
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      COVERAGE_FILE: .coverage.${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      # The timing tests that -k leaves out here are the modules classify/test_classify_speed.py,
+      # competitor/test_trial_perf.py, match/test_match_perf.py and predict/test_trial_dry_perf.py,
+      # and any test whose own name ends in _speed or _perf. The rest is spread over every runner
+      # CPU, and a worker with none left takes some from the one with the most: the long tests sit
+      # side by side, and without this one worker went on with its share for 9 minutes alone.
+      # No part can hold fail_under on its own: the last job holds the total to it.
+      - run: uv run pytest -n auto --dist worksteal -k "not _perf and not _speed" --cov-fail-under=0 ${{ matrix.tests }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-coverage-${{ matrix.part }}
+          path: pipeline/.coverage.${{ matrix.part }}
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # The timing tests, alone on their machine and one at a time, so no other test shares their CPU.
+  # This -k is the parts' one negated and picks from the whole suite, so the parts and this job
+  # run every test once.
+  pipeline-timing:
+    name: pipeline timing
+    runs-on: ubuntu-24.04
+    # 3 to 4 minutes with the setup.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      COVERAGE_FILE: .coverage.timing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - run: uv run pytest -k "_perf or _speed" --cov-fail-under=0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-coverage-timing
+          path: pipeline/.coverage.timing
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # All of the pipeline passed: the one job to read, or to require, for it. It always runs, since
+  # GitHub counts a skipped required check as passed, and it fails unless every job above
+  # succeeded (one that failed, was cut at its limit, was cancelled or was skipped did not). Then
+  # it adds up the coverage of the parts and the timing tests, each named so a missing one is an
+  # error, and holds the total to fail_under. The coverage is kept for a day: to run a failed part
+  # again later than that, run all the jobs again.
+  pipeline:
+    name: pipeline
+    needs: [pipeline-checks, pipeline-tests, pipeline-timing]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - name: every pipeline job passed
+        working-directory: .
+        env:
+          CHECKS: ${{ needs.pipeline-checks.result }}
+          TESTS: ${{ needs.pipeline-tests.result }}
+          TIMING: ${{ needs.pipeline-timing.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS, timing: $TIMING"
+          [ "$CHECKS" = success ] && [ "$TESTS" = success ] && [ "$TIMING" = success ]
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pipeline-coverage-*
+          path: pipeline
+          merge-multiple: true
+      - run: uv run coverage combine .coverage.predict-stations .coverage.predict-live .coverage.rest .coverage.timing
+      # Exits 2 under fail_under (pyproject.toml), which is on the total.
+      - run: uv run coverage report
+
+  # The storm drill (docs/predict.md, "The storm drill"): one scripted storm through the real
+  # loop and pass, hour by hour, and the storm-size night's 37% worst-case world. It serves
+  # nothing and reads no secret. Red only when the command fails: exit 3 when a pass of that
+  # world went dark or left something out of its file; the story's verdicts never fail it.
+  storm-drill:
+    name: storm-drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked
+      - name: storm drill (the story and the 37% worst-case night)
+        run: |
+          set -o pipefail
+          uv run snowlight predict drill --size --json drill.json | tee drill.txt
+      - name: frozen day (the every-district day against each frozen kind's budget)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          uv run snowlight predict drill --frozen-day --json frozen-day.json | tee frozen-day.txt
+      - name: summary
+        if: always()
+        run: |
+          for found in drill.txt frozen-day.txt; do
+            if [ -f "$found" ]; then
+              {
+                echo "### Storm drill ($found)"
+                echo '```'
+                cat "$found"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

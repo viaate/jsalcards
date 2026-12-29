@@ -138,6 +138,7 @@
           "after_high": "#/$defs/AfterHighBase",
           "alert": "#/$defs/AlertBase",
           "class": "#/$defs/ClassBase",
+          "cold_start": "#/$defs/ColdStartBase",
           "day_after": "#/$defs/DayAfterBase",
           "days_off": "#/$defs/DaysOffBase",
           "pooled": "#/$defs/PooledBase",
@@ -161,6 +162,9 @@
         },
         {
           "$ref": "#/$defs/ClassBase"
+        },
+        {
+          "$ref": "#/$defs/ColdStartBase"
         },
         {
           "$ref": "#/$defs/StateRecordBase"
@@ -272,6 +276,90 @@
         "feels_like"
       ],
       "title": "ColdReason",
+      "type": "object"
+    },
+    "ColdStartBase": {
+      "additionalProperties": false,
+      "description": "An extreme cold warning day (``config/predict.yaml`` ``cold_start``; docs/predict.md, \"Where\nan extreme cold warning day starts\"): its chance is about ``points`` in 100, and ``rests``\nnames what stands behind it. Named by the day's own ``alert`` or ``weather``: ``cold``, or the\nstronger alert that is out for the day beside the cold warning, whose own chance is lower.\nA kind of its own, so a reader that does not know it shows the chance with no words for\nit.",
+      "properties": {
+        "after": {
+          "description": "The district had no school on the school day before, which raises the start.",
+          "type": "boolean"
+        },
+        "alert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "felt": {
+          "anyOf": [
+            {
+              "enum": [
+                "part",
+                "none",
+                "unread"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the start does not count in full: the morning's forecast is not cold enough for all of it (part) or for any of it (none), or no forecast of the morning was read (unread). Absent: it counts in full."
+        },
+        "kind": {
+          "const": "cold_start",
+          "type": "string"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "rests": {
+          "description": "What the start rests on. three_states: the place gets few such days, and the start is what schools in Illinois, Ohio and Missouri did on theirs. between: it gets more, and nobody has counted how often schools close there on such days. often: it gets many, and the start is what schools in North Dakota did. own: the district is in North Dakota, and the start is its own state's. winter: the state's start was set by hand after this winter's own days.",
+          "enum": [
+            "three_states",
+            "between",
+            "often",
+            "own",
+            "winter"
+          ],
+          "type": "string"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "maximum": 9,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The extreme cold warning days in a row just before this one on which the district is known to have had school (9: 9 or more), which lower the start. Absent: a first such day, or it is not known. Never with after."
+        },
+        "weather": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountedWeather"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "points",
+        "rests"
+      ],
+      "title": "ColdStartBase",
       "type": "object"
     },
     "Count": {

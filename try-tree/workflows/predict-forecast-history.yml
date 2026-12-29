@@ -1,0 +1,250 @@
+# The forecast history for the night-before chance (S7-F F1, docs/predict.md "The forecast
+# history"): the Weather Service's forecast grids (NDFD) of the 2018-19 to 2025-26 school years,
+# streamed here on GitHub's runners and never kept: about 7 MB a run read by range, 25 runs a
+# school night, decoded and dropped at once. What is kept is a bucket code per district, night and
+# sample hour, and the tables that say how good the feed was.
+#
+# Three jobs:
+# * prepare: the deciding schools of every deployed district (the site's directory, read through
+#   the deployed edition as the serving pass reads it), and the listing of every day of the eight
+#   school years (NCEI to 2020-04-16, AWS after): each AWS object's lateness, the delay a run
+#   counts after (10 minutes, unless over 2% of objects are later; archive copies, such as the
+#   2020-06-02 bulk upload of AWS's first weeks, are left out), and the hours with no run at most
+#   3 hours old; and it probes the heads of one run on the first night of every week. It fails,
+#   and the matrix never starts, when the delay is over 30 minutes, a season's school-day hours
+#   are mostly gaps, over 1% of days did not list, or a month's probed runs mostly have an
+#   element that does not read.
+# * nights: 80 jobs, one per school year and group of months (CHUNKS in
+#   snowlight/predict/forecast_history.py), each about 30 nights.
+# * collect: one codes file per school year, the lateness and sample tables, and manifest.json
+#   with every file's SHA-256, each job's summary and the share of samples by month whose run or
+#   listing did not read (it fails when a month's samples mostly did not read), and the
+#   run-nights read (a run once for each night it serves) with how many did not read whole or
+#   in part (run_totals).
+#
+# Everything is uploaded as artifacts (kept 90 days): forecast-history-prepared,
+# forecast-history-part-<year>-<chunk>, and forecast-history (what the model step downloads to
+# pipeline/.cache/predict/ndfd-districts/). Nothing is committed and nothing is published; the
+# serving workflow (predict.yml) is not touched. Free: a public repository's runners, public
+# NOAA buckets, no key.
+#
+# The backfill (prepare, nights, collect) runs once when this file lands (a push that changes it)
+# and whenever the owner starts it, never on the schedule.
+#
+# * keep (each-school P0): monthly, on its own two schedules only, so the history outlives the
+#   90 days. For forecast-history and label-night-forecast-extract the first keeps the newest
+#   copy and the second the pinned copy the committed model learned from (KEPT_PINS; a run holds
+#   one artifact of a name). A copy is taken only from this repository's own succeeded runs on
+#   its default branch: the workflow that makes it, or a keep run whose keep job for it
+#   succeeded. It checks every file against its manifest's SHA-256, uploads it again under the
+#   same name, and reads the upload back: the run fails unless the kept copy's manifest SHA-256
+#   is the original's. Read and upload only: nothing is deleted, committed or published.
+name: predict forecast history
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/predict-forecast-history.yml
+  # keep (snowlight/predict/forecast_history.py KEEP_CRONS): the newest copies, then the pinned
+  # ones. The keep job's if: and KEEP_CRONS compare github.event.schedule with these strings
+  # byte for byte: change all three together, never reformat one alone.
+  schedule:
+    - cron: "41 10 2 * *"
+    - cron: "47 10 2 * *"
+
+# The backfill keeps its group; each schedule has its own, so a pending keep is never dropped
+# behind a running backfill (a group holds one pending run).
+concurrency:
+  group: predict-forecast-history${{ github.event_name == 'schedule' && format('-schedule {0}', github.event.schedule) || '' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # the Pages artifact of the deployed directory (S8-0)
+  deployments: read # the deployed directory's handshake (S8-0)
+
+jobs:
+  prepare:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # NCEI day catalogs are about 7 MB and 30 s each
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --no-dev
+
+      - run: uv run snowlight predict forecast-history prepare --out ../forecast-history/prepared
+
+      # Uploaded even when prepare found a problem, so its report (delay.json) can be read.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forecast-history-prepared
+          path: forecast-history/prepared/
+          retention-days: 90
+          if-no-files-found: error
+
+  nights:
+    needs: prepare
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      # A share of the account's concurrent jobs, so the serving and ingest workflows keep theirs.
+      max-parallel: 12
+      matrix:
+        season: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --no-dev
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forecast-history-prepared
+          path: forecast-history/prepared
+
+      # Every range read is checked against the file's size (kept from its first answer, so
+      # an S3 416 without a size inside the file is short too): a short one is asked again (4
+      # tries, 2, 4, 8 s apart), then its run's element is unreadable. A file cut inside a
+      # message head (AWS's 2024-12-17 21:47Z ice file, which stopped run 39698719822) or
+      # inside its last message's body makes that element unreadable too. Each such run is logged here and totalled by collect.
+      - run: >
+          uv run snowlight predict forecast-history nights
+          --season ${{ matrix.season }} --chunk ${{ matrix.chunk }}
+          --range-attempts 4
+          --prepared ../forecast-history/prepared --out ../forecast-history/part
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forecast-history-part-${{ matrix.season }}-${{ matrix.chunk }}
+          path: forecast-history/part/
+          retention-days: 90
+          if-no-files-found: error
+
+  collect:
+    needs: [prepare, nights]
+    if: always() && github.event_name != 'schedule' && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --no-dev
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: forecast-history-prepared
+          path: forecast-history/prepared
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: forecast-history-part-*
+          path: forecast-history/parts
+
+      # Exit 1 (after writing everything) when a part is missing: the run shows it.
+      - run: >
+          uv run snowlight predict forecast-history collect
+          --parts ../forecast-history/parts --prepared ../forecast-history/prepared
+          --out ../forecast-history/out
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forecast-history
+          path: forecast-history/out/
+          retention-days: 90
+          if-no-files-found: ignore
+
+  keep:
+    if: >-
+      github.event_name == 'schedule' &&
+      (github.event.schedule == '41 10 2 * *' || github.event.schedule == '47 10 2 * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: [forecast-history, label-night-forecast-extract]
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ARTIFACT: ${{ matrix.artifact }}
+      SCHEDULE: ${{ github.event.schedule }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - run: uv sync --locked --no-dev
+
+      # Exit 1, with nothing staged, when no whole copy is left or the staged manifest differs;
+      # staged=false when this schedule has nothing of the artifact to keep.
+      - id: stage
+        run: >
+          uv run snowlight predict forecast-history keep --name "$ARTIFACT" --schedule "$SCHEDULE"
+          --out ../kept/files --record ../kept/source.json
+
+      - id: upload
+        if: steps.stage.outputs.staged == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: kept/files/
+          retention-days: 90
+          if-no-files-found: error
+
+      - if: steps.stage.outputs.staged == 'true'
+        run: >
+          uv run snowlight predict forecast-history keep-check --record ../kept/source.json
+          --artifact-id "${{ steps.upload.outputs.artifact-id }}"

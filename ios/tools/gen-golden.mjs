@@ -2706,7 +2706,8 @@ const FAMILIES = [
     // `made_from`, with no case added, took it 60 bytes past that.
     // 420,000 with the day after a winter closing by its forecast high, the watches, and the days after days off.
     // 740,000 with the other states' own records and what a district did before.
-    maxBytes: 740_000,
+    // 840,000 with the extreme cold warning days' own starts.
+    maxBytes: 840_000,
     modules: ['app/chance.ts', 'data/school-day.ts', 'data/map-day.ts', 'data/night.ts', 'copy-chance.ts'],
     cases: (site) => {
       const { chanceView, headlineDay, movedView, whyView, NOTHING_SAID } = site['app/chance.ts'];
@@ -3138,6 +3139,52 @@ const FAMILIES = [
       told({ base: base('class', 50, STORM), reasons: [{ kind: 'trial', points: 9, state: 'GA', days: 1 }], snow: 3.5 }, pastAt('up', MORE));
       told({ base: base('class', 50, STORM), reasons: [{ kind: 'said_open', points: -49 }], snow: 3.5 }, pastAt('up', MORE));
 
+      // An extreme cold warning day, whose start follows how many of them the place gets: what the number
+      // rests on, how often they come here (or no standing file), and what else moved it.
+      const COLD_RESTS = ['three_states', 'between', 'often', 'own', 'winter'];
+      const coldDay = (points, more = {}) => base('cold_start', points, { rests: 'three_states', weather: 'cold', ...more });
+      const frost = [0, 0.1, 0.4, 0.8, 1, 1.3, 2, 6.6].map((days) => {
+        standing(`cold ${days}`, [[['winter', 0], [3, 1.4, days]], [['flags', 0], 0]]);
+        return pastAt(`cold ${days}`);
+      });
+      standing('cold lent', [[['winter', 0], [3, 1.4, 0.4]], [['flags', 0], 1]]);
+      standing('cold unknown', [[['winter', 0], null], [['flags', 0], 0]]);
+      const LENT_COLD = pastAt('cold lent');
+      for (const [k, rests] of COLD_RESTS.entries()) {
+        const points = [80, 45, 9, 9, 35][k];
+        for (const pastOf of [UNREAD, frost[(k * 2) % frost.length], frost[(k * 2 + 1) % frost.length]]) {
+          told({ base: coldDay(points, { rests }) }, pastOf);
+          told({ base: coldDay(points, { rests, after: true }) }, pastOf);
+          told({ base: coldDay(points, { rests, felt: 'part' }), alert_over: true }, pastOf);
+        }
+        for (const felt of ['part', 'none', 'unread']) {
+          told({ base: coldDay(points, { rests, felt, after: true }) }, frost[k]);
+          told({ base: coldDay(points, { rests, felt, run: k + 1 }) }, frost[k]);
+        }
+        told({ base: coldDay(points, { rests, run: 9 - k }) }, frost[k]);
+        told({ base: coldDay(points, { rests }), alert_over: true }, LENT_COLD);
+      }
+      for (const pastOf of frost) told({ base: coldDay(80) }, pastOf);
+      told({ base: coldDay(80) }, pastAt('cold unknown'));
+      // Away from the number of the three states: this winter's days moved it, or the limit on days off.
+      for (const points of [57, 74, 75, 77, 78, 82, 83, 85, 86, 91]) told({ base: coldDay(points) }, frost[2]);
+      for (const points of [80, 89, 90, 93, 94, 96, 98]) told({ base: coldDay(points, { after: true }) }, frost[2]);
+      // The stronger alert beside it, and the cold warning over.
+      for (const named of [...DAY_AFTER_ALERTS.map((alert) => ({ alert, weather: null })), { weather: 'lake_snow' }, { weather: 'tropical' }]) {
+        for (const over of [false, true]) told({ base: coldDay(80, named), ...(over ? { alert_over: true } : {}) }, frost[2]);
+        told({ base: coldDay(11, { ...named, felt: 'none' }) }, UNREAD);
+      }
+      // The day after days off, and the district's own word that school is on.
+      for (const day of ['2027-01-11', '2027-01-19']) onDay(day, { base: coldDay(96, { after: true }) });
+      told({ base: coldDay(80), reasons: [{ kind: 'said_open', points: -79 }] }, frost[2]);
+      // What the page refuses of one: then the chance has no why.
+      for (const more of [
+        { rests: 'two_states' }, { rests: null }, { felt: 'warm' }, { run: 0 }, { run: 10 }, { run: 1.5 }, { run: 2, after: true }, { after: 'yes' }, { weather: null }, { weather: 'advisory' },
+        { alert: 'winter_storm_warning' }, { weather: null, alert: 'winter_weather_advisory' }, { weather: null, alert: 'extreme_cold_warning' }, { borrowed: true }, { live: true },
+      ]) told({ base: coldDay(80, more) }, PLAIN);
+      told({ base: coldDay(80), reasons: [{ kind: 'trial', points: 5, state: 'GA', days: 3 }] }, PLAIN);
+      told({ base: coldDay(80), alert_out: true }, PLAIN);
+
       const parsed = new Map([...files].map(([key, { raw }]) => [key, parsePredictions(copyOf(raw))]));
       const answers = answerTable();
       const caseLines = [];
@@ -3229,6 +3276,8 @@ const FAMILIES = [
         'was off on Friday, and it stays below freezing.', 'it does not get above freezing', 'it warms up to', 'no forecast high for Tuesday', 'degrees below zero', ' 1 degree.', '1 degree below zero.', 'is out too.',
         'weather on Friday. In Missouri', 'no school the next school day.', 'winter storm watch is out for', 'cold watch is out for', 'this chance goes up.', 'this chance can go up.', 'it can go up more.', 'over the days off.',
         'on Friday. A', 'right after a day off.', 'had no school more often than districts near it. So the chance goes up.', 'had no school less often than districts near it. That keeps the chance down.',
+        'on about 8 in 10 days like this.', 'on more than 9 in 10 days like this.', 'We don’t know yet how often schools close', 'Schools in North Dakota rarely close for one.', 'for at least the last 9 cold warning days.',
+        'or warmer at 7 AM. So the chance starts low.', 'We have no forecast of how cold it will feel', 'This chance starts higher than that.',
         'Chances this high all winter', 'in this county gets lots of', 'in this county gets few', 'Districts in this part of the country close less',
       ];
       const missing = wants.filter((want) => !headlines.some((headline) => headline?.includes(want)));

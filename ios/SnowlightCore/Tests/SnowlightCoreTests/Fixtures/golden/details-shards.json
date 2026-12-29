@@ -3,8 +3,8 @@
 {"path": "web/src/data/details.ts", "sha256": "f602cb2a4087c29b48b4a0b2e6982e5c7688d870691b46378a76d0a688a1eac4"},
 {"path": "web/src/data/files.ts", "sha256": "b6d639032ecb4d35acd4e64ab4255726feaba216031b7709993684487a8b691e"},
 {"path": "web/src/data/paths.ts", "sha256": "8dc84209b7c9ee1c8a9125650f10681b313919b044c92803d2d77a7426e99d55"},
-{"path": "web/src/pwa/config.ts", "sha256": "768a6815b3614d4c4ddb8fcfaa3c0e1dba173c038a37869877e61057b4df277b"},
-{"path": "web/src/types/generated/index.ts", "sha256": "725f4989bc8ab1e08cd2c2f49958ebb44f195fc4a7a0ccd3251bf385afdf7534"}
+{"path": "web/src/pwa/config.ts", "sha256": "683a8de367ed618cda8a2a1ff0b478402ceba06814a392bd46591c80eda61e2f"},
+{"path": "web/src/types/generated/index.ts", "sha256": "1b09afe0ac206aa4af95dd545d1716386d067b17e615342e4e5558761eedd040"}
 ], "cases": [
 ["index","as it is",{"directory":{"districts":2,"generated_on":"2026-09-24","schools":6},"files":["0.0123456789.json"],"first_ids":["000000000001"],"schema_version":1,"shards":1},true],
 ["index","two shards, one unhashed",{"directory":{"districts":2,"generated_on":"2026-09-24","schools":6},"files":["0.0123456789.json","1.json"],"first_ids":["000000000001","0000000A"],"schema_version":1,"shards":2},true],

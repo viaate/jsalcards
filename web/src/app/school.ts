@@ -906,7 +906,9 @@ export function stormDay(outlook: Outlook): boolean {
   if (outlook === null) return false;
   return [outlook.today, outlook.tomorrow].some((day) => {
     const base = day?.state === 'forecast' ? day.detail?.why?.base : undefined;
-    return base !== undefined && (base.kind === 'class' || recordDay(base));
+    return (
+      base !== undefined && (base.kind === 'class' || base.kind === 'cold_start' || recordDay(base))
+    );
   });
 }
 

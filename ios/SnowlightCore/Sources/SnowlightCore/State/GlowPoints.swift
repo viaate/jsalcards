@@ -21,8 +21,10 @@ public struct GlowScene: Sendable {
     public init(_ live: MapLive, after before: GlowLit?, now: Double) {
         let ofTomorrow = live.tomorrow != nil
         let known = before.flatMap { $0.ofTomorrow == ofTomorrow && $0.directory == live.directory && !$0.schools.isEmpty ? $0.schools : nil }
-        let chances = GlowSheet(.chances, live.drawn.filter { $0.light >= GlowSheet.statuses }, known: nil, now: now)
-        let lights = GlowSheet(.lights, live.drawn.filter { $0.light < GlowSheet.statuses }, known: known, now: now)
+        let posted = live.drawn.filter { $0.light < GlowSheet.statuses }
+        let quiet = GlowFewness.calm(posted.reduce(0) { $0 + $1.places.count })
+        let chances = GlowSheet(.chances, live.drawn.filter { $0.light >= GlowSheet.statuses }, known: nil, now: now, quiet: quiet)
+        let lights = GlowSheet(.lights, posted, known: known, now: now, hides: chances.count > 0 ? chances.calm : 0)
         sheets = [chances, lights].filter { $0.count > 0 }
         lit = GlowLit(schools: Set(live.lights.flatMap { $0.schools }), ofTomorrow: ofTomorrow, directory: live.directory)
     }
@@ -68,6 +70,8 @@ public struct GlowSheet: Sendable {
     let lastBorn: Double
     /// How far there are few lights and no storm on the whole map, 1 to 0 (`GlowFewness`).
     public let calm: Double
+    /// How few the chances under what is posted are, 1 to 0; nought where there are none (`GlowFrame.hiding`).
+    public let hides: Double
     /// Whether any of them is one of few.
     public let hasFew: Bool
 
@@ -75,8 +79,10 @@ public struct GlowSheet: Sendable {
         return packed.count / 2
     }
 
-    init(_ kind: Kind, _ groups: [MapLive.Drawn], known: Set<Int>?, now: Double) {
+    /// `quiet` is for chances, how far what is posted over them is no storm; `hides` for what is posted.
+    init(_ kind: Kind, _ groups: [MapLive.Drawn], known: Set<Int>?, now: Double, quiet: Double = 1, hides: Double = 0) {
         self.kind = kind
+        self.hides = hides
         var packed = [SIMD4<Float>]()
         packed.reserveCapacity(2 * groups.reduce(0) { $0 + $1.places.count })
         var places = [SIMD2<Double>]()
@@ -101,10 +107,13 @@ public struct GlowSheet: Sendable {
         }
         self.packed = packed
         let told = GlowFewness.of(places)
-        // By day few chances are dots as few closings are. By night they are as they were: a low one must stay below a high one.
-        few = kind == .lights ? told.few : told.few.map { $0.x > 0 ? SIMD4($0.x, 0, $0.z, $0.w) : $0 }
+        // Few chances shine by night as few closings do, each as much stronger as its step says: a low one stays below a high one. A
+        // group beside thousands of others does not: how bright a step gets is one number for the whole map, and there it is theirs.
+        // Nor do few under a storm that is posted: they would shine through it.
+        let calm = kind == .lights ? told.calm : GlowFewness.calm(places.count) * quiet
+        few = kind == .lights ? told.few : GlowFewness.chances(places, steps: places.indices.map { Int(packed[2 * $0 + 1].y) }, told: told.few, calm: calm)
         hasFew = told.few.contains { $0.x > 0 }
-        calm = kind == .lights ? told.calm : 0
+        self.calm = calm
         self.bounds = bounds
         self.lastBorn = lastBorn
     }

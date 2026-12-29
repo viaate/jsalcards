@@ -36,6 +36,7 @@ from datetime import date
 from typing import Final, Literal, cast
 
 from snowlight.predict.artifact import RecordDay
+from snowlight.predict.cold_start import ColdDay
 from snowlight.predict.exposure import CLASS_OF_WEATHER
 from snowlight.predict.pool import SCOPES, Scope
 from snowlight.predict.situations import HeadsUp, Situation, WeatherClass
@@ -47,6 +48,7 @@ from snowlight.schemas.predictions import (
     AlertRecordState,
     Base,
     ClassBase,
+    ColdStartBase,
     CountedWeather,
     DayAfterBase,
     DaysOffBase,
@@ -323,6 +325,26 @@ def class_base(  # noqa: PLR0913 - the day, its chance and what its sentence say
     )
 
 
+MAX_RUN: Final = 9
+"""The most cold days in a row a cold start's base says (``ColdStartBase.run``)."""
+
+
+def cold_start_base(day: Situation, p_no_school: float, cold: ColdDay) -> ColdStartBase:
+    """The base of an extreme cold warning day (:mod:`snowlight.predict.cold_start`), named by the
+    day's own alert or weather: ``cold``, or the stronger alert's that is out beside it."""
+    alert = ALERT_KIND.get(day.weather)
+    return ColdStartBase(
+        kind="cold_start",
+        points=percent(p_no_school),
+        rests=cold.rests,
+        run=min(cold.went, MAX_RUN) if cold.went else None,
+        after=cold.closed,
+        felt=cold.felt,
+        alert=alert,
+        weather=None if alert is not None else WEATHER_NAME.get(day.weather),
+    )
+
+
 def _record_base(
     asked: Situation, points: int, alert_record: tuple[AlertRecordState, bool], *, floor: bool
 ) -> StateRecordBase:
@@ -432,6 +454,7 @@ def why_for(  # noqa: PLR0913 - as base_for
     after_floor: bool = False,
     days_off: tuple[RecordState, DaysOffStorm] | None = None,
     by_high: tuple[int | None, bool] | None = None,
+    cold: ColdDay | None = None,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
@@ -444,12 +467,15 @@ def why_for(  # noqa: PLR0913 - as base_for
     days as an ice storm or blizzard warning day's floor (:func:`base_for`), ``days_off`` of the
     first school day after days off, and what was out over them (:func:`days_off_base`),
     ``by_high`` the forecast high a day right after a winter closing follows and whether its
-    state starts lower (:func:`after_high_base`)."""
+    state starts lower (:func:`after_high_base`), ``cold`` where an extreme cold warning day starts
+    (:func:`cold_start_base`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
         )
         if classed is not None
+        else cold_start_base(situation if day is None else day, p_no_school, cold)
+        if cold is not None
         else days_off_base(situation if day is None else day, p_no_school, *days_off)
         if days_off is not None
         else after_high_base(

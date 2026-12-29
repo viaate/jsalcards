@@ -288,7 +288,7 @@ final class GlowTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<GlowPlace>.size, 6 * 16)
         XCTAssertEqual(MemoryLayout<GlowLight>.size, 2 * 16)
         XCTAssertEqual(MemoryLayout<GlowPass>.size, 2 * 16)
-        XCTAssertEqual(MemoryLayout<GlowLaying>.size, 18 * 16)
+        XCTAssertEqual(MemoryLayout<GlowLaying>.size, 19 * 16)
         XCTAssertEqual(MemoryLayout<GlowMarks>.size, 7 * 16)
         XCTAssertEqual(MemoryLayout<GlowCover>.size, 2 * 16)
         XCTAssertEqual(MemoryLayout<GlowFew>.size, 5 * 16)

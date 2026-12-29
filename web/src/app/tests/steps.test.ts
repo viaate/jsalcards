@@ -3369,3 +3369,133 @@ describe('another state’s own level', () => {
     );
   });
 });
+
+describe('an extreme cold warning day', () => {
+  const COUNTY = { ...FILE, flags: [1, 1 | 4] } as unknown as StandingFile;
+  const viewOf = (
+    base: object,
+    points: number,
+    source: Partial<StepsSource> | null = {},
+    why: object = {},
+  ): PlainWhyView => {
+    const day = {
+      base: {
+        kind: 'cold_start',
+        points,
+        rests: 'three_states',
+        weather: 'cold',
+        borrowed: false,
+        live: false,
+        ...base,
+      },
+      reasons: [],
+      ...why,
+    } as unknown as WhyDetail;
+    const given = input(day, points / 100, source ?? {});
+    const view = stepsView(source === null ? { ...given, source: null } : given);
+    if (view === null) throw new Error('no why');
+    readsPlain(view);
+    expectNoTwoAlike(view);
+    return view;
+  };
+
+  it('says the alert, where the number comes from, and how often such days come', () => {
+    const view = viewOf({}, 80);
+    expect(view.headline).toBe(
+      'A cold warning is out. We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this.',
+    );
+    expect(view.rows).toEqual([
+      {
+        key: 'start',
+        number: '80%',
+        points: 80,
+        title: 'Cold warning',
+        text: 'Cold warnings come on about 3 school days in 10 winters here. So we go by what schools did in Illinois, Ohio and Missouri.',
+        parts: null,
+      },
+    ]);
+    expect(view.total.number).toBe('80%');
+    expect(view.still).toBe(
+      'The National Weather Service forecast’s snow and ice do not change this chance.',
+    );
+  });
+
+  it('says that nobody counted it, where such days come now and then', () => {
+    expect(viewOf({ rests: 'between' }, 45).headline).toBe(
+      'A cold warning is out. We don’t know yet how often schools close on such days here.',
+    );
+    expect(viewOf({ rests: 'between', after: true }, 60).headline).toContain(
+      'We don’t know yet how often schools stay closed on such days here.',
+    );
+  });
+
+  it('never says of a place that schools like its own close that often', () => {
+    for (const rests of ['three_states', 'between', 'often', 'own', 'winter']) {
+      for (const more of [{}, { after: true }, { run: 2 }, { felt: 'part' }, { felt: 'none' }]) {
+        const said = strings(viewOf({ rests, ...more }, 30)).join(' ');
+        expect(said).not.toMatch(/like yours|like this one|near (?:here|you)/u);
+        expect(said.includes('8 in 10')).toBe(
+          rests === 'three_states' && !('after' in more || 'run' in more) && more.felt !== 'none',
+        );
+      }
+    }
+  });
+
+  it('says whose days they are: a private school’s county, a county lent to a district', () => {
+    const school = viewOf({}, 80, { unit: { kind: 'school', index: 0 } });
+    expect(school.rows[0]?.text).toMatch(
+      /^For a private school, we use the districts in its county\. Cold warnings almost never come here\./u,
+    );
+    const lent = viewOf({}, 80, { file: COUNTY });
+    expect(lent.rows[0]?.text).toMatch(
+      /^Tahoe-Truckee has only charter or online schools\. So we use the districts in its county\./u,
+    );
+  });
+
+  it('says it without the standing file too', () => {
+    expect(viewOf({}, 80, null).rows[0]?.text).toBe(
+      'Cold warnings are rare here. So we go by what schools did in Illinois, Ohio and Missouri.',
+    );
+    expect(viewOf({ rests: 'often' }, 9, null).rows[0]?.text).toBe(
+      'Cold warnings are common here. So we go by what schools in North Dakota did.',
+    );
+  });
+
+  it('leaves the district’s word that school is on as its own row', () => {
+    const said = { kind: 'said_open', points: -79, status: 'open' };
+    const view = stepsView({
+      ...input(
+        {
+          base: { kind: 'cold_start', points: 80, rests: 'three_states', weather: 'cold' },
+          reasons: [said],
+        } as unknown as WhyDetail,
+        0.01,
+      ),
+    });
+    if (view === null) throw new Error('no why');
+    readsPlain(view);
+    expect(view.headline).toContain('Tahoe-Truckee');
+    expect(view.headline).not.toContain('8 in 10');
+    expect(view.rows.map((one) => [one.key.replace(/\d+$/u, ''), one.points])).toEqual([
+      ['start', 80],
+      [view.rows[1]?.key.replace(/\d+$/u, ''), -79],
+    ]);
+    expect(view.total.number).toBe('1%');
+  });
+
+  it('says that the cold warning is over, and never that a stronger alert is out', () => {
+    const over = viewOf(
+      { weather: undefined, alert: 'winter_storm_warning' },
+      80,
+      {},
+      {
+        alertOver: true,
+      },
+    );
+    expect(over.headline).toMatch(/^A cold warning was out for Thursday\. It is over now\./u);
+    expect(over.headline).not.toMatch(/storm/u);
+    expect(over.rows[0]?.text).toContain(
+      'A winter storm warning would start lower. So the cold sets this chance.',
+    );
+  });
+});

@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1225 today: 1224 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1233 today: 1232 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 68 today, since they run on the `ui` job only). A test asks
@@ -508,7 +508,7 @@ left and the top:
 | Pictures | Point | Must be |
 |---|---|---|
 | all but the probe, the map and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-callit`); not on the map | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, on iOS 26 still to be), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); over Call it's dark panel with the game on it, whose page ends at the bar, within 4 of `#1a1a1e` (run 52443277354) |
+| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, and right on iOS 26 too), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); over Call it's dark panel with the game on it, whose page ends at the bar, within 4 of `#1a1a1e` (run 52443277354) |
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
@@ -1365,6 +1365,17 @@ Monday and on the Tuesday after a holiday Monday (`schoolDayBefore`), and so in 
 of the day after. An older file has the bases it had, and the app says the site's words for those
 too. The first day back after a storm over the days off (`days_off`) has its words as well; the
 forecast does not use it yet.
+
+**An extreme cold warning day.** Its start follows how many such days the place gets a winter (the base
+`cold_start`, `docs/predict.md`), and the Why page says what the number comes from: "A cold warning is
+out. We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days
+like this."; where they come now and then, "We don’t know yet how often schools close on such days here.";
+and in North Dakota, "Schools in North Dakota rarely close for one." A run of cold days with school on, a
+day after a day off, and a morning that will not feel that cold, or was not read, say that. Its one part
+says how often such days come here, from the standing file, which is read for such a day too. The card and
+the row under the chance name the cold warning, and never a stronger alert beside it: the file does not say
+whether that one is over. Of a private school the app says only that such days are rare, come now and then
+or are common, where the site counts them for its county.
 
 **A watch.** It moves no chance and has no row or card under it. Where a winter storm watch or a cold watch
 is out for a day with no alert that counts (`why.watch`), the Why page says so: "A winter storm watch
@@ -2610,10 +2621,10 @@ words. Four UI tests make a group under a typed name and leave it, change the na
 
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
-can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the widgets and the
-live card in Messages. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
-there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from a
-copy of that file without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
+can be sent in for the App Store. What goes is `project-alerts.yml`'s app: with the widgets, the
+live card in Messages and what alerts need. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
+there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from
+copies of `project-alerts.yml` and `project-widget.yml` without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
 the card. `tools/store-dry.sh` runs both ways on every push.
 **What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
@@ -2658,8 +2669,10 @@ details at developer.apple.com/account, says which one it is.
    Profiles, Identifiers, the plus sign), in this order. The Account Holder or an Admin does it;
    under an individual's membership the Account Holder does this.
    - App Groups: `group.com.snowlightmap.app`.
-   - App IDs, App, "Explicit": `com.snowlightmap.app`, with **App Groups** ticked, and in its Configure that group.
-   - The same: `com.snowlightmap.app.widget`, with **App Groups** ticked and that group.
+   - App IDs, App, "Explicit": `com.snowlightmap.app`, with five boxes ticked: **App Groups**, and in its Configure that
+     group; **Push Notifications**, and under it **Broadcast Capability** (the storm card); **Time Sensitive Notifications**; and
+     **Declared Age Range**. All but Broadcast Capability, a setting at Apple alone, are in `App/Push.entitlements`.
+   - The same: `com.snowlightmap.app.widget`, with **App Groups** alone ticked and that group.
    - The same: `com.snowlightmap.app.card`, with no capability ticked. (Not needed for a build without the card.)
 3. Make the app in App Store Connect (Apps, the plus sign, New App). Apple takes no build for an app that is
    not there. Platforms: iOS. Name: `Snowlight: School Closings`. Primary Language: English (U.S.). Bundle ID:
@@ -2743,11 +2756,12 @@ iPad every screen has been seen and each tab tapped on a simulator ("On an iPad"
 on one, where the row that calls a school may do nothing. And
 `?support` and `?app-privacy` must be live on the site, with the owner's yes to their words.
 Apple's questions about the age rating ask of simulated gambling: Call it lets people put flakes on a pick, so the answer
-says what it is. The notes for the reviewer say that flakes are free, cannot be bought and have no cash value, that a pick
-can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
-is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in a text").
-Not proven yet on iOS 26: where the three tabs stand (47%, 69% and 10% of the width) and the chosen tab's glyph in `tools/pixels.swift` were
-measured on iOS 27.2 alone. GitHub's Macs have iOS 26: they are measured there when these commits come to it, and before the app goes to the App Store.
+says what it is. Friends compare their streaks, so contests are a yes too. Alerts and friends must be on at the server by
+then: their buttons show also while they are off, and then only say that they don't work. The notes for the reviewer
+say that flakes are free, cannot be bought and have no cash value, that a pick can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
+is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in Messages").
+Where the three tabs stand and the chosen tab's glyph are judged on every picture of GitHub's iOS 26 Macs, and hold there. On iOS 27 most
+colors are printed and not judged, the tab bar's among them, so somebody looks at those pictures before the app goes to the App Store.
 
 ## On your iPhone (M6)
 
@@ -3057,7 +3071,9 @@ what the app makes of a refusal, a redirect (not followed), a page of another's,
 **The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the rights in
 `App/Push.entitlements` (alerts, those that may show at once, the age range and the widgets' group) and the storm card.
 `alerts.part` holds it line by line. A free account can sign none of that, so `tools/phone.sh` stays with `project-widget.yml`; an app
-built without them does not say of itself that it may have a storm card (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing. The map job builds this form, unsigned
+built without them does not say of itself that it may have a storm card (`ThisApp.hasAlerts`), shows no switch, starts no group and asks for nothing.
+The seven places in the code that keep it so are held by `alerts.part` as well: the pictures and the UI tests run with the tour, which
+has an answer of its own to whether alerts and friends are there, and cannot see the app's go wrong. The map job builds the form with alerts, unsigned
 (`tools/widget-check.sh`), and `store.sh` makes the App Store's build of it. What signing it needs of the Apple account is not proven yet.
 
 ### Alerts and the storm card
@@ -3819,10 +3835,21 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
      was on the first pictures of the whole app: pale from six lit places on, squares of some 30 kilometers (`GlowCompany`).
   6. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
-     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above; by night they are
-     left as they were, or a few low ones would shine like high ones. The first try gave every
+     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above. The first try gave every
      step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
      What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
+     *By night few of them* were all held at the one faint brightness of a school alone until Dec 29, 2026, so that only their colors told the steps. The low ones were darker
+     than the state lines, and the high ones, whose color is the palest of the three, were gray: a pale color shown dim is a gray one. Now each shines as much stronger as its
+     step says (`GlowFewness.steps`: 5, 40 and 85 of 100 of what one of few closings gets), and for so few each step has a light and a most of its own (`GlowLook.few`, the two
+     lower ones a little more close in, where each is a point among the gray dots of all schools): the low ones in the chances' teal and not in the key's slate, the high ones
+     always under a closed school's. The steps are held against each other all over the map (`GlowFewness.chances`): how few there are is told by their number alone and not by
+     a whole city among them, only those of its own step share the strength with a school, and one alone is as strong as one of a group as soon as lower ones are a group
+     anywhere. Told as closings are, one high school far from sixty low ones was darker than they were, and so was a high town beside a city with one low chance for all
+     of its schools. What is posted over so few hides more of them than of many, and keeps its colors (`GlowFrame.hiding`); under a storm that is posted, few
+     chances are as faint as they were. *However many there are*, the high step's light is as deep a teal as the middle one's where it is dim and turns into its own pale color
+     as it gets bright (`GlowFrame.deep`, and `toned` in `glow.msl`). Thousands had the same gray patch where the chance is highest. Over the whole country it is now also up to
+     1.4 times brighter there, by zoom 6.5 as bright as it was; the low and the middle ones of thousands are as they were. A group far from thousands shines no more than it
+     did: what a step gets at most is one number for the whole map.
   How far a light is one of few is counted where the lights are packed, off the main thread, and goes beside them to the shaders: 16 bytes a light and one struct more
   (`GlowFew`). `GlowFewTests` holds the rules, and that from 1 to 1,000 lights and from zoom 2 to 9 nothing jumps.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
@@ -3840,17 +3867,29 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
   has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
+- *Tomorrow's chances by night, measured* (Dec 29, 2026, made-up places, the same shaders on Linux; no Mac has built it yet). How bright the middle of a place is, of 255, for
+  the low, the middle and the high step. One school alone at zoom 2.3: 38, 62 and 75 before, 48, 59 and 70 now, a closed school there 76. 115 schools at zoom 2.3: 38, 70 and 89
+  before, 53, 98 and 156 now, closed ones 191; at zoom 4: 39, 72 and 89 before, 52, 92 and 145 now, closed ones 180; at zoom 6 the middle and the high step 124 and 155 before,
+  108 and 148 now, closed ones 178. How gray a high one is, its weakest color as a share of its strongest, where it is dim: 0.36 before, 0.21 now, the middle step's 0.19. The
+  order is right in groups of 12, 60, 115 and 300, for low beside high, for one high or middle one among low ones, at zoom 2.3 to 6.5; only one low school among many high ones
+  is drowned in their light at zoom 2.3 (135 against 133) and told from them from zoom 3 on (118 against 133). One high school 1,000 kilometers from 60 low ones is 128 at zoom 2.3 and
+  they are 76, from 60 middle ones 128 and they 107; four high ones in a town 147 and a city's 650 low ones 90. A city's 600 high ones are 177 and
+  closed ones there 212; before they were as bright. Only a city's 900 middle ones outshine one high school alone (138 against 129). While zooming, what is lit changes by 4.1
+  of 255 at most in a twentieth of a zoom level; with one school more by 8.0 while fewer than 20 are lit, and by 0.6 past 40. Of 2,000 and 23,379 chances the high ones where they are dim are what
+  changed, by 23 and 19 of 255 at most. Closings (6 to 6,251, night and day) and chances by day (40 to 23,379) differ in no number from what they were, in eight views each from
+  zoom 2.3 to 9. Half of the places posted over few chances changed by less than 2 or 3 of 255, and none by more than 16; without the hiding it was 11 and 20.
+  One school alone, posted right among high ones, is brighter by up to 21 than it was there and still blue.
 - *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of
-  `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances not one number of
+  `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances (their nights are others since, see above) not one number of
   the picture differs from the light as it was, by night and by day, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
   3.8 to 4.3 ms a frame, the middle one, a storm 3.9 to 4.2 and a map with no light 0.5. With closings coming in one by one,
   from the first to the 45th, what was lit already changed by 6.4 of 255 at most by night and 7.8 by day, over all of it, and in a hundred steps
   to 1,000 by 8.9 and 18.5, both where 15 lights become 18. The old light had the same slivers and stairs at two pixels a point as at three.
-  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by night and by
-  day, and 40 to 1,000 by night, differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
+  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by
+  day differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
   dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
   And two numbers of the night came after that run (600 of a city for 250, zoom 6.5 for 5.5), measured the same way on Linux, whose pictures are within 0.6 of 255 of
-  the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances, so those pictures stay. One city closing, from the first school to 969, never
+  the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances as they were then, so those pictures stay. One city closing, from the first school to 969, never
   gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
   site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. Macs build these two and draw the
   app's own pictures of the map with them (run 52491853254 of `side/dots-proof`, iOS 26 and 27); the numbers here are Linux's alone.
@@ -4389,18 +4428,18 @@ note and fails nothing; the zone list is compared whole. Exit codes: 0 all match
 answer differs (it prints the family, the first differing case and the changed site files);
 2 the site's code could not be loaded; 3 Node too old or wrong usage; 4 a site file outside
 what the words watch covers. Then update the Swift port until its tests pass, and commit
-both together. The golden folder is 5,323,722 bytes in 41 files (the
+both together. The golden folder is 5,422,662 bytes in 41 files (the
 route's LR-15, as LEAD-RULINGS R26 accepted it, allowed 3,750,000 before
-R36's families came; no file over 700 KB), and making it takes about 4 seconds.
+R36's families came; no file over 840 KB), and making it takes about 4 seconds.
 The route's new families each have a cap of their own (LR-15), which the generator holds for
-each family it writes: `chance-view` 60,000, `chance-details` 420,000 (255,000 until it had the day after a
-closing by its forecast high, the watches and the days after days off), `school-chance` 40,000,
+each family it writes: `chance-view` 60,000, `chance-details` 840,000 (740,000 until it had the extreme cold warning
+days), `school-chance` 40,000,
 `school-states` 60,000, `next-chance` 135,000, `late-alert` 115,000, `newer` 15,000, `details-shards` 25,000, `map-lights` 60,000, `map-glow` 160,000, `map-tap` 70,000, `school-share` 60,000, `share-card` 170,000, `search`
 200,000, `written-names` 270,000 and `live-roots` 110,000; and `school-view` stays at its 600,000.
 
 The generator also writes `Fixtures/rules-version.json`, beside `golden/` and never in it:
-the app's rules version (36 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
-snow line beside a night chart, by the clocks of the schools nearby, by the night beside a posted day and the season file's days, and by the light of the map's schools) and
+the app's rules version (37 today, raised by who checked a day said in new words, by the share card's picture, by why a Missouri or Kentucky day starts lower, by the day after a closing by its forecast high and the site's plainer words, by the two pages the app links to, by the search that reads a text again without "in" or "school", by the reason of a day school is said to be on, by the
+snow line beside a night chart, by the clocks of the schools nearby, by the night beside a posted day and the season file's days, by the light of the map's schools, and by where an extreme cold warning day starts) and
 the sha256 over every family's cases. `--check` fails when the sha256 differs; writing keeps the
 number while the sha256 holds and raises it by one when not, and `State/RulesVersion.swift` must
 say the same number (`RulesVersionTests`).

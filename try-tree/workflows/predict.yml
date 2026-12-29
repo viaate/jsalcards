@@ -1,0 +1,352 @@
+# The snow-day chances: predictions/latest.json on the live host (docs/predict.md).
+#
+# One job runs `snowlight predict run` for 320 minutes: a pass on every :07 and :37 (the loop
+# sleeps to the grid minute, so the passes do not drift), and an extra pass whenever the NWS
+# alerts change or the last pass went dark, checked every 5 minutes, at most one per 10 minutes.
+# It uploads when the file differs, and on every grid pass as the heartbeat (unless an upload went
+# out under 4 minutes before), so the public file is normally under 35 minutes old. Then it starts
+# its successor (not when the run was cancelled). The 20-minute schedule only restarts a chain that
+# broke: while a run is going, the concurrency group holds the scheduled one (and keeps only the
+# newest pending run).
+# The owner's Cloudflare Worker dispatches this workflow (workflow_dispatch on the default
+# branch) every 5 minutes when no run is queued or running; the same group holds it too.
+#
+# Before the passes, every run learns from the days the live pipeline read (`predict learn`,
+# docs/predict.md "The model learns on its own"): the first run after a school day is over
+# everywhere labels it, and a refit is swapped in only when the newest held-out live days find
+# it no worse. The step can never stop the passes: it may fail or time out on its own (after 5
+# minutes, so the chain's first pass is never held long; it takes under a minute), and a kept
+# refit (or a failed step) opens one issue, unless one is already open. The outcome-blind read
+# labels follow it the same way (`predict read-labels`, after 2 minutes at most; about as long
+# as learning), so the first pass waits for both: about 1.5 minutes, 7 minutes at the worst.
+# The job's 349 minutes hold the worst case of every step: setup and the cache restores about
+# 4 (the frozen record's at most 1 more), learning 5, the read labels 2 and their save about 0.5, the passes 320 plus the last one
+# about 3, the evidence 2 and its check 1, the cache saves (the boundaries on a miss) about 2,
+# the frozen record's at most 1, the successor, watchdog and issue steps about 1.5: about 343,
+# so about 6 minutes to spare
+# (a job that hits its limit is cancelled, so its successor would not start).
+#
+# Publishing needs the secret SNOWLIGHT_LIVE_TOKEN in the environment `live`: a fine-grained
+# token with Contents read and write on viaate/snowlight-live only, which the owner creates
+# (docs/predict.md says where). Until it exists every run ends at the first step with a notice:
+# nothing is published, nothing fails.
+#
+# After each pass whose file is the one the site shows, the chance notifier sends the chance
+# and night-before notifications that are due (docs/notify.md), from the accounts database
+# over the Cloudflare API; with no browser to send to it says so in one line.
+#
+# Staying on air (docs/predict.md, "Staying on air"). Every Python step prints each line as it
+# is written (PYTHONUNBUFFERED), so the pass lines are live: `predict: pass 3 (grid) ok in 41.2
+# s, the live view 6.0 s more` is stamped when that pass ended, not when the run did. A run
+# says at its start which commit it is on beside the branch head, and it may end early, long
+# before its 320 minutes: after 3 dark passes since the last good one whose cause newer code may
+# cure (a file of our other chains this code cannot read, an unforeseen error), it asks for the
+# branch head after each such pass and ends when that is no longer its own commit, so the
+# successor it starts runs the head. The served file is watched from outside this job too, every
+# 5 minutes, by chances-watch.yml, which shares the Watchdog step's issue by its title and closes
+# it when a fresh file is served.
+name: predict
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/20 * * * *"
+
+concurrency:
+  group: predict
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write # start the successor; read the Pages artifact for the deployed directory
+  deployments: read # the deployed directory's handshake (S8-0)
+  issues: write # the watchdog's issue, and the learning step's
+
+jobs:
+  predict:
+    # Scheduled runs are always on the default branch (their payload names no repository).
+    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 349
+    environment: live
+    defaults:
+      run:
+        working-directory: pipeline
+    env:
+      LIVE_HOST_TOKEN: ${{ secrets.SNOWLIGHT_LIVE_TOKEN }}
+      PREDICT_PUBLISH: ${{ vars.PREDICT_PUBLISH || 'on' }}
+      # The night-before outlook: closed for good on Dec 24, 2026 and off, with the reasons at the
+      # head of its section in docs/predict.md. A repository or "live" environment variable
+      # PREDICT_OUTLOOK would win over this default, so none may be set.
+      PREDICT_OUTLOOK: ${{ vars.PREDICT_OUTLOOK || 'off' }}
+      GITHUB_TOKEN: ${{ github.token }}
+      # Every Python step prints each line as it is written, so a line's time is its own.
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - id: token
+        name: Stay dark without the live host token
+        working-directory: .
+        run: |
+          if [ -z "$LIVE_HOST_TOKEN" ]; then
+            echo "::notice::No SNOWLIGHT_LIVE_TOKEN in the live environment: nothing is published (docs/predict.md)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - if: steps.token.outputs.ready == 'true'
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          python-version: "3.12"
+          working-directory: pipeline
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - if: steps.token.outputs.ready == 'true'
+        run: uv sync --locked --no-dev
+
+      # The NWS boundaries (weekly releases, about 190 MB) under one key: saved only when the
+      # restore missed, so runs do not fill the repository's cache with copies.
+      - if: steps.token.outputs.ready == 'true'
+        id: boundaries
+        uses: actions/cache/restore@v4
+        with:
+          path: pipeline/.cache/weather
+          key: predict-boundaries-v1
+
+      # The pass's private state (its last upload, the alerts it saw in the last 30 hours; a few
+      # KB). A lost or stale state is not trusted: the pass rebuilds its alert memory from the
+      # NWS alert history, or stays dark (docs/predict.md).
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: pipeline/out/internal/predict/state.json
+          key: predict-state-${{ github.run_id }}
+          restore-keys: predict-state-
+
+      # The frozen record (docs/predict.md, "The frozen record"): every chance the passes served
+      # and its inputs at the night's four freezes, one file a school day, kept until both
+      # evidence databases hold the finished day. Under its own key, apart from the pass state,
+      # so neither cache changes the other's. A restore that fails or hangs never holds the
+      # passes back: the passes begin a fresh folder and the evidence step restores the
+      # finished days the store holds.
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: pipeline/out/internal/predict/frozen
+          key: predict-frozen-${{ github.run_id }}
+          restore-keys: predict-frozen-
+
+      # The live ingest's packed private state (its row ledger, change log and morning record;
+      # the cache store never holds the unmatched names), when its loop keeps it in this
+      # repository's Actions cache: the store folder of config/live.yaml under a key starting
+      # `live-state-` (CACHE_KEY_PREFIX, snowlight/live/state.py). Restored read only, never
+      # saved from here. Without it nothing can be labeled: the step logs that no live ingest
+      # state reached the run and leaves the model unchanged.
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: pipeline/out/internal/live/store
+          key: live-state-${{ github.run_id }}
+          restore-keys: live-state-
+
+      - if: steps.token.outputs.ready == 'true'
+        id: learn
+        name: Learn from the live-read days
+        continue-on-error: true
+        timeout-minutes: 5
+        run: uv run snowlight predict learn
+
+      # The outcome-blind live labels' private record (docs/predict.md, "The read labels";
+      # advisory-sane L1): per labeled school morning a file of rows, one of co-listing trials
+      # and one of audit counts, frozen once written (up to about 1.5 MB raw on a heavy storm
+      # day). Under its own key, apart from the pass state, so neither cache changes the
+      # other's; saved only on a run that labeled a day. A restore that fails or hangs never
+      # holds the passes back (a missing record only means the step relabels nothing new).
+      - if: steps.token.outputs.ready == 'true'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: pipeline/out/internal/predict/reads
+          key: predict-reads-${{ github.run_id }}
+          restore-keys: predict-reads-
+
+      # Labels the new live mornings by which lists were read (never by what they named), and
+      # publishes the public audit (predictions/read-audit.json, counts only) when a day is
+      # added. It never touches what the learning step did, and may fail or time out alone
+      # (after 2 minutes: the chain's first pass waits for it). It labels nothing while a
+      # coverage file (pipeline/data/predict/read-sources.json.gz, audiences.json.gz) is absent.
+      # READ_LABELS_STARTED is the step's start: every limit inside it (the live switch's, the
+      # call time counts lines') counts from it, the time uv takes to start included.
+      - if: steps.token.outputs.ready == 'true'
+        id: read_labels
+        name: Label the live mornings by what was read
+        continue-on-error: true
+        timeout-minutes: 2
+        run: READ_LABELS_STARTED="$(date +%s)" uv run snowlight predict read-labels
+
+      # Saved right after it, before the passes, and only when a day was added (the step
+      # sets added as it writes each day, so a step its time limit cut off still saves the
+      # days it wrote): the public audit takes a day's counts in this step, so the record
+      # must not wait 320 minutes for a save a lost runner would skip. The record changes
+      # nowhere else, and every entry holds it whole (the newest is restored; older ones age
+      # out of the cache first). It may fail or time out alone (after a minute): a save that
+      # fails must never keep the passes from running.
+      - if: always() && steps.token.outputs.ready == 'true' && steps.read_labels.outputs.added == 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: pipeline/out/internal/predict/reads
+          key: predict-reads-${{ github.run_id }}
+
+      - if: steps.token.outputs.ready == 'true'
+        id: run
+        env:
+          # The chance and night-before notifications after each pass (docs/notify.md): the
+          # accounts database over the Cloudflare API. Only this step gets them; without
+          # them the passes send none.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: uv run snowlight predict run --until +320m
+
+      # The finished weather-class snapshots the live days are labeled under, the district
+      # tables they index, the labels learn published, the read labels' days and the frozen
+      # record's finished days, kept for
+      # good in the two evidence databases (docs/predict.md, "The evidence"; append-only).
+      # After the passes, never before the first pass: snapshots settle 12 hours after their
+      # day begins, so nothing is lost by the wait. It gives itself 30 seconds of writes (the
+      # rest waits for the next run), then notes in the pass state which snapshots and tables
+      # the databases hold: only those may leave the state after 45 days. It may fail or time
+      # out alone.
+      - if: always() && steps.token.outputs.ready == 'true'
+        id: evidence
+        name: Keep the evidence
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: uv run snowlight predict evidence
+
+      # No network: fails when a finished snapshot (or its district table) has waited 2 days
+      # for a copy in both databases, whatever the step above did (failed, timed out, refused).
+      - if: always() && steps.token.outputs.ready == 'true'
+        id: evidence_check
+        name: Check the evidence
+        continue-on-error: true
+        timeout-minutes: 1
+        run: uv run snowlight predict evidence --check
+
+      - if: always() && steps.token.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: pipeline/out/internal/predict/state.json
+          key: predict-state-${{ github.run_id }}
+
+      # After the evidence steps, which release the days both databases hold.
+      - if: always() && steps.token.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: pipeline/out/internal/predict/frozen
+          key: predict-frozen-${{ github.run_id }}
+
+      - if: always() && steps.token.outputs.ready == 'true' && steps.boundaries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: pipeline/.cache/weather
+          key: predict-boundaries-v1
+
+      # Not on cancel: cancelling a run (or disabling the workflow) stops the chain.
+      - if: (success() || failure()) && steps.token.outputs.ready == 'true'
+        name: Start the successor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run predict.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
+      # After every run, the passes' own failures included: a chain that stays dark is reported.
+      - if: always() && steps.token.outputs.ready == 'true'
+        id: check
+        name: Watchdog
+        run: uv run snowlight predict check --max-age 45m
+
+      # One open issue at a time: a chain that stays dark does not open one per run.
+      - if: always() && steps.check.outcome == 'failure'
+        name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Snow-day chances are stale
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq "[.[] | select(.title == env.TITLE)] | length")
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "predict check found the public predictions file stale, missing or blank after run $GITHUB_RUN_ID. The page hides it after 90 minutes. See docs/predict.md."
+          fi
+
+      # The evidence store is not keeping the snapshots (the check above): one issue at a time.
+      - if: always() && steps.token.outputs.ready == 'true' && steps.evidence_check.outcome == 'failure'
+        name: Open an issue when the evidence is not kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The live evidence is not kept
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq "[.[] | select(.title == env.TITLE)] | length")
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "predict evidence --check found a finished weather-class snapshot, the district table it indexes, or a finished frozen day, not in both evidence databases after 2 days, in run $GITHUB_RUN_ID. The pass state and the frozen record's folder keep every such file until the databases hold it, so nothing is lost yet. The Keep the evidence step's log says why. See docs/predict.md, The evidence and The frozen record."
+          fi
+
+      # The model's new version (predictions/learned.json) was written and its read-back did
+      # not confirm it (`predict learn` wrote learned=unconfirmed): the served version may be
+      # the new one, so this is never said as kept. One issue at a time.
+      - if: always() && steps.token.outputs.ready == 'true' && steps.learn.outcome == 'failure' && steps.learn.outputs.learned == 'unconfirmed'
+        name: Open an issue when the model's new version is not confirmed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The snow-day model's new version is not confirmed
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq "[.[] | select(.title == env.TITLE)] | length")
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "predict learn wrote the snow-day model's new version (predictions/learned.json) in run $GITHUB_RUN_ID, but it could not read its files back to confirm them, so the served version may be the new one; the chances kept serving. Its log line names the file and each read. See docs/predict.md, Swap or keep."
+          fi
+
+      # A refit the held-out live days judged worse is kept out (exit 4), and a learning step
+      # that failed otherwise did not change the served model; either way one issue says so,
+      # not one per run.
+      - if: always() && steps.token.outputs.ready == 'true' && steps.learn.outcome == 'failure' && steps.learn.outputs.learned != 'unconfirmed'
+        name: Open an issue when the model did not learn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The snow-day model kept its last version
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq "[.[] | select(.title == env.TITLE)] | length")
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "predict learn kept the served model (the refit was worse on the held-out live days) or failed in run $GITHUB_RUN_ID; the chances kept serving. Its log line says why. See docs/predict.md."
+          fi
+
+      # The run started on a saved copy of the weather service's zone and county map, and the
+      # copy is over 7 days old or has been in use for over a day (`predict run` wrote
+      # boundaries=held; docs/predict.md, "Staying on air"). One issue at a time.
+      - if: always() && steps.token.outputs.ready == 'true' && steps.run.outputs.boundaries == 'held'
+        name: Open an issue when the zone map is not refreshing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The weather service's zone map is not refreshing
+        run: |
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq "[.[] | select(.title == env.TITLE)] | length")
+          if [ "$open" = "0" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "The chance job is running on a saved copy of the weather service's zone and county map (run $GITHUB_RUN_ID): the service's page did not answer or did not read, and the copy is over 7 days old or has been in use for over a day. The run's log names the newest release the copy lists: compare it with the service's page. The chances keep publishing on the saved map. Close this once a run starts without the warning. See docs/predict.md, Staying on air."
+          fi

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
-import { chanceCopy } from '../src/copy-chance';
+import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { liveScript } from '../tools/school-pages';
 import { STAMP } from './fixtures/school-pages';
 
@@ -22,10 +22,10 @@ describe('the script a school’s page loads', () => {
     for (const words of [chanceCopy.waitLine, 'on winter break']) {
       expect(says(words)).toEqual([words, true]);
     }
-    for (const words of [chanceCopy.fold, chanceCopy.heaviest]) {
+    for (const words of [chanceCopy.fold, chanceCopy.heaviest, chanceFormat.plain.row.coldAdds]) {
       expect(says(words)).toEqual([words, false]);
     }
-    // Bytes as sent, gzipped, and whole: about 21,100 and 61,800 on Dec 28, 2026.
+    // Bytes as sent, gzipped, and whole: about 18,400 and 53,200 on Dec 29, 2026.
     expect(gzipSync(code).length).toBeLessThanOrEqual(22_000);
     expect(Buffer.byteLength(code)).toBeLessThanOrEqual(64_000);
   }, 60_000);

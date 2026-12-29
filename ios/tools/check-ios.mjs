@@ -1535,6 +1535,25 @@ const ALERTS_APP_LINES = [
 ];
 const STORM_SETTING = 'NSSupportsLiveActivities';
 const FORM_HAS_ALERTS = asWritten(`static let hasAlerts: Bool = Bundle.main.object(forInfoDictionaryKey: "${STORM_SETTING}") as? Bool == true`);
+/**
+ * (k) What keeps an app built without alerts silent (rule alerts.part): the places that ask `ThisApp.hasAlerts`, or what was
+ * made of it, before a word on alerts or friends is shown, each held whole: [the file, the piece, what it is, a change that
+ * breaks it]. The pictures and the UI tests run with the debug tour, which has an answer of its own to whether they are
+ * there, so they cannot see the app's own answer go wrong.
+ */
+const ALERTS_SECTION = `${ALERTS_KIT}AlertsSection.swift`;
+const ALERTS_OFFER = `${ALERTS_KIT}AlertsOffer.swift`;
+const JOIN_PLACE = 'ios/SnowlightKit/Sources/SnowlightKit/Friends/JoinPlace.swift';
+const OFF_TEXTS = [
+  [ALERTS_DESK, "    static var isThere: Bool {\n        #if DEBUG\n        if TourPlan.ofThisLaunch != nil {\n            return TourAlerts.stage != nil\n        }\n        #endif\n        return ThisApp.hasAlerts\n    }\n", 'no switch for alerts in an app built without them', ["        #endif\n        return ThisApp.hasAlerts\n", "        #endif\n        return true\n"]],
+  [ALERTS_DESK, "        let offers: Bool = AlertsDesk.isThere && stage != AlertsModel.Stage.on && !book.isPutOff && (stage != AlertsModel.Stage.young || hasAsked)\n        if offers != isOffered {\n            isOffered = offers\n        }\n", 'alerts offered on My School only where the switch is there', ['AlertsDesk.isThere && ', '']],
+  [ALERTS_SECTION, "    var body: some View {\n        if AlertsDesk.isThere {\n", "Settings' section on alerts only where the switch is there", ['if AlertsDesk.isThere {', 'if true {']],
+  [ALERTS_OFFER, "    var body: some View {\n        if desk.isOffered {\n", 'the button on My School only where alerts are offered', ['if desk.isOffered {', 'if true {']],
+  [FRIENDS_STORE, "    static var isThere: Bool {\n        #if DEBUG\n        if TourPlan.ofThisLaunch != nil {\n            return true\n        }\n        #endif\n        return ThisApp.hasAlerts\n    }\n", 'no friends in an app built without alerts', ["        #endif\n        return ThisApp.hasAlerts\n", "        #endif\n        return true\n"]],
+  [FRIENDS_STORE, "    func model(_ game: FriendsGame?, _ schools: ChosenSchools) -> FriendsModel? {\n        guard book.isIn || FriendsStore.isThere else {\n            return nil\n        }\n", 'no word of friends on Call it where they are not there', ['        guard book.isIn || FriendsStore.isThere else {\n            return nil\n        }\n', '']],
+  [JOIN_PLACE, "                guard FriendsStore.isThere else {\n                    if link != nil {\n                        link = nil\n                        problem = FriendsProblem.notNow\n                    }\n                    return\n                }\n", "a friend's invitation answered with one line where friends are not there", ['guard FriendsStore.isThere else {', 'guard true else {']],
+];
+const OFF_FORMS = OFF_TEXTS.map(([path, text, what]) => [path, asWritten(text), what]);
 
 /** Folders the build leaves behind, which are never committed (ios/.gitignore). */
 const BUILD_FOLDERS = new Set(['Snowlight.xcodeproj', 'SnowlightWithWidget.xcodeproj', 'SnowlightWithAlerts.xcodeproj', 'out', '.build', 'DerivedData', '.swiftpm', 'node_modules']);
@@ -2874,6 +2893,11 @@ function checkAlertsPart(files, hit) {
   const app = files.get(THIS_APP);
   if (typeof app === 'string' && formSpans(readSwift(app).uncommented, [FORM_HAS_ALERTS]).length !== 1) {
     hit('alerts.part', THIS_APP, 0, `it reads ${STORM_SETTING} of the app in one form`);
+  }
+  for (const [path, form, what] of OFF_FORMS) {
+    const text = files.get(path);
+    const there = typeof text === 'string' ? formSpans(readSwift(text).uncommented, [form]).length : 0;
+    if (there !== 1) hit('alerts.part', path, 0, `${there} times, not once, as tools/check-ios.mjs has it (OFF_TEXTS): ${what}`);
   }
   if (typeof files.get(ALERTS_PROJECT) !== 'string') return;
   const lines = withoutComments(ALERTS_PROJECT, files.get(ALERTS_PROJECT)).split('\n').map((line) => line.trimEnd()).filter((line) => line !== '');
@@ -4483,7 +4507,10 @@ const SENT_CLEAN = new Map([
   [STORM_CARDS, ['import ActivityKit\nimport Foundation\nimport SnowlightCore\n']], [STORM_ATTRIBUTES, ['import ActivityKit\nimport SnowlightCore\n']], [SERVER_ADDRESS, ['import Foundation\n']], [JOIN_LINK, ['import Foundation\n']],
 ].map(([path, [imports]]) => [path, imports + SENT_TEXTS.filter(([file]) => file === path).map((one) => one[1]).join('\n')]));
 const plistOf = (words) => `<plist version="1.0">${words.split(' ').map((word) => `<string>${word}</string>`).join('')}</plist>\n`;
+const offPieces = (path) => OFF_TEXTS.filter(([file]) => file === path).map((one) => one[1]).join('\n');
+SENT_CLEAN.set(ALERTS_DESK, `${SENT_CLEAN.get(ALERTS_DESK)}\n${offPieces(ALERTS_DESK)}`);
 const ALERTS_CLEAN = new Map([
+  ...[ALERTS_SECTION, ALERTS_OFFER, JOIN_PLACE].map((path) => [path, `import SnowlightCore\nimport SwiftUI\n\n${offPieces(path)}`]),
   [PUSH_RIGHTS, plistOf(PUSH_RIGHTS_HOLDS)],
   [ALERTS_PROJECT, `# alerts\n${ALERTS_APP_LINES.join('\n')}\n`],
 ]);
@@ -4598,7 +4625,7 @@ const CLEAN = new Map([
   [LAYOUT_VIEW, view('Color.clear.frame(width: 62, height: 299.5).padding(0.5).opacity(sizeClass == .regular ? 1 : 0x0)')],
   [WINDOW_STYLE, 'import SwiftUI\nfinal class AppearanceStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
   [SCHOOL_STORE, 'import SwiftUI\n@MainActor final class SchoolStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
-  [FRIENDS_STORE, 'import SwiftUI\n@MainActor final class FriendsStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n'],
+  [FRIENDS_STORE, 'import SwiftUI\n@MainActor final class FriendsStore {\n    private let store: UserDefaults\n    init(store: UserDefaults = .standard) {\n        self.store = store\n    }\n}\n' + offPieces(FRIENDS_STORE)],
   // (g) The one file that asks where the phone is, once, after a tap.
   [PHONE_LOCATION, LOCATION_CLEAN],
   [PHONE_SETTINGS, SETTINGS_CLEAN],
@@ -5480,6 +5507,10 @@ for (const [path, , what, breaks] of SENT_TEXTS) {
     SAMPLES.push({ name: `in ${path}, ${made.trim() === '' ? `no ${old.trim()}` : made.trim()}`, rules: [SENT_RULES.get(path)], says: what, files: [[path, altered(SENT_CLEAN.get(path), old, made)]] });
   }
 }
+for (const [path, , what, [old, made]] of OFF_TEXTS) {
+  SAMPLES.push({ name: `in ${path}, ${made.trim() === '' ? `no ${old.trim()}` : made.trim()}`, rules: ['alerts.part'], says: what, files: [[path, altered(CLEAN.get(path), old, made)]] });
+}
+SAMPLES.push({ name: 'the place of an invitation in no file', rules: ['alerts.part'], says: '0 times', files: [[JOIN_PLACE, null]] });
 for (const [path, , , sample] of SENT_NAMES) {
   if (sample === null) continue;
   SAMPLES.push(

@@ -1,0 +1,173 @@
+name: Open door
+
+# Deploys the door of the Snowlight API (open-door/, docs/open-door.md): the free Cloudflare
+# Pages project snowlight-open, on the account the status page uses, whose one Function hands
+# questions to the Worker snowlight-api, with the name api.snowlightmap.com attached. It
+# changes nothing of the Worker, and works the same while the API is switched off.
+#
+# It runs when the door's own files change on the live branch, and by hand. While the DNS
+# record is missing it ends green and says which one to add.
+#
+# Fails dark: without the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets it prints
+# one notice and succeeds. Nothing here prints a secret: every request to Cloudflare carries
+# the token in a header from the environment, and only named fields of an answer are printed.
+
+on:
+  push:
+    branches:
+      - claude/keen-faraday-oy7yqw
+    paths:
+      - open-door/**
+      - .github/workflows/open-door.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, never cancelled.
+concurrency:
+  group: open-door
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  deploy:
+    name: deploy
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    # The check alone can take 15 minutes when nothing answers, and then has to say so.
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - id: secrets
+        name: Are the Cloudflare secrets set
+        env:
+          HAVE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          HAVE_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "${HAVE_TOKEN}" != "true" ] || [ "${HAVE_ACCOUNT}" != "true" ]; then
+            echo "::notice::The API's door is not set up yet: add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets (docs/accounts.md). Skipping the deploy."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The project, made on the first run. A token that cannot manage Pages is told
+      # 401, 403 or 404 here: the run then says which permission to add.
+      - if: steps.secrets.outputs.enabled == 'true'
+        name: Find or make the Pages project
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/snowlight-open" || true)"
+          case "${code}" in
+            200) ;;
+            404)
+              if ! npx --yes wrangler@4.124.0 pages project create snowlight-open --production-branch main; then
+                echo "::error::The Cloudflare token cannot manage Pages (HTTP ${code}). Add the permission Account / Cloudflare Pages / Edit to it, then run this workflow again (docs/status.md, step 1)."
+                exit 1
+              fi
+              ;;
+            401 | 403)
+              echo "::error::The Cloudflare token cannot manage Pages (HTTP ${code}). Add the permission Account / Cloudflare Pages / Edit to it, then run this workflow again (docs/status.md, step 1)."
+              exit 1
+              ;;
+            *)
+              echo "::error::Cloudflare's API answered HTTP ${code} for the Pages project. Run this workflow again."
+              exit 1
+              ;;
+          esac
+
+      # The functions folder beside public/ goes up with it, and wrangler.toml binds the
+      # Worker. The Pages production branch is named main whatever this branch is called.
+      - if: steps.secrets.outputs.enabled == 'true'
+        name: Deploy the door
+        working-directory: open-door
+        run: >-
+          npx --yes wrangler@4.124.0 pages deploy public --project-name snowlight-open --branch main
+          --commit-hash "$GITHUB_SHA" --commit-message "open door ${GITHUB_SHA::7}" --commit-dirty=true
+
+      # The name. Asked for once; while Cloudflare has not found the DNS record yet,
+      # every run asks it to look again.
+      - if: steps.secrets.outputs.enabled == 'true'
+        name: Attach api.snowlightmap.com
+        run: |
+          domains="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/snowlight-open/domains"
+          state="$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "${domains}" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let out="unread";try{const found=(JSON.parse(s).result??[]).find((d)=>d.name==="api.snowlightmap.com");out=found?(found.status==="active"?"active":"waiting"):"absent"}catch{}process.stdout.write(out)})' || true)"
+          if [ "${state}" = "absent" ] || [ "${state}" = "unread" ] || [ -z "${state}" ]; then
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"api.snowlightmap.com"}' "${domains}" || true)"
+            case "${code}" in
+              2??) ;;
+              *) echo "::warning::Could not attach api.snowlightmap.com to the Pages project (HTTP ${code}). Run this workflow again, or attach it by hand (docs/open-door.md)." ;;
+            esac
+          elif [ "${state}" = "waiting" ]; then
+            code="$(curl -sS -o /dev/null -w '%{http_code}' -X PATCH \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "${domains}/api.snowlightmap.com" || true)"
+            case "${code}" in
+              2??) ;;
+              *) echo "::warning::Cloudflare did not take the request to look at api.snowlightmap.com again (HTTP ${code}). Run this workflow again." ;;
+            esac
+          fi
+
+      # The check, at the pages.dev address: the keys' path gets the door's own 404, and a
+      # question without a key gets the Worker's answer, which is 401 while the API is on
+      # and 404 not_found while it is off. Then the DNS notice. The record's value is read
+      # from Cloudflare, never assumed: if the short name was taken on pages.dev, it differs.
+      - if: steps.secrets.outputs.enabled == 'true'
+        name: Check the door and say where it is
+        run: |
+          project="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects/snowlight-open"
+          sub="$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "${project}" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let sub="";try{sub=JSON.parse(s).result?.subdomain??""}catch{}process.stdout.write(/^[a-z0-9.-]+\.pages\.dev$/.test(sub)?sub:"")})' || true)"
+          if [ -z "${sub}" ]; then
+            echo "::error::Cloudflare did not say where the door is. Run this workflow again."
+            exit 1
+          fi
+          said() {
+            curl -sS --max-time 30 -w ' %{http_code}' "https://${sub}$1" 2> /dev/null \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const at=s.lastIndexOf(" ");let error="none";try{error=JSON.parse(s.slice(0,at)).error??"none"}catch{}process.stdout.write(`${s.slice(at+1)} ${/^[a-z_]+$/.test(error)?error:"none"}`)})' || true
+          }
+          answered=false
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            shut="$(said /open/v1/keys)"
+            asked="$(said /open/v1/usage)"
+            if [ "${shut}" = "404 no_such_path" ]; then
+              case "${asked}" in
+                "401 no_key") answered=true; api=on ;;
+                "404 not_found") answered=true; api=off ;;
+              esac
+            fi
+            if [ "${answered}" = "true" ]; then break; fi
+            sleep 15
+          done
+          if [ "${answered}" != "true" ]; then
+            echo "::error::The door does not work at https://${sub}: the keys' path answered ${shut}, a question without a key ${asked}. Run this workflow again."
+            exit 1
+          fi
+          state="$(curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "${project}/domains" \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let out="";try{out=(JSON.parse(s).result??[]).find((d)=>d.name==="api.snowlightmap.com")?.status??""}catch{}process.stdout.write(out==="active"?"active":"waiting")})' || true)"
+          if [ "${state}" = "active" ]; then
+            say="https://api.snowlightmap.com is live. The API behind it is ${api}."
+          else
+            say="The door works at https://${sub}, and the API behind it is ${api}. To put it on api.snowlightmap.com, add this DNS record at GoDaddy: type CNAME, name api, value ${sub} (docs/open-door.md)."
+          fi
+          echo "::notice::${say}"
+          echo "${say}" >> "$GITHUB_STEP_SUMMARY"

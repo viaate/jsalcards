@@ -71,6 +71,36 @@ enum DaysOffStorm: String, Equatable, CaseIterable {
     case blizzardWarning = "blizzard_warning"
 }
 
+/// What stands behind the start of an extreme cold warning day (`ColdRests`): the records of
+/// Illinois, Ohio and Missouri where such days are rare, North Dakota's where they are common (`own`
+/// in the state itself), nothing anybody counted in between, or this winter's own days in the state.
+enum ColdRests: String, Equatable, CaseIterable {
+    case threeStates = "three_states"
+    case between
+    case often
+    case own
+    case winter
+}
+
+/// Why such a start does not count in full: the morning feels too warm for all of it or for any, or
+/// was not read (`ColdFelt`).
+enum ColdFelt: String, Equatable, CaseIterable {
+    case part
+    case warm = "none"
+    case unread
+}
+
+/// An extreme cold warning day (`cold_start`), whose start follows how many of them the place gets.
+struct ColdStart: Equatable {
+    let rests: ColdRests
+    /// The cold warning days in a row just before with school on (9: 9 or more), or nil.
+    let run: Int?
+    /// No school on the school day before.
+    let after: Bool
+    /// Nil: the start counts in full.
+    let felt: ColdFelt?
+}
+
 /// Where the districts of a pooled base are, around the district (`PoolScope`).
 enum PoolScope: String, Equatable, CaseIterable {
     case nearby
@@ -115,6 +145,9 @@ enum BaseKind: Equatable {
     case afterHigh(high: Int?, lower: Bool)
     /// The first school day after days off that a winter storm was out over, in Missouri's records.
     case daysOff(DaysOffStorm)
+    /// An extreme cold warning day, by how many of them the place gets. Its alert or its weather is
+    /// the day's one name: the cold, or the stronger alert out beside the cold warning.
+    case coldStart(ColdStart)
     /// A storm-class day: the class's level for districts like this one.
     case stormClass(ClassStanding)
 }
@@ -461,6 +494,23 @@ private func chanceBase(_ value: JSONValue?) -> ChanceBase? {
             return nil
         }
         return made(BaseKind.daysOff(storm), alert: nil, weather: nil, borrowed: false)
+    case "cold_start":
+        // What the number rests on must be known, or the sentence could name the wrong records. One
+        // name for the day, and never a run of days with school after a day with none.
+        let felt = base["felt"]?.text.flatMap { ColdFelt(rawValue: $0) }
+        guard let rests = base["rests"]?.text.flatMap({ ColdRests(rawValue: $0) }), let after = flag(base["after"]), !borrowed, !live,
+              alertGiven == (alert != nil), alertGiven != (weather != nil), alert.map({ dayAfterAlerts.contains($0) }) ?? (weather != DayWeather.advisory),
+              absent(base["felt"]) || felt != nil else {
+            return nil
+        }
+        var run: Int?
+        if !absent(base["run"]) {
+            guard let days = wholeValue(base["run"], 1, 9), !after else {
+                return nil
+            }
+            run = days
+        }
+        return made(BaseKind.coldStart(ColdStart(rests: rests, run: run, after: after, felt: felt)), alert: alert, weather: weather, borrowed: false)
     case "class":
         let named = absent(base["standing"]) ? "usual" : base["standing"]?.text
         guard let standing = named.flatMap({ ClassStanding(rawValue: $0) }), ofRead,
@@ -778,7 +828,7 @@ private func chanceWhy(_ value: JSONValue?, _ context: DetailContext, busesAt: I
             stormy = !base.privateSchools
         case .stateRecord, .stateLevel, .afterHigh:
             stormy = base.alert != nil || base.weather != nil
-        case .alert, .dayAfter, .similarDays, .pooled, .daysOff:
+        case .alert, .dayAfter, .similarDays, .pooled, .daysOff, .coldStart:
             stormy = false
         }
         guard stormy, step == kinds.count - 1, !kinds.contains("said_open") else {

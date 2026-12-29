@@ -599,6 +599,147 @@ enum ChanceWords {
         return "\(alertSaid(alert, day, was: over ? day : nil)) The parts below add up to this chance."
     }
 
+    // An extreme cold warning day (`cold_start`) ----------------------------------------------------
+
+    /// The feel at 7 AM (F) from which on such a start counts in full, and from which on it does not
+    /// count (`COLD_FULL`, `COLD_NONE`).
+    private static let coldFull = -5
+    private static let coldNone = 15
+    /// Where a first such day starts where they are rare, and one after a day off (`COLD_RARE`,
+    /// `COLD_RARE_AFTER`).
+    private static let coldRare = 80
+    private static let coldRareAfter = 96
+    private static let coldLow = "Cold warning days start low here, even after a day off."
+
+    /// The quiet line of such a day: its forecast counts by the cold alone (`build.coldStill`).
+    static let coldStill = "The \(weatherService) forecast’s snow and ice do not change this chance."
+
+    /// What the start rests on, said under the chance (`coldRests`).
+    private static func coldRests(_ cold: ColdStart) -> String {
+        switch cold.rests {
+        case .threeStates:
+            return cold.after
+                ? "We look at Illinois, Ohio and Missouri. Schools there stayed closed or remote on more than 9 in 10 days like this."
+                : "We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this."
+        case .between:
+            return "We don’t know yet how often schools \(cold.after ? "stay closed" : "close") on such days here."
+        case .often:
+            return cold.after ? coldLow : "Schools in North Dakota get many of them and rarely close for one."
+        case .own:
+            return cold.after ? coldLow : "Schools in North Dakota rarely close for one."
+        case .winter:
+            return "We set this start by what schools in this state did this winter."
+        }
+    }
+
+    /// That a start is well away from the share of the three states said right before it
+    /// (`coldApart`).
+    private static func coldApart(_ points: Int, _ cold: ColdStart) -> String? {
+        guard cold.rests == ColdRests.threeStates, cold.felt == nil else {
+            return nil
+        }
+        let near = cold.after ? 90...100 : (coldRare - 5)...(coldRare + 5)
+        return near.contains(points) ? nil : "This chance starts \(points < near.lowerBound ? "lower" : "higher") than that."
+    }
+
+    /// The cold warning days in a row with school on (`coldRun`); the file counts to 9.
+    private static func coldRun(_ run: Int) -> String {
+        return run == 1 ? "the last cold warning day" : "\(run == 9 ? "at least " : "")the last \(run) cold warning days"
+    }
+
+    /// The headline of such a day (`headline.coldStart`). `was`: as `alertSaid`'s, of the cold warning.
+    /// A stronger alert beside it is the row's to say: the file does not tell whether that one is over.
+    static func coldStart(_ day: String, _ points: Int, _ cold: ColdStart, was: String?) throws -> String {
+        let alert = alertSaid(NamedAlert(DayWeather.cold), nil, was: was)
+        let start = cold.after ? "\(try wasOff(day)). \(alert)" : alert
+        if cold.felt == ColdFelt.warm {
+            return "\(start) It will feel like \(degreesSaid(coldNone)) or warmer at 7 AM. So the chance starts low."
+        }
+        if cold.felt == ColdFelt.unread {
+            return "\(start) We have no forecast of how cold it will feel at 7 AM. So the chance starts low."
+        }
+        if let run = cold.run {
+            return "\(start) School was on for \(coldRun(run)). So this chance starts lower."
+        }
+        var said = [start, coldRests(cold)]
+        if cold.felt == ColdFelt.part, cold.rests == ColdRests.threeStates || cold.rests == ColdRests.between {
+            said.append("It will feel warmer than \(degreesSaid(coldFull)) at 7 AM. So this chance starts lower.")
+        } else if let apart = coldApart(points, cold) {
+            said.append(apart)
+        }
+        return said.joined(separator: " ")
+    }
+
+    /// How often cold warnings come here (`coldCount`), or nil where nothing is said of it.
+    private static func coldCount(_ days: Double?, _ rests: ColdRests) -> String? {
+        guard let winter = days else {
+            switch rests {
+            case .threeStates:
+                return "Cold warnings are rare here."
+            case .between:
+                return "Cold warnings come now and then here."
+            case .often:
+                return "Cold warnings are common here."
+            case .own, .winter:
+                return nil
+            }
+        }
+        guard let said = schoolDays(winter) else {
+            return "Cold warnings almost never come here."
+        }
+        return "Cold warnings come on about \(said.count) school \(said.count == 1 ? "day" : "days") \(said.tenWinters ? "in 10 winters" : "a winter") here."
+    }
+
+    /// Where the number comes from, said after how often such days come (`COLD_FROM`).
+    private static func coldFrom(_ rests: ColdRests) -> String {
+        switch rests {
+        case .threeStates:
+            return "So we go by what schools did in Illinois, Ohio and Missouri."
+        case .between:
+            return "So we start between the numbers for places with few and places with many."
+        case .often:
+            return "So we go by what schools in North Dakota did."
+        case .own:
+            return "We go by what schools in North Dakota did."
+        case .winter:
+            return "This winter’s cold days in this state made us change our old start."
+        }
+    }
+
+    /// The start of such a day (`row.coldStart`): how often they come here, what the number is where
+    /// they come that often, and what else moved it. `beside`: the day's one name, the cold or the
+    /// stronger alert. `county`: the district of only charter or online schools whose county they are.
+    static func coldRow(_ points: Int, _ cold: ColdStart, beside: NamedAlert?, days: Double?, county: String?) -> String {
+        if cold.felt == ColdFelt.warm || cold.felt == ColdFelt.unread {
+            let lists = cold.run == nil ? "This start comes from past school closing lists. " : ""
+            return lists + (cold.felt == ColdFelt.warm
+                ? "It goes up only when it feels colder than \(degreesSaid(coldNone)) at 7 AM."
+                : "A forecast for that hour can raise it.")
+        }
+        var said: [String] = []
+        if let district = county {
+            said.append(placeCountyWhy(district))
+        }
+        if let count = coldCount(days, cold.rests) {
+            said.append(count)
+        }
+        said.append(coldFrom(cold.rests))
+        // Only a start that counts in full, with no days in a row, is said against the three states'.
+        if cold.rests == ColdRests.threeStates, cold.run == nil, cold.felt == nil {
+            let moved = cold.after ? min(points - coldRareAfter, 0) : points - coldRare
+            if abs(moved) > 2 {
+                said.append(moved > 0 ? "This winter’s cold days moved it up." : "This winter’s cold days or our limit on days off moved it down.")
+            }
+        }
+        if cold.felt == ColdFelt.part, cold.rests != ColdRests.often, cold.rests != ColdRests.own {
+            said.append("The colder it feels at 7 AM, the more this counts. It counts in full at \(degreesSaid(coldFull)).")
+        }
+        if let other = beside, other.storm != StormClass.cold {
+            said.append("\(other.sentenceStart) would start lower. So the cold sets this chance.")
+        }
+        return said.joined(separator: " ")
+    }
+
     /// The snow or ice that raised a day with no alert of its own.
     static func snowOrIce(against: Bool) -> String {
         return andMoves("The forecast has snow or ice", up: true, against: against)

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
-import type { OutlookInput, ReasonInput, StepClass } from '../copy-chance';
+import type { ColdStartInput, OutlookInput, ReasonInput, StepClass } from '../copy-chance';
 import { PREDICT_CONFIG } from '../../tools/days-off-switch';
 import { byHigh, daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
 
@@ -81,9 +81,49 @@ const NBSP = '\u00a0';
 /** A midweek day, a Monday and the Tuesday after a holiday Monday, each right after a closing. */
 const AFTERS = ['2027-01-13', '2027-01-11', '2027-01-19'] as const;
 
+/** Every extreme cold warning day the file can give (a `cold_start` base), but for its number. */
+function coldDays(): ColdStartInput[] {
+  const out: ColdStartInput[] = [];
+  const before = [{}, { after: true }, { run: 1 }, { run: 2 }, { run: 9 }] as const;
+  const names = [
+    { weather: 'cold' },
+    { weather: 'lake_snow' },
+    { weather: 'tropical' },
+    { alert: 'winter_storm_warning' },
+    { alert: 'ice_storm_warning' },
+    { alert: 'blizzard_warning' },
+  ] as const;
+  for (const rests of ['three_states', 'between', 'often', 'own', 'winter'] as const) {
+    for (const was of before) {
+      for (const felt of [{}, { felt: 'part' }, { felt: 'none' }, { felt: 'unread' }] as const) {
+        for (const points of [4, 9, 41, 76, 80, 91, 96]) {
+          for (const named of names) out.push({ points, rests, ...was, ...felt, ...named });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** What the panel says of each of them: the line under the chance and the start's row. */
+function coldForms(AFTER: string): string[] {
+  const out: string[] = [build.coldStill];
+  for (const cold of coldDays()) {
+    out.push(headline.coldStart(AFTER, cold), headline.coldStart(AFTER, cold, 'Wednesday'));
+    out.push(row.coldStart(cold));
+    for (const days of [0, 0.1, 0.3, 1, 1.4, 6.7]) {
+      out.push(row.coldStart(cold, { days, county: null, d: NAMES[0] }));
+    }
+    out.push(row.coldStart(cold, { days: 0.3, county: 'school', d: NAMES[2] }));
+    out.push(row.coldStart(cold, { days: 2, county: 'district', d: NAMES[1] }));
+  }
+  return out;
+}
+
 /** Every panel template in every form, joined as the panel shows it. */
 function forms(AFTER: string): string[] {
   const out: string[] = [
+    ...coldForms(AFTER),
     chanceCopy.fold,
     ...Object.values(plain.part),
     // Each part's headline, and the same under a moved line that says the other way (`against`).
@@ -728,6 +768,178 @@ function buildLabels(): string[] {
   for (const n of [1, 6, 13]) out.push(build.keyClosed(n), build.keyRemote(n), build.keySchool(n));
   return out;
 }
+
+describe('an extreme cold warning day (docs/predict.md, "Where an extreme cold warning day starts")', () => {
+  const MIDWEEK = AFTERS[0];
+  const cold = { points: 80, rests: 'three_states', weather: 'cold' } as const;
+  const here = { days: 0.3, county: null, d: 'Danbury' } as const;
+  const say = (day: ColdStartInput, was: string | null = null): string =>
+    headline.coldStart(MIDWEEK, day, was);
+
+  it('names whose schools the number comes from where such days are rare', () => {
+    expect(say(cold)).toBe(
+      'A cold warning is out. We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this.',
+    );
+    expect(row.coldStart(cold, here)).toBe(
+      'Cold warnings come on about 3 school days in 10 winters here. So we go by what schools did in Illinois, Ohio and Missouri.',
+    );
+    expect(row.coldStart(cold, { ...here, days: 0 })).toContain(
+      'Cold warnings almost never come here.',
+    );
+    // With no standing file: as often as such places get them.
+    expect(row.coldStart(cold)).toBe(
+      'Cold warnings are rare here. So we go by what schools did in Illinois, Ohio and Missouri.',
+    );
+    // The day after a day off: those three states' share of such days.
+    expect(say({ ...cold, points: 96, after: true })).toBe(
+      'School was off the day before. A cold warning is out. We look at Illinois, Ohio and Missouri. Schools there stayed closed or remote on more than 9 in 10 days like this.',
+    );
+    expect(build.coldStill).toBe(
+      'The National Weather Service forecast’s snow and ice do not change this chance.',
+    );
+  });
+
+  it('says that nobody knows yet, in between', () => {
+    const between = { ...cold, points: 56, rests: 'between' } as const;
+    expect(say(between)).toBe(
+      'A cold warning is out. We don’t know yet how often schools close on such days here.',
+    );
+    expect(row.coldStart(between, { ...here, days: 1.1 })).toBe(
+      'Cold warnings come on about 11 school days in 10 winters here. So we start between the numbers for places with few and places with many.',
+    );
+  });
+
+  it('says North Dakota where such days are common, and that a day off changes nothing there', () => {
+    const often = { ...cold, points: 9, rests: 'often' } as const;
+    expect(say(often)).toBe(
+      'A cold warning is out. Schools in North Dakota get many of them and rarely close for one.',
+    );
+    expect(row.coldStart(often, { ...here, days: 4 })).toBe(
+      'Cold warnings come on about 4 school days a winter here. So we go by what schools in North Dakota did.',
+    );
+    expect(say({ ...often, rests: 'own' })).toBe(
+      'A cold warning is out. Schools in North Dakota rarely close for one.',
+    );
+    for (const rests of ['often', 'own'] as const) {
+      expect(say({ ...often, rests, after: true })).toBe(
+        'School was off the day before. A cold warning is out. Cold warning days start low here, even after a day off.',
+      );
+      // The feel hardly moves a start this low: nothing is said of it.
+      const warmer = { ...often, rests, felt: 'part' } as const;
+      expect([say(warmer), row.coldStart(warmer, here)]).toEqual([
+        say({ ...often, rests }),
+        row.coldStart({ ...often, rests }, here),
+      ]);
+    }
+  });
+
+  it('says that the days in a row with school lower it', () => {
+    expect(say({ ...cold, points: 52, run: 1 })).toBe(
+      'A cold warning is out. School was on for the last cold warning day. So this chance starts lower.',
+    );
+    expect(say({ ...cold, points: 37, run: 2 })).toContain('for the last 2 cold warning days. So');
+    expect(say({ ...cold, points: 14, run: 9 })).toContain(
+      'for at least the last 9 cold warning days. So',
+    );
+    expect(() => say({ ...cold, run: 0 })).toThrow(RangeError);
+    expect(() => say({ ...cold, run: 10 })).toThrow(RangeError);
+  });
+
+  it('says the forecast, never the three states, where the morning is not that cold', () => {
+    const part = { ...cold, points: 41, felt: 'part' } as const;
+    expect(say(part)).toBe(
+      `${say(cold)} It will feel warmer than 5 degrees below zero at 7 AM. So this chance starts lower.`,
+    );
+    expect(row.coldStart(part, here)).toContain(
+      'The colder it feels at 7 AM, the more this counts. It counts in full at 5 degrees below zero.',
+    );
+    const none = { ...cold, points: 11, felt: 'none' } as const;
+    expect(say(none)).toBe(
+      'A cold warning is out. It will feel like 15 degrees or warmer at 7 AM. So the chance starts low.',
+    );
+    expect(row.coldStart(none, here)).toBe(
+      'This start comes from past school closing lists. It goes up only when it feels colder than 15 degrees at 7 AM.',
+    );
+    const unread = { ...cold, points: 11, felt: 'unread' } as const;
+    expect(say(unread)).toBe(
+      'A cold warning is out. We have no forecast of how cold it will feel at 7 AM. So the chance starts low.',
+    );
+    for (const day of coldDays()) {
+      if (day.felt !== 'none' && day.felt !== 'unread') continue;
+      const said = `${say(day)} ${row.coldStart(day, here)}`;
+      expect(said).not.toMatch(/Illinois|Dakota|don’t know|this state/u);
+      // Days in a row may hold the number under the lists' own: then they are not named.
+      expect(said.includes('past school closing lists')).toBe(day.run === undefined);
+    }
+  });
+
+  it('says that a start was moved, where it is not the three states’ number', () => {
+    for (const [points, after, line, said] of [
+      [80, false, null, null],
+      [78, false, null, null],
+      [77, false, null, 'moved it down'],
+      [41, false, 'lower', 'moved it down'],
+      [89, false, 'higher', 'moved it up'],
+      [96, true, null, null],
+      [91, true, null, 'moved it down'],
+      [82, true, 'lower', 'moved it down'],
+    ] as const) {
+      const day = { ...cold, points, ...(after ? { after: true as const } : {}) };
+      const told = say(day);
+      expect([points, /starts (\w+) than that\.$/u.exec(told)?.[1] ?? null]).toEqual([
+        points,
+        line,
+      ]);
+      const text = row.coldStart(day, here);
+      expect([points, /moved it (?:up|down)/u.exec(text)?.[0] ?? null]).toEqual([points, said]);
+    }
+    expect(row.coldStart({ ...cold, points: 41 }, here)).toContain(
+      'This winter’s cold days or our limit on days off moved it down.',
+    );
+    // A state's start set by hand is said to be this winter's.
+    const set = { ...cold, points: 30, rests: 'winter' } as const;
+    expect(say(set)).toBe(
+      'A cold warning is out. We set this start by what schools in this state did this winter.',
+    );
+    expect(row.coldStart(set)).toBe(
+      'This winter’s cold days in this state made us change our old start.',
+    );
+  });
+
+  it('says a stronger alert beside it, and a cold warning that is over', () => {
+    const { points, rests } = cold;
+    expect(row.coldStart({ points, rests, alert: 'winter_storm_warning' }, here)).toContain(
+      'A winter storm warning would start lower. So the cold sets this chance.',
+    );
+    expect(row.coldStart({ points, rests, weather: 'lake_snow' }, here)).toContain(
+      'would start lower. So the cold sets this chance.',
+    );
+    expect(row.coldStart(cold, here)).not.toContain('would start lower');
+    expect(say(cold, 'Wednesday')).toContain(
+      'A cold warning was out for Wednesday. It is over now. We look at Illinois,',
+    );
+  });
+
+  it('counts a private school, and a district of only charter schools, by its county', () => {
+    expect(row.coldStart(cold, { ...here, county: 'school' })).toContain(
+      'For a private school, we use the districts in its county. Cold warnings come on about 3',
+    );
+    expect(row.coldStart(cold, { ...here, county: 'district' })).toContain(
+      'Danbury has only charter or online schools. So we use the districts in its county.',
+    );
+  });
+
+  it('never says the three states’ share as a place’s own, nor any of it as proved', () => {
+    for (const text of coldForms(MIDWEEK)) {
+      expect(text).not.toMatch(/schools here (?:close|closed)|like yours|proves?|we are sure/iu);
+      if (text.includes('in 10 days like this')) {
+        expect(text).toContain('We look at Illinois, Ohio and Missouri. Schools there ');
+      }
+      // The forecast's cold does change these days: that line stays with Missouri's record.
+      expect(text).not.toContain(row.coldDay);
+    }
+  });
+});
 
 describe('the build-up reads at grade 6 (WHY-V2)', () => {
   const sentences = [...new Set(buildForms())];
@@ -1576,13 +1788,36 @@ describe('the page How Snowlight guesses', () => {
     );
   });
 
+  it('says where a cold warning day starts, what each number rests on and what nobody knows', () => {
+    const cold = howCopy.sections.find((section) => section.heading === 'Cold warning days');
+    const said = (cold?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
+    // pipeline/tests/predict/test_why_steps.py holds the numbers to config/predict.yaml.
+    expect(said[0]).toBe(
+      'On a cold warning day, the start follows how often such days come. Where they are rare, the first day of a cold spell starts at 80%. Rare means up to 8 school days in 10 winters. Where they come on 2 or more school days a winter, it starts at 9%.',
+    );
+    // Whose schools the 80% was counted on, and how far off it could be: a ruling, not a proof.
+    expect(said[1]).toContain(
+      'We looked at what schools did in Illinois, Ohio and Missouri. On the first day of a cold spell, about 8 in 10 schools closed or went remote.',
+    );
+    expect(said[1]).toContain('So the true number could be from 65% to 90%.');
+    expect(said[2]).toContain('The 9% comes from school calendars in North Dakota.');
+    expect(said[3]).toContain('In between, we don’t know yet how often schools close.');
+    const page = paragraphs.join(' ');
+    // Never the share of the three states as another place's own, and never a proof.
+    expect(page).not.toMatch(/like yours|proves?|proof|we are sure/iu);
+    // What was true of every alert day before is said of the storm days alone.
+    expect(page).not.toContain('The start for a cold warning day still comes from them.');
+    expect(page).toContain('Cold warning days are different.');
+    expect(page).not.toContain('On alert days, cold counts a little.');
+  });
+
   it('says the two starts raised this winter, from what and to what, and why (Dec 22, 2026)', () => {
     const storm = howCopy.sections.find((section) => section.heading === 'Days with a storm alert');
     const said = (storm?.blocks ?? []).flatMap((block) => ('p' in block ? [block.p] : []));
     // What we did, never what a start is today: live storms can move the starts afterwards, and
     // pipeline/tests/predict/test_why_steps.py holds the new ones to config/predict.yaml.
     expect(said).toContain(
-      'This winter we raised two of the starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
+      'This winter we raised two of the storm starts. The one for a winter advisory day went from 10% to 25%. The one for a storm warning day went from 45% to 57%.',
     );
     expect(said).toContain(
       'We did this because Missouri sent us its list of school days lost to weather. It covers all school days, not only storm mornings. On both kinds of day, schools there were off far more often than our old starts said.',
@@ -1591,9 +1826,7 @@ describe('the page How Snowlight guesses', () => {
     expect(said).toContain(
       'Ohio’s list backs both changes. Rhode Island’s list backs only the one for storm warning days. Only about 12% of its winter advisory days had no school.',
     );
-    // The closing lists alone set only the cold warning day's start now.
     const page = paragraphs.join(' ');
-    expect(page).toContain('The start for a cold warning day still comes from them.');
     expect(page).not.toContain('We set these starts from past school closing lists.');
     expect(page).toContain('This winter’s storms can still move these starts.');
   });
@@ -1604,7 +1837,7 @@ describe('the page How Snowlight guesses', () => {
       'For that limit, we leave out any state’s own list and the district’s habit. We also use the starts from before we raised them this winter.',
     );
     expect(page).toContain(
-      'The step still works from the starts we had before we raised two of them this winter.',
+      'The step still works from the starts we had before this winter’s changes.',
     );
   });
 
@@ -1709,10 +1942,10 @@ describe('the page How Snowlight guesses', () => {
       /fixed for that|the other two|start no lower|Past a lot of snow|more adds less|normal range|a state fails it|with no school than them|as it would be without|the only height that counts/iu;
     expect(page).not.toMatch(retired);
     for (const sentence of [
-      'Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that. The start for a cold warning day still comes from them.',
+      'Most of those lists were kept on storm mornings, so they made days off look too common. We fixed that.',
       'When a lot of snow is coming, each extra inch adds less and less. The same forecast never lifts a winter advisory day above a storm warning day.',
-      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out of every chance that day.',
-      'We do not count the day of the week or wind. We count how high a school is only when an alert is for high places.',
+      'We also check that the alert-day chances of the whole country are not too high. If the National Weather Service forecast pushes them too high, we leave it out where it adds the most.',
+      'We do not count the day of the week. We count wind only in how cold it feels. We count how high a school is only when an alert is for high places.',
     ]) {
       expect(page).toContain(sentence);
     }

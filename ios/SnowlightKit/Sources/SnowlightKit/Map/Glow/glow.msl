@@ -44,6 +44,7 @@ struct GlowLaying {
     float4 outline;
     float4 beyond0;
     float4 beyond1;
+    float4 deep;
 };
 
 struct GlowMarks {
@@ -266,6 +267,10 @@ static float4 shown_light(float2 at, texture2d<float> cores, texture2d<float> sp
     return light * look.bloom.w + dense + bloom;
 }
 
+// Between these brightnesses the highest chance goes from the chances' teal to its own pale color (the app's own).
+constant float PALE_FROM = 0.15;
+constant float PALE_FULL = 0.45;
+
 // Each status' light as one color, as a screen is told it: the strongest rules where several meet, and a pile of lights gets
 // brighter ever more slowly, up to the most of its color.
 static float3 toned(float4 light, constant GlowLaying &look) {
@@ -280,6 +285,13 @@ static float3 toned(float4 light, constant GlowLaying &look) {
     if (lum <= 1e-8) return float3(0.0);
     float mapped = lum / (1.0 + lum / color.w);
     float3 c = rgb * (mapped / lum);
+    // The app's own, for tomorrow's chances by night (State/GlowFew.swift `deep`): a pale color shown dim is a gray one.
+    if (look.deep.w > 0.0) {
+        float dim = w.z * (1.0 - smoothstep(PALE_FROM, PALE_FULL, mapped));
+        float more = 1.0 + (look.deep.w - 1.0) * dim;
+        c = mix(c, look.deep.xyz * mapped, float3(dim)) * more;
+        mapped *= more;
+    }
     float peak = brightest(c);
     if (peak > 1.0) c = mix(float3(mapped), c, float3((1.0 - mapped) / (peak - mapped)));
     c = clamp(c, float3(0.0), float3(1.0));
@@ -301,7 +313,10 @@ fragment float4 glow_night_fragment(Whole in [[stage_in]], texture2d<float> core
     float3 c = toned(shown_light(in.uv, cores, spread, look), look);
     float most = brightest(c);
     if (most <= 0.0) return float4(0.0);
-    return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), most * COVERS);
+    float hidden = most * COVERS;
+    // Few chances are brighter, and more of them has to be hidden (State/GlowFew.swift `hiding`).
+    if (look.steps.w > 0.0) hidden = 1.0 - pow(1.0 - hidden, 1.0 + look.steps.w);
+    return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), hidden);
 }
 
 // By day: in flat steps with a soft edge a pixel wide, in the color of the strongest status, ink on the outer edge.

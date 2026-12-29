@@ -12,8 +12,9 @@ import pytest
 from pydantic import ValidationError
 
 from predict import world
-from predict.test_forecast_adjust import NATION, SETTINGS, forecast
+from predict.test_forecast_adjust import NATION, SETTINGS, forecast, in_the_world
 from snowlight.predict import anchor as an
+from snowlight.predict import forecast_adjust as fa
 from snowlight.predict import frozen, serve
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.exposure import CLASSES, Exposure
@@ -255,6 +256,85 @@ def test_the_record_serves_only_where_g6_holds_with_it() -> None:
         {},
         None,
     )
+
+
+def stormy(
+    config: PredictConfig, advisory: float, warning: float, days: tuple[float, float, float]
+) -> ServeModel:
+    """The world at levels a stormy January could teach, every district with these days."""
+    anchor = in_the_world(advisory, warning, days)
+    return build_model(world.directory(), world.model(), config, lambda _x, _y: None, anchor=anchor)
+
+
+def test_a_level_near_a_national_limit_never_drops_a_state_s_record(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The record's shares are higher than the class levels, so the country's closings a winter are
+    # over a limit with them at levels that pass alone (2.4 x 32% + 1.4 x 74% = 1.80 of 2). The
+    # class levels leave room for them: they are lowered a little and the record serves.
+    case = (0.32, 0.74, (2.4, 1.4, 0.25))
+    on, off = stormy(ON, *case), stormy(OFF, *case)
+    check, adjusted = on.record_check, on.adjust_check
+    assert check is not None
+    assert adjusted is not None
+    assert check.failing == ()
+    assert check.summary["advisory_warning_mean"] <= 2.0
+    assert sorted(on.alert_record) == list(MISSOURI)
+    assert (adjusted.failing, adjusted.held_back) == ((), 0)
+    assert float(on.p[1, ADVISORY]) == round(levels()["advisory"][0], 2)
+    # What makes the room is every other district's level, by a few points at most.
+    for k in (ADVISORY, WARNING):
+        assert 0.0 <= float(off.p[0, k] - on.p[0, k]) <= 0.05
+    assert float(on.p[0, WARNING]) < float(off.p[0, WARNING])
+    # Room for the forecast alone: the record's own check fails and all three districts lose it.
+    alone = (an.OnTop(fa.ROUNDED), an.NOTHING)
+    monkeypatch.setattr(serve, "_on_top", lambda *_args: alone)
+    without = stormy(ON, *case)
+    assert without.record_check is not None
+    assert without.record_check.failing == ("advisory_warning_mean",)
+    assert without.alert_record == {}
+
+
+def test_the_class_levels_leave_a_record_the_most_its_checks_can_count() -> None:
+    # The chances its own check counts (the share of all its days) and the ones the forecast's
+    # check does (its first days' as published).
+    on = stormy(ON, 0.25, 0.57, (2.4, 1.4, 0.25))
+    assert on.anchor is not None
+    assert on.adjust_check is not None
+    assert on.adjust_check.level is not None
+    rows = np.arange(len(world.DISTRICTS)) + 2
+    tried = serve._on_top(on.anchor, rows.size + 2, rows, world.DISTRICTS, ON, on.artifact.settings)
+    assert [room.forecast for room in tried] == [fa.ROUNDED, fa.ROUNDED, 0.0]
+    assert [room.records is None for room in tried] == [False, True, True]
+    records = tried[0].records
+    assert records is not None
+    assert np.isnan(records[[0, 1, 2, 6]]).all()  # two places not deployed, Kansas and Utah
+    record = ON.model.alert_levels["mo"].classes()
+    for name, k in (("advisory", 0), ("snow_warning", 1), ("cold", 2)):
+        first, later = record[name].first, record[name].later
+        share = (first.closed + later.closed) / (first.days + later.days)
+        for i in MISSOURI:
+            assert records[rows[i], k] == max(share, round(first.level, 2))
+            assert records[rows[i], k] >= on.adjust_check.level[i, k]
+    off = serve._on_top(on.anchor, rows.size, rows - 2, world.DISTRICTS, OFF, on.artifact.settings)
+    assert [(room.forecast, room.records) for room in off] == [(fa.ROUNDED, None), (0.0, None)]
+    assert serve._on_top(None, 5, rows - 2, world.DISTRICTS, ON, on.artifact.settings) == (
+        an.NOTHING,
+    )
+
+
+def test_a_record_no_class_level_can_make_room_for_is_left_out_and_the_rest_stands() -> None:
+    # The record alone would bring the country over the limits, even with every other district at
+    # its registered start: no district takes it, no level is lowered for it, and the forecast
+    # still moves every district.
+    case = (0.25, 0.57, (3.0, 1.6, 0.25))
+    on, off = stormy(ON, *case), stormy(OFF, *case)
+    assert on.record_check is not None
+    assert "advisory_warning_mean" in on.record_check.failing
+    assert on.alert_record == {}
+    assert np.array_equal(on.p, off.p)
+    assert np.array_equal(on.usual_snow, off.usual_snow, equal_nan=True)
+    assert np.isfinite(on.usual_snow[:, ADVISORY]).all()
 
 
 def test_a_state_record_names_one_alert_class_and_a_later_day_only_with_one() -> None:
