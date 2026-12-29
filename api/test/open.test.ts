@@ -29,6 +29,7 @@ import {
   schoolAddress,
   startWorld,
   stateAddress,
+  wordAddress,
   type Asker,
   type Row,
   type World,
@@ -582,7 +583,7 @@ describe('a question', () => {
 });
 
 describe('finding an id', () => {
-  it('looks in districts anywhere, in schools by the start, and says when there is more', async () => {
+  it('fits a name as people say it, districts and schools alike, and says when there is more', async () => {
     const at = ms('2027-02-05T12:00:00Z');
     const who = await world.asker(at);
     const find = async (name: string, state = 'mi') => {
@@ -602,7 +603,21 @@ describe('finding an id', () => {
       'North Pine Hollow Schools',
       'East Pine Hollow Schools',
     ]);
-    assert.deepEqual(await find('the pine lakes'), [[], ['The Pine Lakes School'], false]);
+    // What has just that name comes first, then what has a word more.
+    assert.deepEqual(await find('the pine lakes'), [
+      ['The Pine Hollow Lakes Schools'],
+      ['The Pine Lakes School'],
+      false,
+    ]);
+    // As people say it: another word for the level, a slip, the town after it.
+    assert.equal((await find('creekside C elem Pine Holow'))[1][0], 'Creekside C Elementary');
+    // Half a name is looked for by its start.
+    assert.deepEqual((await find('Pine Hol'))[1], [
+      'Pine Hollow Elementary',
+      'Pine Hollow Middle School',
+      'Pine Hollow High School',
+      'Pine Hollow Montessori',
+    ]);
     assert.deepEqual(await find('  QUIET-lake! '), [
       ['Quiet Lake Schools'],
       ['Quiet Lake Elementary', 'Quiet Lake High'],
@@ -641,8 +656,9 @@ describe('finding an id', () => {
   it('that a host does not answer is not counted', async () => {
     const at = ms('2027-02-05T14:00:00Z');
     const who = await world.asker(at);
-    world.host.odd.set('https://snowlightmap.com/schools/mi/names/pi.txt', 500);
-    const r = await ask(who, 'find?name=pine+hollow&state=mi', at);
+    // A word nobody asked for yet: no copy of its file is kept.
+    world.host.odd.set(wordAddress('harbor'), 500);
+    const r = await ask(who, 'find?name=harbor+light&state=ca', at);
     assert.deepEqual([r.status, r.body.error, r.rows[1]], [503, 'try_again', 0]);
     world.host.odd.clear();
     assert.equal((await ask(who, 'usage', at)).body.finds.used, 0);

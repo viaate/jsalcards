@@ -19,14 +19,20 @@ import {
 } from '../../../web/src/data/open-address.ts';
 import { OPEN_FORMAT } from '../../../web/src/data/open-format.ts';
 import type { DistrictsFile, OpenStamp, SchoolsFile } from '../../../web/src/data/open-format.ts';
+import {
+  FIND_FORMAT,
+  FIND_HEAD,
+  findFolder,
+  stampOfFind,
+} from '../../../web/src/search/find-format.ts';
 import { STATE_FORMAT, stateFolder } from '../../../web/src/data/state-format.ts';
 import type { StateFile } from '../../../web/src/data/state-format.ts';
 import type { ClosingsFile, PredictionsFile } from '../../../web/src/types/generated';
 import { casedName, displayName } from '../../../web/src/text/names.ts';
-import { SITE } from '../search';
+import { find, type Finding } from '../finder';
 import { sha256 } from '../util';
 import { isRecord } from '../validate';
-import { TOO_OLD, Unreadable, placesOf, readAtOf } from './answer';
+import { SITE, TOO_OLD, Unreadable, placesOf, readAtOf } from './answer';
 import type { DistrictPlace, SchoolPlace, StatePlaces } from './answer';
 import { OpenError } from './errors';
 import { ONE_BYTES, STATE_BYTES } from './plans';
@@ -47,6 +53,10 @@ const CLOSINGS_MS = MINUTE;
 /** How many files of names are kept: a state's is up to 220 KB, one school's or district's 60. */
 const KEEP_STATES = 8;
 const KEEP_SMALL = 32;
+/** How many files of words the finder keeps: 5 KB each, the commonest words' up to 300. */
+const KEEP_WORDS = 32;
+/** The most files one search asks for: a request may ask for 50 in all. */
+const WORD_FILES = 26;
 /** How many parts of the forecast are kept, for a minute: each is 40 to 90 KB. */
 const KEEP_PARTS = 8;
 
@@ -70,7 +80,9 @@ export class Reader {
 
 interface Site {
   readonly at: number;
+  /** The folders of the open files, and of the finder's. */
   readonly version: string;
+  readonly find: string;
   readonly directory: OpenStamp;
 }
 interface Closings {
@@ -86,6 +98,7 @@ let site: Site | null = null;
 let closings: Closings | null = null;
 const states = new Map<string, StatePlaces>();
 const small = new Map<string, SchoolsFile | DistrictsFile>();
+const words = new Map<string, string>();
 const parts = new Map<number, { readonly at: number; readonly file: PredictionsFile }>();
 
 /** What a map keeps, the least lately used dropped first. */
@@ -129,19 +142,31 @@ async function readSite(reader: Reader, again: boolean): Promise<Site> {
   );
   if (!isRecord(list) || names.some((name) => typeof name !== 'string'))
     throw new Unreadable('files.json');
-  const digest = await sha256([OPEN_FORMAT, ...names].join('\n'));
-  const hex = [...digest.subarray(0, 5)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  site = { at: reader.now, version: hex, directory: stampOf(list.directory) };
+  // The finder's are named the same way (web/tools/find-files.ts findVersion).
+  const [version, find] = await Promise.all(
+    [[OPEN_FORMAT], ['find', FIND_FORMAT]].map(async (form) => {
+      const digest = await sha256([...form, ...names].join('\n'));
+      return [...digest.subarray(0, 5)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }),
+  );
+  site = {
+    at: reader.now,
+    version: version!,
+    find: find!,
+    directory: stampOf(list.directory),
+  };
   return site;
 }
 
 /** A file of the site's under its version, or null where the site has none (404). */
 type Load<T> = (reader: Reader, version: string) => Promise<T | null>;
 
-async function unpacked(response: Response): Promise<unknown> {
+function inflated(response: Response): Response {
   if (response.body === null) throw new Unreadable('an empty file');
-  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
 }
+
+const unpacked = (response: Response): Promise<unknown> => inflated(response).json();
 
 function loadSmall<T extends SchoolsFile | DistrictsFile>(name: string): Load<T> {
   return async (reader, version) => {
@@ -386,9 +411,71 @@ export async function readState(reader: Reader, state: string, fresh: boolean) {
   return { places: names, file };
 }
 
-/** A state's districts by name, without the closings. */
-export async function readStateNames(reader: Reader, state: string): Promise<StateFile> {
-  const { file } = await named(reader, loadState(state), false);
-  if (file === null) throw new Unreadable('no state file');
-  return file.file;
+/** What a text names, and the directory its positions are of. */
+export interface Placed {
+  readonly finding: Finding;
+  readonly directory: OpenStamp;
+}
+
+/** The schools and districts a text names (src/finder.ts), from the site as it is now. */
+export async function readPlaces(
+  reader: Reader,
+  text: string,
+  state: string | null,
+  again = false,
+): Promise<Placed> {
+  const from = await readSite(reader, again);
+  let asked = 0;
+  let had = 0;
+  const finding = await find(text, state, async (name) => {
+    const path = `${findFolder(from.find)}${name}`;
+    const known = words.get(path);
+    if (known !== undefined) {
+      had++;
+      return remember(words, KEEP_WORDS, path, known);
+    }
+    if (asked >= WORD_FILES) return null;
+    asked++;
+    const response = await reader.get(DATA + path);
+    // No name has a word of this file.
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return null;
+    }
+    if (!response.ok) throw new Unreadable('a file of words');
+    const file = await inflated(response).text();
+    if (name.startsWith('w') && stampOfFind(file) === null) throw new Unreadable('a file of words');
+    had++;
+    return remember(words, KEEP_WORDS, path, file);
+  });
+  // Not one of them is there: no name has such words, or the site was put up anew, or has none yet.
+  if (asked > 0 && had === 0) {
+    const head = await reader.get(`${DATA}${findFolder(from.find)}${FIND_HEAD}`);
+    await head.body?.cancel();
+    if (head.status !== 200) {
+      if (!again) return readPlaces(reader, text, state, true);
+      throw new Unreadable('no files of words');
+    }
+  }
+  return { finding, directory: from.directory };
+}
+
+/** The closings of `directory`, for the schools a search found. */
+export async function closingsOf(reader: Reader, directory: OpenStamp): Promise<ClosingsFile> {
+  for (const again of [false, true]) {
+    const file = usable(await readClosings(reader, again), 'one', reader.now);
+    if (sameStamp(directory, file.directory)) return file;
+  }
+  throw updating(reader.now);
+}
+
+/** The part of the forecast `id` is in, of `directory`. */
+export async function chancesOf(
+  reader: Reader,
+  directory: OpenStamp,
+  id: string,
+): Promise<PredictionsFile> {
+  const file = await readPart(reader, id);
+  if (!sameStamp(directory, file.directory)) throw updating(reader.now);
+  return file;
 }

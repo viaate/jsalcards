@@ -1,56 +1,413 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { idKey, plainName, search, searchSchools, SITE } from '../src/search.ts';
+import { after, before, describe, it } from 'node:test';
+import {
+  CLOSINGS,
+  PARTS,
+  STAMP,
+  closings,
+  forecast,
+  moduleOf,
+  ms,
+  partAddress,
+  startWorld,
+  wordAddress,
+  type World,
+} from './open-world.ts';
 
-const NAMES: Record<string, string> = {
-  [`${SITE}/schools/ca/names/ho.txt`]: [
-    'Schools in California whose names start with HO, by their next letter or digit.',
-    `HOL: ${SITE}/schools/ca/names/hol.txt`,
-    '',
-  ].join('\n'),
-  [`${SITE}/schools/ca/names/hol.txt`]: [
-    'Schools in California whose names start with HOL. Each line: name | city | grades | Public or Private | page',
-    `Hollywood Senior High | Los Angeles | 9–12 | Public | ${SITE}/schools/ca/hollywood-senior-high-062271003088/`,
-    `Holly Avenue Elementary | Arcadia | K–5 | Public | ${SITE}/schools/ca/holly-avenue-elementary-060000000001/`,
-    '',
-  ].join('\n'),
-  [`${SITE}/schools/ids/0622710.txt`]: [
-    'Schools whose NCES id starts with 0622710.',
-    `062271003088 | Hollywood Senior High | Los Angeles, CA | No closing posted for Tue, Dec 1 · Updated Tue, Dec 1, 4:00 PM PST | Chance of no school on Wed, Dec 2: 1% · Updated Tue, Dec 1, 3:37 PM PST | ${SITE}/schools/ca/hollywood-senior-high-062271003088/`,
-    '',
-  ].join('\n'),
+/** A winter Tuesday, 7:02 AM in Michigan, and the reading and the forecast of just before. */
+const AT = '2027-01-12T12:02:00Z';
+const READ = '2027-01-12T12:00:41Z';
+const MADE = '2027-01-12T11:40:00Z';
+const DAYS = ['2027-01-12', '2027-01-13'];
+const MICHIGAN = 'America/Detroit';
+const HIGH = '269999000003';
+
+let world: World;
+before(async () => {
+  world = await startWorld();
+});
+after(() => world.api.close());
+
+async function search(question: string, at = AT) {
+  world.host.now = ms(at);
+  return world.api.call('GET', `/v1/search?${question}`, {
+    origin: null,
+    headers: { 'X-Test-Now': String(ms(at)) },
+  });
+}
+/** Asks with these files on the hosts, in a minute of its own: nothing kept is young enough. */
+let minute = 0;
+async function told(
+  question: string,
+  rows: Parameters<typeof closings>[1] = {},
+  chances: Parameters<typeof forecast>[2] = {},
+  days = DAYS,
+  [at, read, made]: readonly [string, string, string] = [AT, READ, MADE],
+) {
+  const after = minute++ * 120_000;
+  const later = (time: string): string =>
+    new Date(ms(time) + after).toISOString().replace('.000', '');
+  world.host.closings = closings(later(read), rows);
+  world.host.forecast = forecast(later(made), days, chances);
+  const r = await search(question, later(at));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body;
+}
+const PINE = {
+  '2699990': {
+    zone: MICHIGAN,
+    days: [
+      [0.43, 0.2],
+      [0.02, 0.1],
+    ] as never,
+  },
 };
-const fetcher = (url: string): Promise<Response> =>
-  Promise.resolve(
-    url in NAMES ? new Response(NAMES[url]) : new Response('not found', { status: 404 }),
-  );
 
-describe('search', () => {
-  it('keys names and ids as the site does', () => {
-    assert.equal(plainName('The Lakeview School'), 'thelakeviewschool');
+describe('the old fields', () => {
+  it('keys names and ids as the site does', async () => {
+    const { idKey, plainName } = await moduleOf<typeof import('../src/search.ts')>('search.ts');
+    assert.equal(plainName('The Pine Lakes School'), 'thepinelakesschool');
     assert.equal(idKey('062271003088'), '0622710');
     assert.equal(idKey('A1234567'), 'A1234');
   });
 
-  it('follows a split name list and answers with the page, status and chance', async () => {
-    const found = await searchSchools('hollywood senior', 'ca', fetcher);
-    assert.equal(found.length, 1);
-    assert.equal(found[0]?.url, `${SITE}/schools/ca/hollywood-senior-high-062271003088/`);
-    assert.match(found[0]?.status ?? '', /^No closing posted for Tue, Dec 1 · Updated /u);
-    assert.match(found[0]?.chance ?? '', /^Chance of no school on Wed, Dec 2: 1% · Updated /u);
+  it('stay as they were: each school with its page and the lines of its id file', async () => {
+    const body = await told('q=pine+hollow+high&state=MI');
+    assert.deepEqual(body.results[0], {
+      name: 'Pine Hollow High School',
+      city: 'Pine Hollow',
+      grades: '9\u201312',
+      kind: 'Public',
+      url: 'https://snowlightmap.com/schools/mi/pine-hollow-high-school-269999000003/',
+      id: HIGH,
+      status: 'Status line of Pine Hollow High School',
+      chance: 'Chance line of Pine Hollow High School',
+    });
+    assert.equal(body.query, 'pine hollow high');
+    assert.equal(body.state, 'mi');
+    assert.match(body.note, /Updated time/);
   });
 
-  it('answers a bad query with how to call it, and a good one as open JSON', async () => {
-    const bad = await search(new URL('https://api.test/v1/search?q=h&state=california'), fetcher);
-    assert.equal(bad.status, 400);
-    assert.match(((await bad.json()) as { usage: string }).usage, /state=<two-letter state/u);
-    const good = await search(new URL('https://api.test/v1/search?q=holly&state=CA'), fetcher);
-    assert.equal(good.status, 200);
-    assert.equal(good.headers.get('Access-Control-Allow-Origin'), '*');
-    const body = (await good.json()) as { results: { name: string }[] };
-    assert.deepEqual(
-      body.results.map((school) => school.name),
-      ['Hollywood Senior High', 'Holly Avenue Elementary'],
+  it('still have the schools whose names start with half a name', async () => {
+    const body = await told('q=Creeksi&state=mi');
+    assert.equal(body.results.length, 8);
+    assert.equal(body.match, 'none');
+    assert.equal((await told('q=Creekside+B+Elem&state=mi')).results.length, 8);
+  });
+});
+
+describe('the finder', () => {
+  it('takes a name as people say it, with or without its state', async () => {
+    for (const said of [
+      'q=Pine+Hollow+High+School&state=mi',
+      'q=pine+hollow+hs',
+      'q=the+PINE+HOLLOW+SR+HIGH+pine+hollow,+mi',
+      'q=Pine+Hollow+High+School+Michigan',
+      'q=Is+Pine+Hollow+High+School+closed+today%3F&state=Michigan',
+      'q=snow+day+chance+for+pine+hollow+high+school',
+      'q=Pine+Hollow+High+School,+Pine+Hollow,+MI+49999',
+    ]) {
+      const body = await told(said);
+      assert.equal(body.match, 'one', said);
+      assert.deepEqual([body.matches[0].id, body.matches.length], [HIGH, 1], said);
+    }
+    const saint = await told('q=St.+Somewhere+Academy&state=mi');
+    assert.equal(saint.matches[0].id, 'Z9999901');
+  });
+
+  it('knows a district', async () => {
+    const { match, matches } = await told('q=pine+hollow+area+school+district');
+    assert.equal(match, 'one');
+    const { status: _, chance: __, answer: ___, ...district } = matches[0];
+    assert.deepEqual(district, {
+      kind: 'district',
+      name: 'Pine Hollow Area Schools',
+      city: null,
+      state: 'MI',
+      grades: null,
+      id: '2699990',
+      url: 'https://snowlightmap.com/districts/mi/pine-hollow-area-schools-2699990/',
+    });
+  });
+
+  it('picks none of several that fit alike, and says so with their towns', async () => {
+    const two = await told('q=Two+Rivers');
+    assert.equal(two.match, 'several');
+    assert.equal(two.match_count, two.matches.length);
+    assert.match(
+      two.answer,
+      /^4 fit "Two Rivers" equally well\. Which one do you mean\? Two Rivers Schools \(MI\); Two Rivers Elementary in Two Rivers, MI; /,
     );
+    const pair = await told('q=pine+hollow+schools');
+    assert.equal(pair.match, 'one');
+  });
+
+  it('says when nothing has just that name', async () => {
+    const slip = await told('q=Pine+Holow+High+School&state=mi');
+    assert.deepEqual([slip.match, slip.matches[0].id], ['close', HIGH]);
+    assert.match(
+      slip.answer,
+      /^No school or district is called just "Pine Holow High School"\. The closest is: Pine Hollow High School in Pine Hollow, MI /,
+    );
+  });
+
+  it('gives no school for a name that is none, never another level or town', async () => {
+    for (const said of [
+      'q=zzzz+high&state=mi',
+      'q=Pine+Lakes+High+School&state=mi',
+      'q=Pine+Hollow+High+School+Two+Rivers&state=mi',
+      'q=Pine+Hollow+High+School&state=ca',
+    ]) {
+      const body = await told(said);
+      assert.deepEqual([body.match, body.matches, body.match_count], ['none', [], 0], said);
+      assert.match(body.answer, /found no school or district called/);
+      assert.doesNotMatch(body.answer, /open|0%/);
+    }
+    assert.equal(
+      (await told('q=juneau+high&state=ak')).answer,
+      "Snowlight has no schools in Alaska yet, so it can't say.",
+    );
+  });
+});
+
+describe('the answer', () => {
+  it('trusts no list of closings that is over 90 minutes old', async () => {
+    const rows = { '2027-01-12': [{ id: HIGH, status: 0 as const }] };
+    const at = (read: string) => told('q=pine+hollow+high', rows, PINE, DAYS, [AT, read, MADE]);
+    assert.equal((await at('2027-01-12T10:33:00Z')).matches[0].status.code, 'closed');
+    const { status, chance, answer } = (await at('2027-01-12T10:31:00Z')).matches[0];
+    assert.deepEqual([status.code, status.updated_at], ['no_report', null]);
+    assert.deepEqual([chance.available, chance.reason], [false, 'not_read']);
+    assert.match(answer, /could not be checked for closings/);
+  });
+
+  it('has the chance in numbers, and one sentence of it all', async () => {
+    const body = await told('q=pine+hollow+high&state=mi', {}, PINE);
+    const [{ status, chance, answer }] = body.matches;
+    const stamp = /^2027-01-12T\d\d:\d\d:41-05:00$/;
+    assert.deepEqual([chance.percent, chance.for_date], [2, '2027-01-13']);
+    assert.match(chance.updated_at, /^2027-01-12T\d\d:\d\d:00-05:00$/);
+    assert.match(status.updated_at, stamp);
+    assert.deepEqual(
+      { ...status, updated_at: null },
+      {
+        code: 'none_posted',
+        for_date: '2027-01-12',
+        updated_at: null,
+        posted_at: null,
+        reason: null,
+        delay_minutes: null,
+        time: null,
+        other_days: [],
+        text: 'No closing or delay posted for Tue, Jan 12',
+      },
+    );
+    assert.equal(body.answer, answer);
+    assert.doesNotMatch(answer, /\bopen\b/);
+  });
+
+  it('has the chance of today before its day begins', async () => {
+    const early = ['2027-01-12T10:00:00Z', '2027-01-12T09:58:41Z', '2027-01-12T09:40:00Z'] as const;
+    minute = 0;
+    const { matches } = await told('q=pine+hollow+high&state=mi', {}, PINE, DAYS, early);
+    assert.deepEqual(matches[0].chance, {
+      available: true,
+      percent: 43,
+      for_date: '2027-01-12',
+      updated_at: '2027-01-12T04:40:00-05:00',
+      reason: null,
+      next_available_date: null,
+      next_for_date: null,
+      text: 'Chance of no school on Tue, Jan 12: 43%',
+    });
+    assert.equal(
+      matches[0].answer,
+      'Pine Hollow High School in Pine Hollow, MI has no closing or delay posted for Tue, Jan 12 ' +
+        '(as of 4:58 AM on Tue, Jan 12, local time). Chance of no school on Tue, Jan 12: 43%.',
+    );
+  });
+
+  it('is never a chance of 0% or 100%', async () => {
+    const evening = [
+      '2027-01-12T22:00:00Z',
+      '2027-01-12T21:58:41Z',
+      '2027-01-12T21:40:00Z',
+    ] as const;
+    for (const [chance, percent, text] of [
+      [0.01, 1, '1%'],
+      [0.014, 1, '1%'],
+      [0.99, 99, '99%'],
+    ] as const) {
+      const place = { '2699990': { zone: MICHIGAN, days: [null, [chance, 0]] as never } };
+      const { matches } = await told('q=pine+hollow+high&state=mi', {}, place, DAYS, evening);
+      assert.equal(matches[0].chance.percent, percent);
+      assert.match(matches[0].answer, new RegExp(`Wed, Jan 13: ${text}\\.$`));
+      // From 3:30 PM the day told of is the next one, as on the map.
+      assert.equal(matches[0].status.for_date, '2027-01-13');
+    }
+  });
+
+  it('tells a closing, a delay with its length, and what is posted for another day', async () => {
+    const { matches } = await told(
+      'q=pine+hollow+high&state=mi',
+      {
+        '2027-01-12': [{ id: HIGH, status: 1, reason: 0, announced: 90, shift: 120 }],
+        '2027-01-13': [{ id: HIGH, status: 0, reason: 2, announced: 5 }],
+      },
+      PINE,
+    );
+    const { status, chance, answer } = matches[0];
+    assert.equal(status.code, 'delayed');
+    assert.equal(status.delay_minutes, 120);
+    assert.equal(status.reason, 'winter_storm');
+    assert.match(status.posted_at, /^2027-01-12T\d\d:\d\d:00-05:00$/);
+    assert.deepEqual(status.other_days, [
+      { code: 'closed', for_date: '2027-01-13', text: 'Closed for Wed, Jan 13' },
+    ]);
+    assert.deepEqual(
+      [chance.available, chance.percent, chance.reason, chance.next_available_date],
+      [false, null, 'closing_posted', '2027-01-13'],
+    );
+    assert.equal(chance.next_for_date, '2027-01-14');
+    assert.match(
+      answer,
+      /^Pine Hollow High School in Pine Hollow, MI has a delayed start on Tue, Jan 12, by 120 minutes \(as of .+\)\. Also posted: Closed for Wed, Jan 13\. No chance now, as a closing or delay is posted\. The next one is for Thu, Jan 14 and shows on Wed, Jan 13\.$/,
+    );
+  });
+
+  it('says of a break when the next chance comes, also with a closing posted in it', async () => {
+    const holiday = [
+      '2026-12-29T16:00:00Z',
+      '2026-12-29T15:58:41Z',
+      '2026-12-29T15:40:00Z',
+    ] as const;
+    const off = { '2699990': { zone: MICHIGAN, days: [null, null] } };
+    const days = ['2026-12-29', '2026-12-30'];
+    const ask = async (rows: Parameters<typeof closings>[1]) =>
+      (await told('q=pine+hollow+high&state=mi', rows, off, days, holiday)).matches[0];
+    const quiet = await ask({});
+    assert.deepEqual(
+      [quiet.chance.reason, quiet.chance.next_available_date, quiet.chance.next_for_date],
+      ['winter_break', '2027-01-03', '2027-01-04'],
+    );
+    const closed = await ask({ '2026-12-30': [{ id: HIGH, status: 0 }] });
+    assert.deepEqual(
+      [closed.chance.reason, closed.chance.next_available_date, closed.chance.next_for_date],
+      ['closing_posted', '2027-01-03', '2027-01-04'],
+    );
+    assert.equal(closed.status.code, 'none_posted');
+    assert.equal(closed.status.other_days[0].code, 'closed');
+  });
+
+  it('says of a weekend that it is one', async () => {
+    const friday = [
+      '2027-01-15T22:00:00Z',
+      '2027-01-15T21:58:41Z',
+      '2027-01-15T21:40:00Z',
+    ] as const;
+    const off = { '2699990': { zone: MICHIGAN, days: [[0.2, 0.1], null] as never } };
+    const days = ['2027-01-15', '2027-01-16'];
+    const { matches } = await told('q=pine+hollow+high&state=mi', {}, off, days, friday);
+    assert.deepEqual(
+      [matches[0].chance.reason, matches[0].chance.next_available_date],
+      ['weekend', '2027-01-17'],
+    );
+  });
+
+  it('says when most of a district is closed, and when only some of it is', async () => {
+    const all = Array.from({ length: 12 }, (_, n) => ({
+      id: `2699990${String(n + 1).padStart(5, '0')}`,
+      status: 0 as const,
+    }));
+    const district = 'q=pine+hollow+area+schools';
+    const off = { '2699990': { zone: MICHIGAN, days: [[0.43, 0.2], null] as never } };
+    minute = 0;
+    const most = (await told(district, { '2027-01-12': all.slice(0, 10) }, off)).matches[0];
+    assert.equal(most.status.code, 'closed');
+    // Ten of twelve are closed that day: a chance for it would speak against that.
+    assert.equal(most.chance.reason, 'closing_posted');
+    const some = (await told(district, { '2027-01-12': all.slice(0, 3) }, off)).matches[0];
+    assert.equal(some.status.code, 'some_schools');
+    assert.deepEqual([some.chance.percent, some.chance.for_date], [43, '2027-01-12']);
+  });
+});
+
+describe('what is not known', () => {
+  const said = 'q=pine+hollow+high&state=mi';
+  const later = (hours: number): string => new Date(ms(AT) + hours * 3_600_000).toISOString();
+
+  it('is no_report and not_read, never "none posted"', async () => {
+    world.host.forecast = forecast(MADE, DAYS, PINE);
+    for (const [n, broken] of [
+      502,
+      'not json',
+      closings('2027-01-12T01:00:00Z', {}),
+      closings(READ, {}, { ...STAMP, generated_on: '2026-12-01' }),
+      ' '.repeat(196_609),
+    ].entries()) {
+      world.host.closings = broken;
+      const r = await search(
+        said,
+        new Date(ms('2027-01-12T12:30:00Z') + n * 120_000).toISOString(),
+      );
+      assert.equal(r.status, 200);
+      const [{ status, chance, answer }] = r.body.matches;
+      assert.deepEqual([status.code, status.updated_at], ['no_report', null], String(n));
+      assert.deepEqual([chance.available, chance.reason], [false, 'not_read'], String(n));
+      assert.match(answer, /could not be checked for closings/);
+    }
+  });
+
+  it('keeps the closing when only the chance can’t be read', async () => {
+    world.host.odd.set(partAddress('2699990'), 500);
+    const { matches } = await told(said, { '2027-01-12': [{ id: HIGH, status: 0 }] }, PINE);
+    world.host.odd.clear();
+    assert.equal(matches[0].status.code, 'closed');
+    assert.deepEqual([matches[0].chance.reason, matches[0].chance.percent], ['not_read', null]);
+  });
+
+  it('is said at once when the files of words are out of reach, with the old fields', async () => {
+    const at = later(30);
+    world.host.odd.set(wordAddress('sunny'), 500);
+    world.host.closings = null;
+    const r = await search('q=sunny+valley+high&state=ca', at);
+    assert.deepEqual([r.status, r.body.match, r.body.results.length], [200, 'none', 1]);
+    assert.match(r.body.answer, /could not look/);
+    assert.equal(r.headers.get('Cache-Control'), 'no-store');
+    const bare = await search('q=sunny+valley+high', at);
+    assert.deepEqual([bare.status, bare.body.error], [503, 'try_again']);
+    world.host.odd.clear();
+  });
+});
+
+describe('the door', () => {
+  it('is open to any origin and keeps an answer for a minute', async () => {
+    const r = await search('q=pine+hollow+high&state=mi');
+    assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+    assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60');
+  });
+
+  it('answers a bad question with how to ask', async () => {
+    for (const bad of ['q=h&state=mi', 'q=pine&state=zz', 'state=mi', 'q=pine&state=michigann']) {
+      const r = await search(bad);
+      assert.equal(r.status, 400, bad);
+      assert.equal(r.body.error, 'bad_request');
+      assert.match(r.body.usage, /state=<two-letter state/);
+    }
+  });
+
+  it('asks our own hosts alone, for few files, and nothing of the database', async () => {
+    world.host.look();
+    await told('q=pine+hollow+high+pine+hollow&state=mi', {}, PINE);
+    const asked = world.host.look();
+    assert.ok(asked.length <= 9, String(asked.length));
+    for (const url of asked)
+      assert.ok(
+        url === CLOSINGS || url.startsWith(PARTS) || url.startsWith('https://snowlightmap.com/'),
+        url,
+      );
+    // The most a question can ask for, with every word of it mistyped: a request may have 50.
+    await told('q=pinne+holow+quiett+lakke+uppper+rivvers+valeyy+suny+mesaa+harbr&state=mi');
+    assert.ok(world.host.look().length <= 40);
   });
 });

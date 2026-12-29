@@ -19,6 +19,14 @@ import {
   schoolBucket,
 } from '../../web/src/data/open-address.ts';
 import { OPEN_FORMAT, packDistrict, packSchools } from '../../web/src/data/open-format.ts';
+import {
+  FIND_FORMAT,
+  bucketOf,
+  findFolder,
+  packFind,
+  wordFile,
+} from '../../web/src/search/find-format.ts';
+import type { Listed } from '../../web/src/search/find-format.ts';
 import { packStates, stateFolder } from '../../web/src/data/state-format.ts';
 import type { StateFile } from '../../web/src/data/state-format.ts';
 import type { DetailRow } from '../../web/src/data/details-format.ts';
@@ -148,6 +156,49 @@ function versionOf(names: Names): string {
     .slice(0, 10);
 }
 
+/** The finder's folder, as the build names it (web/tools/find-files.ts findVersion). */
+const findVersionOf = (names: Names): string =>
+  createHash('sha256')
+    .update(['find', FIND_FORMAT, ...Object.values(names)].join('\n'))
+    .digest('hex')
+    .slice(0, 10);
+
+/** The directory as the build hands it to the finder's files. */
+function listedForFinder(): Listed[] {
+  const none = { grades: null, low: null, high: null, district: null, districtName: null };
+  const ids = Object.keys(DISTRICTS);
+  return [
+    ...SCHOOLS.map((school, position) => ({
+      id: school.id,
+      position,
+      name: school.shown,
+      city: school.city,
+      state: school.state,
+      grades: school.grades,
+      low: school.grades.startsWith('K') ? 0 : Number(school.grades.split('\u2013')[0]),
+      high: Number(school.grades.split('\u2013')[1]),
+      district: school.district === null ? null : ids.indexOf(school.district),
+      districtName: school.district === null ? null : DISTRICTS[school.district]![1],
+      first: null,
+      schools: null,
+    })),
+    ...ids.flatMap((id, position) => {
+      const own = SCHOOLS.filter(({ district }) => district === id);
+      const first = SCHOOLS.findIndex(({ district }) => district === id);
+      return [...new Set(own.map(({ state }) => state))].map((state) => ({
+        ...none,
+        id,
+        position,
+        name: DISTRICTS[id]![1],
+        city: null,
+        state,
+        first,
+        schools: own.length,
+      }));
+    }),
+  ];
+}
+
 function grouped<T, K>(list: readonly T[], keyOf: (each: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const each of list) {
@@ -220,6 +271,8 @@ function siteFiles(names: Names, directory: typeof STAMP): Map<string, Uint8Arra
     ]);
     put(`d${bucket}.bin`, { v: OPEN_FORMAT, directory, d: Object.fromEntries(packed) });
   }
+  for (const [name, text] of packFind(listedForFinder(), directory))
+    files.set(`${data}${findFolder(findVersionOf(names))}${name}`, gzipSync(text));
   for (const [state, file] of stateFiles(directory))
     files.set(`${data}${stateFolder(version)}${state.toLowerCase()}.json`, JSON.stringify(file));
   files.set(
@@ -243,6 +296,19 @@ function siteFiles(names: Names, directory: typeof STAMP): Map<string, Uint8Arra
       [
         'Each line: name | city | grades | Public or Private | page',
         ...lines.map((l) => l.line),
+        '',
+      ].join('\n'),
+    );
+  // The id files' lines (site-files.ts idLine), which the search's old fields are cut from.
+  for (const [key, members] of grouped(SCHOOLS, ({ id }) => id.slice(0, id.length === 12 ? 7 : 5)))
+    files.set(
+      `${SITE}/schools/ids/${key}.txt`,
+      [
+        `Schools whose NCES id starts with ${key}.`,
+        ...members.map(
+          ({ id, shown, city, state }) =>
+            `${id} | ${shown} | ${city}, ${state} | Status line of ${shown} | Chance line of ${shown} | ${SITE}/`,
+        ),
         '',
       ].join('\n'),
     );
@@ -297,9 +363,7 @@ export function closings(
 export interface Outlook {
   readonly zone: string;
   readonly days: readonly (
-    | readonly [noSchool: number, delay: number, busesAt?: string]
-    | null
-    | undefined
+    readonly [noSchool: number, delay: number, busesAt?: string] | null | undefined
   )[];
 }
 
@@ -440,6 +504,9 @@ export const SITE_LIST = `${SITE}/data/files.json`;
 export const CLOSINGS = LIVE;
 export const stateAddress = (state: string, names = NAMES): string =>
   `${SITE}/data/${stateFolder(versionOf(names))}${state.toLowerCase()}.json`;
+/** The finder's file that has a word's lines. */
+export const wordAddress = (word: string, names = NAMES): string =>
+  `${SITE}/data/${findFolder(findVersionOf(names))}${wordFile(bucketOf(word))}`;
 export const districtAddress = (id: string, names = NAMES): string =>
   `${SITE}/data/${openFolder(versionOf(names))}d${districtBucket(id)}.bin`;
 export const schoolAddress = (id: string, names = NAMES): string =>

@@ -56,7 +56,7 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
     state: 'A whole state',
     find: 'Find an id',
     /** Over its answer: api/src/open/find.ts. */
-    findMore: 'Type how the school’s name starts. For a district, any part of its name works.',
+    findMore: 'Type the name the way you say it. You can add the town.',
     /** Over what can stand after a question. */
     add: 'You can add',
     day: 'Only that day.',

@@ -34,6 +34,13 @@ on:
       - web/src/state/instant.ts
       - web/src/text/names.ts
       - web/src/search/states.ts
+      # The search finds a school by the rule and the files the site's build writes (api/src/finder.ts).
+      - web/src/search/filed.ts
+      - web/src/search/find-format.ts
+      - web/src/search/normalize.ts
+      - web/src/search/one-edit.ts
+      - web/src/search/said.ts
+      - web/src/pages/slug.ts
   workflow_dispatch:
 
 permissions:

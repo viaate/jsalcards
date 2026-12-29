@@ -16,6 +16,8 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   /** "on": the Snowlight API (src/open/). Anything else: its paths answer as unknown ones do. */
   OPEN_API?: string;
+  /** "on": /mcp, the same question for AI models' tools (src/mcp.ts). Else it is an unknown path. */
+  MCP?: string;
   /** "1": the demo-only Find my flights in Gmail button shows (flights spec D19). */
   GMAIL_READ_DEMO?: string;
   /**
@@ -80,12 +82,10 @@ export function json(
   });
 }
 
-/** The request's JSON object body: JSON content type, at most MAX_BODY bytes, an object. */
-export async function readBody(request: Request): Promise<Record<string, unknown>> {
-  const type = request.headers.get('Content-Type') ?? '';
-  if (!/^application\/json(?:\s*;|$)/i.test(type)) throw new HttpError(415, 'json_only');
+/** The request's body as text, never more than `most` bytes of it. */
+export async function readText(request: Request, most: number): Promise<string> {
   const declared = Number(request.headers.get('Content-Length') ?? '0');
-  if (declared > MAX_BODY) throw new HttpError(413, 'too_large');
+  if (declared > most) throw new HttpError(413, 'too_large');
   const reader = request.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -94,7 +94,7 @@ export async function readBody(request: Request): Promise<Record<string, unknown
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BODY) {
+      if (size > most) {
         await reader.cancel();
         throw new HttpError(413, 'too_large');
       }
@@ -107,9 +107,17 @@ export async function readBody(request: Request): Promise<Record<string, unknown
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
+  return new TextDecoder().decode(bytes);
+}
+
+/** The request's JSON object body: JSON content type, at most MAX_BODY bytes, an object. */
+export async function readBody(request: Request): Promise<Record<string, unknown>> {
+  const type = request.headers.get('Content-Type') ?? '';
+  if (!/^application\/json(?:\s*;|$)/i.test(type)) throw new HttpError(415, 'json_only');
+  const sent = await readText(request, MAX_BODY);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder().decode(bytes));
+    parsed = JSON.parse(sent);
   } catch {
     throw new HttpError(400, 'bad_json');
   }

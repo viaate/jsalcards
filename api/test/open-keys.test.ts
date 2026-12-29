@@ -789,6 +789,8 @@ describe('the plans', () => {
     assert.deepEqual(dependencies, {});
     assert.deepEqual(Object.keys(devDependencies).sort(), [
       '@cloudflare/workers-types',
+      // The tool server's tests ask it as other programs do (mcp.test.ts).
+      '@modelcontextprotocol/client',
       '@types/node',
       'esbuild',
       'miniflare',

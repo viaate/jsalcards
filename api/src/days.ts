@@ -64,6 +64,17 @@ export function localMinute(at: number, zone: string): number {
   return hour * 60 + minute;
 }
 
+/** The time `at` as the clocks of `zone` have it, with their distance from UTC: 2026-12-29T14:05:00-05:00. */
+export function zonedIso(at: number, zone: string): string {
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const [y, m, d, h, min, s] = wall(at, zone);
+  const off = Math.round(
+    (Date.UTC(y, m - 1, d, h, min, s) - Math.floor(at / 1000) * 1000) / 60_000,
+  );
+  const [size, sign] = [Math.abs(off), off < 0 ? '-' : '+'];
+  return `${y}-${two(m)}-${two(d)}T${two(h)}:${two(min)}:${two(s)}${sign}${two(Math.floor(size / 60))}:${two(size % 60)}`;
+}
+
 /** The date `days` after `day` (both YYYY-MM-DD). */
 export function addDays(day: string, days: number): string {
   const [, y, m, d] = DATE.exec(day)!.map(Number) as [number, number, number, number];

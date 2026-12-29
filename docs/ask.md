@@ -1,0 +1,129 @@
+# Asking by name
+
+"Is Lincoln High School in Tacoma closed, and what is its chance of a snow day?" is one request. The name goes
+in as people say it, today's answer comes out: a sentence to read out, and the same thing in typed fields.
+
+There are three doors, all on the accounts Worker (`snowlight-api`), with one finder behind them:
+
+| Door                                          | For                                                  | Key  | Switch                                         |
+| --------------------------------------------- | ---------------------------------------------------- | ---- | ---------------------------------------------- |
+| `GET /v1/search?q=<name>&state=<state>`       | anyone, any program                                  | none | none                                           |
+| `POST /mcp`                                   | AI models that use tools                             | none | `MCP` in `api/wrangler.toml`, `"off"` as built |
+| `GET /open/v1/find?name=<name>&state=<state>` | programs with a key: only the ids (docs/open-api.md) | yes  | `OPEN_API`                                     |
+
+The Worker's own address stands in <https://snowlightmap.com/llms.txt>, under "Search by name".
+
+## What a name can be
+
+A school or a district, with or without its town, district and state, in one text: `washburn hs minneapolis`,
+`PS 321 Brooklyn`, `Pioneer High School, Ann Arbor, Michigan`, `Is Lincoln High in Tacoma closed today?`. `state`
+takes two letters or the full name, and may be left out.
+
+- "HS", "Sr High" and "Senior High School" are the same. A high school is never swapped for a middle school.
+- "St." and "Saint", "Mt" and "Mount", "PS" and "P.S.", "the", dots, accents, "&" and "and" make no difference.
+- One letter wrong is forgiven, and only when nothing else fits.
+- Every word has to belong to the school: its name, its town, its district or its state.
+
+`match` says how sure it is:
+
+| `match`   | Means                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `one`     | this is it                                                                                       |
+| `several` | `match_count` of them fit equally well. None is picked: ask which one. `matches` has the first 8 |
+| `close`   | none has just that name; `matches` has what comes nearest                                        |
+| `none`    | nothing                                                                                          |
+
+## The answer
+
+`answer` is one sentence for the whole question. `matches` has, for each school or district, `kind`, `name`, `city`,
+`state`, `grades`, `id`, `url`, its own `answer`, and:
+
+**`status`**: `code`, `for_date`, `text`, `updated_at` (when the lists were last read), `posted_at`, `reason`,
+`delay_minutes`, `time` (when an early dismissal is), `other_days` (what is posted for other days). The codes:
+
+| `code`                                           | Means                                                     |
+| ------------------------------------------------ | --------------------------------------------------------- |
+| `none_posted`                                    | the lists were read and none names it. That is not "open" |
+| `closed`, `delayed`, `remote`, `early_dismissal` | what is posted. For a district: most of its schools       |
+| `some_schools`                                   | a district with some schools closed or delayed, not most  |
+| `no_report`                                      | the lists could not be read, or are over 90 minutes old   |
+
+**`chance`**: `available`, `percent` (1 to 99, of no school that day), `for_date`, `updated_at`, `text`. Without a
+chance `percent` is null, `reason` says why and `next_available_date` when the next one shows, for `next_for_date`:
+`winter_break`, `summer_break`, `weekend`, `not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`.
+
+`for_date` is today, and from 3:30 PM on the school's own clock the next day, as on the map. Every time has the
+school's own offset. With several matches, only the first two parts of the forecast are read: another match says to
+ask for just that one.
+
+`/v1/search` still has `query`, `state`, `results` and `note` as before. `results` are schools only, each with the
+status and chance lines of its page, which are as old as the site's last deploy. A new program reads `matches`.
+
+Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`.
+
+## How old an answer can be
+
+`updated_at` always says. The lists are read about every 5 minutes, then published; the Worker keeps the closings
+and the forecast for 60 seconds, and `/v1/search` may be kept by whoever asked for 60 more. So as a rule it is some
+minutes old. If the reading stops, the last one is used until it is 90 minutes old, plus those two minutes at most;
+after that `code` is `no_report` and never `none_posted`. The forecast has the same 90 minutes. `/mcp` is never kept.
+
+## What a question costs
+
+- One of the 100,000 requests a day of the whole Cloudflare account. No row of the database, read or written.
+- Usually 3 to 6 small files from our own two hosts, at most about 20 (the free plan allows 50).
+- Computing: see below. The free plan gives a request 10 ms.
+
+Measured on Dec 29, 2026 in the Workers' runtime (workerd) on one of our machines, with the real list of schools, made-up
+closings (2,000 schools closed on each of two days) and a made-up forecast in all 127 parts. The runtime's own time is
+taken off.
+
+| Questions                                            | Computing, middle and 99th of 100 | Answer, middle and 99th |
+| ---------------------------------------------------- | --------------------------------- | ----------------------- |
+| California                                           | 4.4, 17.3 ms                      | 8, 33 ms                |
+| Texas                                                | 3.9, 18.9 ms                      | 7, 31 ms                |
+| New York                                             | 4.1, 12.8 ms                      | 7, 18 ms                |
+| no state                                             | 4.3, 19.3 ms                      | 8, 24 ms                |
+| the same one again and again                         | 1.3, 4.4 ms                       | 4, 10 ms                |
+| 1,222 different ones, each by its usual time of four | 3.8, 9.1 ms                       |                         |
+| the same through `/mcp`                              | 3.2, 7.9 ms                       |                         |
+| the first question of a fresh copy                   | 16 ms, 21 at most                 |                         |
+
+The answer times are without the way to our hosts and back, which was three or four trips. About 4 in 100 went over
+10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a very common name
+without a state ("Park Elementary School"), a long name with a slip in it, and a fresh copy's first question.
+
+Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
+lower `TRIES` and `MISTYPED_WORDS` in `api/src/finder.ts`.
+
+## The tool server at /mcp
+
+[Model Context Protocol](https://modelcontextprotocol.io), streamable HTTP, no login, no session, one read-only tool:
+`is_school_closed`, with `school` and, if known, `state`. It speaks version 2026-07-28 and, for clients that still
+open with `initialize`, 2025-11-25, 2025-06-18 and 2025-03-26. The answer is the sentence, then the same fields as
+`match`, `match_count`, `matches` and `answer` above.
+
+**On:** `MCP = "on"` in `api/wrangler.toml`, push to the live branch. **Off:** `MCP = "off"`, push. The Worker deploys
+in a few minutes. Off, `/mcp` is an unknown address.
+
+**Its limits** (`LIMITS` in `api/src/mcp.ts`): 60 requests a minute and 2,000 a day for one network, 10,000 a day for
+all. A question over the limit gets a polite "ask again in 20 seconds", which a model can read. The counts are in one
+running copy of the Worker alone, as a question never writes to the database, and Cloudflare can run several copies and
+start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. If somebody
+does harm, switch it off.
+
+An AI service asks for all its users from a few networks. If its users are refused, raise the first two.
+
+## Where things are
+
+| File                                          |                                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `web/src/search/said.ts`                      | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
+| `web/src/search/filed.ts`, `find-format.ts`   | under which words a name is filed, and the files                                                       |
+| `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 9.4 MB, about 3 seconds            |
+| `api/src/finder.ts`                           | reads them and picks what fits                                                                         |
+| `api/src/ask.ts`                              | the answer                                                                                             |
+| `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
+
+The Worker and the site deploy apart. Until the site has its new files, a search with a state answers as it did
+before and one without a state says `try_again`.

@@ -1,7 +1,8 @@
 /**
  * Snowlight accounts API (Cloudflare Worker, D1). Routes are all under /v1, but for the API for
  * other people's programs, which is under /open/v1 and has a switch of its own, OPEN_API in
- * wrangler.toml (src/open/, docs/open-api.md).
+ * wrangler.toml (src/open/, docs/open-api.md), and /mcp for AI models' tools, with its switch MCP
+ * (mcp.ts, docs/ask.md).
  *
  * CPU budget: the free plan allows 10 ms of CPU per request. Every route here
  * is a few D1 queries and at most a couple of SHA-256s over short inputs; the
@@ -13,6 +14,7 @@
 import * as account from './account';
 import * as admin from './admin';
 import * as google from './google';
+import { mcp } from './mcp';
 import * as names from './names';
 import * as notify from './notify';
 import * as open from './open/index';
@@ -96,6 +98,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
   // The API for other people's programs, before the origins: it answers any (docs/open-api.md).
   const openOn = env.OPEN_API === 'on';
   if (openOn && open.isReading(url.pathname)) return open.openApi(request, env, now);
+  // The same question as /v1/search for AI models' tools, open to any origin too (docs/ask.md).
+  if (env.MCP === 'on' && url.pathname === '/mcp') return mcp(request, now);
   const originHeader = request.headers.get('Origin');
   const origin = allowedOrigin(env, originHeader);
   const cors = corsHeaders(origin);
@@ -113,8 +117,8 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
       return withCors(google.googleConfig(env), cors);
     if (request.method === 'GET' && url.pathname === '/v1/overrides')
       return await admin.publicOverrides(env, now, cors);
-    // Open to any origin: the site's own public name lists and id files, as JSON.
-    if (request.method === 'GET' && url.pathname === '/v1/search') return await search(url);
+    // Open to any origin: is this school closed, and its chance, by its name (docs/ask.md).
+    if (request.method === 'GET' && url.pathname === '/v1/search') return await search(url, now);
     for (const [method, pattern, handler] of openOn ? [...routes, ...open.ownRoutes] : routes) {
       const match = pattern.exec(url.pathname);
       if (match === null) continue;

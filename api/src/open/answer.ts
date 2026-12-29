@@ -220,6 +220,21 @@ function footer(asked: Asked, noReport: string, link: string) {
   };
 }
 
+/** What is posted for a run of schools on one day, as a school's or a district's answer has it. */
+export function reportOn(file: ClosingsFile, day: string, first: number, schools: number) {
+  const reports = new Reports();
+  const group = dayIn(file, day);
+  if (group !== null && schools > 0)
+    walk(group, { from: [first], to: [first + schools] }, (_, __, row, shift) =>
+      reports.add(group, row, shift),
+    );
+  return {
+    word: reports.word(schools),
+    counts: reports.counts,
+    ...reports.facts(postedAtOf(readAtOf(file))),
+  };
+}
+
 /** One school, as its file has it. */
 export interface SchoolPlace {
   readonly id: string;

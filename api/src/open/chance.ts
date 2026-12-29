@@ -23,7 +23,7 @@ import { SITE, Unreadable, walk, type DistrictPlace, type SchoolPlace } from './
 const CREDIT = 'Chances from Snowlight, https://snowlightmap.com';
 const MINUTE = 60_000;
 /** The site shows no chance from an older forecast, or from one of a clock gone wrong. */
-const TOO_OLD = 90 * MINUTE;
+export const TOO_OLD = 90 * MINUTE;
 const TOO_NEW = 15 * MINUTE;
 /** From 7:30 AM on its own clock, or once its buses run, a day has begun and has no chance. */
 const BEGINS = 7 * 60 + 30;
@@ -82,7 +82,7 @@ function begun(day: string, forecast: DayForecast, zone: string, now: number): b
 }
 
 /** A chance as the site writes it: never a flat 0% or 100%. */
-function percent(chance: number): string {
+export function percent(chance: number): string {
   const whole = Math.round(chance * 100);
   return whole < 1 ? '<1%' : whole > 99 ? '>99%' : `${whole}%`;
 }
@@ -114,21 +114,37 @@ function without(none: None, message: string, comesOn: string | null = null): Ch
   };
 }
 
-/** The chance the site shows for a place at `now`, or why it shows none. */
-export function chanceAt(
+/** The forecast the site shows for a place, or why it shows none. */
+export type Outlook =
+  | {
+      readonly none: null;
+      readonly day: string;
+      readonly forecast: Extract<DayForecast, { state: 'forecast' }>;
+      readonly zone: string;
+    }
+  | {
+      readonly none: None;
+      /** The place's own clock, where the forecast has the place. */
+      readonly zone: string | null;
+      /** The last day a status is posted for at every school of it, or null. */
+      readonly posted: string | null;
+    };
+
+/** The chance the site shows for a place at `now`, as the forecast has it, or why it shows none. */
+export function outlookAt(
   place: Place,
   closings: ClosingsFile,
   file: PredictionsFile,
   now: number,
-): Chance {
+): Outlook {
   const made = Date.parse(file.generated_at);
-  if (now - made > TOO_OLD || made - now > TOO_NEW) return without('too_old', SAYS.too_old);
   const entry = entryOf(file, place);
-  if (entry === null) return without('not_here', SAYS.not_here);
-  const { zone } = entry;
+  const zone = entry?.zone ?? null;
+  if (now - made > TOO_OLD || made - now > TOO_NEW) return { none: 'too_old', zone, posted: null };
+  if (entry === null || zone === null) return { none: 'not_here', zone, posted: null };
   const today = localDate(now, zone);
   const at = file.days.indexOf(today);
-  if (at < 0 || entry.days[at] === undefined) return without('not_here', SAYS.not_here);
+  if (at < 0 || entry.days[at] === undefined) return { none: 'not_here', zone, posted: null };
   const posted = postedDays(closings, place, today);
   const tomorrow = addDays(today, 1);
   /** The two days a chance is given for, and whether each has none for now. */
@@ -140,25 +156,38 @@ export function chanceAt(
     // After a place's midnight the next forecast still has to bring its tomorrow.
     if (forecast === undefined) waits &&= at > 0;
     else if (forecast.state === 'forecast' && !begun(day, forecast, zone, now)) {
-      if (posted.has(day)) continue;
-      const { p_no_school: noSchool, p_delay: delay } = forecast;
-      return {
-        day,
-        no_school: Math.round(noSchool * 100),
-        no_school_text: percent(noSchool),
-        delay: Math.round(delay * 100),
-        delay_text: percent(delay),
-        why_none: null,
-        comes_on: null,
-        message: null,
-      };
+      if (!posted.has(day)) return { none: null, day, forecast, zone };
     }
   }
-  if (posted.size > 0) return without('posted', SAYS.posted);
-  if (!waits) return without('not_yet', SAYS.not_yet);
-  const next = nextChance(today);
+  if (posted.size > 0) return { none: 'posted', zone, posted: [...posted].sort().at(-1)! };
   // Our calendar has a school day tomorrow and the forecast has none: then no day is named.
-  if (next.shows === today) return without('not_yet', SAYS.not_yet);
+  const named = waits && nextChance(today).shows !== today;
+  return { none: named ? 'no_school_day' : 'not_yet', zone, posted: null };
+}
+
+/** The same as this API says it. */
+export function chanceAt(
+  place: Place,
+  closings: ClosingsFile,
+  file: PredictionsFile,
+  now: number,
+): Chance {
+  const outlook = outlookAt(place, closings, file, now);
+  if (outlook.none === null) {
+    const { p_no_school: noSchool, p_delay: delay } = outlook.forecast;
+    return {
+      day: outlook.day,
+      no_school: Math.round(noSchool * 100),
+      no_school_text: percent(noSchool),
+      delay: Math.round(delay * 100),
+      delay_text: percent(delay),
+      why_none: null,
+      comes_on: null,
+      message: null,
+    };
+  }
+  if (outlook.none !== 'no_school_day') return without(outlook.none, SAYS[outlook.none]);
+  const next = nextChance(localDate(now, outlook.zone!));
   return without(
     'no_school_day',
     `There is no school day ahead in our forecast. The chance for ${next.day} comes on ${next.shows}.`,

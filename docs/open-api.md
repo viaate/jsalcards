@@ -102,10 +102,10 @@ districts have schools in two states: each state's answer counts only its own.
 
 ### `GET /open/v1/find`: free, 50 a day
 
-`name` (3 letters or more) and `state`. Up to 5 districts whose name has it anywhere and up to 8
-schools whose name starts with it; `more` is true when there are others. It never says whether
-anyone is closed. For a school, type how its name starts: `hollow` does not find Pine Hollow
-Elementary, and `more` does not say so. A find is no call, but it counts toward the ten a minute.
+`name` (3 letters or more) and `state`. Up to 5 districts and up to 8 schools the name fits, best
+first; `more` is true when there are others. Type it as you say it, with the town if you like
+(docs/ask.md, "What a name can be"). Where nothing fits, you get the schools whose name starts with
+it. It never says whether anyone is closed. A find is no call, but it counts toward the ten a minute.
 
 An id stays the same all school year, so find it once, save it and go by it. A name can be written in
 two ways: a few hundred schools with a name like "Community High School" have their district's name in
@@ -119,9 +119,9 @@ Your plan, and the calls and finds used and left.
 ### `GET /open/v1/chance`
 
 `not_in_plan`, for everyone but the project's owner ("The owner's plan"). A program that wants one
-school's chance does not need it: the site's public search answers a school's name and state with the
-closing line and the chance line of the school's page, and takes no key. Its address is not `<root>`:
-it stands in <https://snowlightmap.com/llms.txt>, under "Search by name".
+school's chance does not need it: the site's public search answers a school's name with its closing and
+its chance, and takes no key (docs/ask.md). Its address is not `<root>`: it stands in
+<https://snowlightmap.com/llms.txt>, under "Search by name".
 
 ## What the words mean
 
@@ -248,7 +248,7 @@ stay in the database and work again when it is on. It is read once per request, 
 | `source.ts` | fetching, memory, both files of one directory |
 | `answer.ts`, `zones.ts` | the answers, worked out without fetching anything |
 | `chance.ts` | the chance of no school, by the site's own rules |
-| `find.ts` | ids by name |
+| `find.ts` | ids by name, by the finder of the site's search (`api/src/finder.ts`) |
 | `slow.ts` | the waits |
 | `admin.ts` | what the admin sees, and stopping a key |
 | `errors.ts` | every error |
@@ -441,9 +441,11 @@ Only from our own two hosts. No question ever makes us visit a list.
 - `live/closings.json` on the live host, kept for 60 seconds, then asked for with its `ETag`.
 - `data/files.json` on the site, kept for 5 minutes: it names the directory of the site as it is now.
 - The names: `data/schools/open/...` for one school or district (the site has these already) and
-  `data/schools/states/1/<version>/<state>.json` for a whole state and for `find`. The build of the
-  page for developers writes those (`web/tools/state-files.ts`), once the API is on. Without them a
-  question about a state, and `find`, answer `try_again`; schools and districts work.
+  `data/schools/states/1/<version>/<state>.json` for a whole state. The build of the page for
+  developers writes those (`web/tools/state-files.ts`), once the API is on. Without them a question
+  about a state answers `try_again`; schools and districts work.
+- For `find`, `data/schools/find/<version>/...`, which the site's own build writes
+  (`web/tools/find-files.ts`, docs/ask.md). Without them it answers `try_again`.
 
 A row of `closings.json` is a place in the directory and nothing else. So the names and the closings
 must be of one directory, or a closing would get another school's name. If they differ, both are read
@@ -463,14 +465,14 @@ the next call. Middle of nine runs, without the runtime's own millisecond.
 |---|---|---|---|
 | 26,860 bytes, the peak of Dec 15, 2026 | Michigan, 47 KB of answer | 6.4 ms | 2.4 ms |
 | | one school or district | 5.0 to 5.4 ms | 1.2 to 1.4 ms |
-| | find, in Kansas, Texas, California | 4.1, 5.1, 6.4 ms | 1.2 to 1.9 ms |
 | 80,843 bytes, made up | Michigan, Texas, California | 6.9, 8.1, 10.2 ms | 2.4 to 4.2 ms |
 | 97,851 bytes, made up | Michigan, Texas, California | 7.6, 9.9, 12.7 ms | 2.6 to 4.2 ms |
 | 194,431 bytes, made up | one school, the largest district | 7.0, 8.3 ms | 1.5, 2.4 ms |
 | 26,860 bytes | the chance of a district with 90 schools, with 783 | 6.2, 6.5 ms | 0.8, 0.9 ms |
 | 194,431 bytes, made up | the same two chances | 7.1, 7.6 ms | 0.6, 1.0 ms |
 
-The chance was measured with a storm day's forecast, whose largest part is 92,353 bytes.
+The chance was measured with a storm day's forecast, whose largest part is 92,353 bytes. What a `find`
+takes is in docs/ask.md: it is the search's own work, less the closings and the chance.
 
 So a whole state is answered up to 81,920 bytes (`STATE_BYTES`), three times the biggest day so far,
 and one school or district up to 196,608 (`ONE_BYTES`). Above that the answer is `too_many_today`,

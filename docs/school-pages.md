@@ -200,7 +200,8 @@ while its page said it was closed for a power outage. So the open site now has:
   (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
   `Updated` times, a status of several lines joined by `; `, and where the page has no chance to
   give, its same words: when the next one shows, or that it is on the live map. The search
-  (`api/src/search.ts`) answers with both as they are. They are rebuilt with every deploy, as the
+  (`api/src/search.ts`) answers with both as they are in its old `results`; its `matches` are made from
+  the live files (docs/ask.md). They are rebuilt with every deploy, as the
   pages are, and are in no sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest

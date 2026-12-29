@@ -16,6 +16,8 @@ ADMIN_USERNAME = "Olivia"
 ALLOWED_ORIGINS = "https://snowlightmap.com,https://www.snowlightmap.com"
 # The API for other people's programs (docs/open-api.md). Only "on" is on.
 OPEN_API = "on"
+# The tool server for AI models at /mcp (docs/ask.md). Only "on" is on.
+MCP = "off"
 
 [[d1_databases]]
 binding = "DB"

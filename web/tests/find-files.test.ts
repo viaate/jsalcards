@@ -1,0 +1,117 @@
+/**
+ * The finder's files as the build writes them (tools/find-files.ts), from a staged directory of
+ * made-up schools. What is in a file: src/search/tests/said.test.ts.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import {
+  FIND_HEAD,
+  bucketOf,
+  findFolder,
+  linesUnder,
+  stampOfFind,
+  wordFile,
+} from '../src/search/find-format';
+import type { Entry } from '../src/search/find-format';
+import { findVersion, listedIn, writeFindFiles } from '../tools/find-files';
+
+const STAMP = { generated_on: '2026-10-14', schools: 4, districts: 1 };
+const SOURCES = {
+  meta: 'schools/meta.json',
+  points: 'schools/points.bin',
+  details: 'schools/details/index.json',
+};
+
+let folder = '';
+afterEach(() => {
+  if (folder !== '') rmSync(folder, { recursive: true, force: true });
+  folder = '';
+});
+
+/** Three schools of a district, one of them over the state's line, and one of none. */
+function stage(): string {
+  folder = mkdtempSync(path.join(tmpdir(), 'snowlight-find-files-'));
+  mkdirSync(path.join(folder, 'schools/details'), { recursive: true });
+  const put = (name: string, value: unknown): void => {
+    writeFileSync(path.join(folder, name), JSON.stringify(value));
+  };
+  put('schools/meta.json', {
+    generated_on: STAMP.generated_on,
+    count: STAMP.schools,
+    districts: { ids: ['2699990'] },
+  });
+  put('schools/details/index.json', { files: ['0.json', '1.json'] });
+  const row = (id: string, city: string | null, state: string, low: string, high: string) => {
+    const own = id.startsWith('2') ? [0, '2699990', 'WRENWOOD SCHOOLS'] : [null, null, null];
+    return [id, 'AS WRITTEN', 0, ...own, '1 MAIN ST', city, state, null, null, low, high, null, []];
+  };
+  put('schools/details/0.json', {
+    first: 0,
+    rows: [
+      row('269999000001', 'WRENWOOD', 'MI', 'PK', '05'),
+      row('269999000002', 'WRENWOOD', 'MI', '09', '12'),
+    ],
+    shown: [
+      ['Quenby Elementary', 'Wrenwood Schools'],
+      ['Wrenwood High School', 'Wrenwood Schools'],
+    ],
+  });
+  put('schools/details/1.json', {
+    first: 2,
+    rows: [
+      row('269999000003', 'Two Rivers', 'WI', 'KG', '08'),
+      row('Z9999901', null, 'WI', '01', '03'),
+    ],
+    shown: [
+      ['Border School', 'Wrenwood Schools'],
+      ['Quenby Academy', null],
+    ],
+  });
+  return folder;
+}
+
+describe('the finder’s files', () => {
+  it('list every school as the page names it, and a district in each of its states', () => {
+    const listed = listedIn(stage(), SOURCES);
+    expect(listed.map(({ id, state, name }) => [id, state, name])).toEqual([
+      ['269999000001', 'MI', 'Quenby Elementary'],
+      ['269999000002', 'MI', 'Wrenwood High School'],
+      ['269999000003', 'WI', 'Border School'],
+      ['Z9999901', 'WI', 'Quenby Academy'],
+      ['2699990', 'MI', 'Wrenwood Schools'],
+      ['2699990', 'WI', 'Wrenwood Schools'],
+    ]);
+    expect(listed[0]).toMatchObject({ city: 'Wrenwood', low: -1, high: 5, position: 0 });
+    expect(listed[2]).toMatchObject({ low: 0, high: 8, position: 2 });
+    expect(listed[4]).toMatchObject({ first: 0, schools: 3, grades: null });
+  });
+
+  it('are written gzipped, with one that says the folder is there', () => {
+    const files = new Map<string, string>();
+    writeFindFiles(stage(), SOURCES, (name, bytes) => {
+      files.set(name, gunzipSync(bytes).toString());
+    });
+    expect(stampOfFind(files.get(FIND_HEAD) ?? '')).toEqual(STAMP);
+    const found: Entry[] = [];
+    linesUnder(files.get(wordFile(bucketOf('wrenwood'))) ?? '', 'wrenwood', null, [], (entry) =>
+      found.push(entry),
+    );
+    expect(found.map(({ id, state }) => `${id} ${state}`).sort()).toEqual([
+      '2699990 MI',
+      '2699990 WI',
+      '269999000002 MI',
+    ]);
+  });
+
+  it('are under a version made from the directory’s own files', () => {
+    const version = findVersion(SOURCES);
+    expect(version).toMatch(/^[0-9a-f]{10}$/);
+    expect(findVersion({ ...SOURCES, meta: 'schools/meta.other.json' })).not.toBe(version);
+    expect(findFolder(version)).toBe(`schools/find/${version}/`);
+  });
+});

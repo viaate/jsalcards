@@ -27,6 +27,7 @@ import { getRedirect, getRedirectSwitch } from './tools/get-redirect.ts';
 import { pageComments } from './tools/page-comments.ts';
 import { waitlist, waitlistPost, waitlistSettings } from './tools/waitlist.ts';
 import { legalPages } from './tools/legal-pages.ts';
+import { findFiles } from './tools/find-files.ts';
 import { flightsSwitch } from './tools/flights-switch.ts';
 import { openFiles } from './tools/open-files.ts';
 import { opener } from './tools/opener.ts';
@@ -116,6 +117,8 @@ export default defineConfig(({ mode }) => {
       // line in the page's head that asks for them first (tools/opener.ts).
       openFiles(DATA_DIR, { ship: shipData }),
       opener(waitlistOn === null),
+      // Every school and district by the words of its name, for the Worker's search (docs/ask.md).
+      findFiles(DATA_DIR, { ship: shipData && waitlistOn === null }),
       // Names the staged directory says to show another way: cut off by NCES, or only generic words.
       schoolNames(DATA_DIR, { ship: shipData }),
       // On the open site, a page for each school, district and state, with the sitemaps,
