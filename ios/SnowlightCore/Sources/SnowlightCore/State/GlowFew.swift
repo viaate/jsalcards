@@ -4,12 +4,11 @@ import Foundation
 //
 // The site's light is made for a storm. On a map of the whole country a phone shows a point every twelve kilometers, and there
 // thousands of schools add up to a light with a bright heart, and by day to wide flat shapes. A few hundred, scattered over some
-// states, do not: by night each stays at the one faint brightness that a lone school is lifted to, and by day their light
-// hovers about the first flat step, which cuts it into slivers and crumbs. So each light is told how far it is one of few, by
-// how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night one of few
-// shines stronger, the more so the fewer are close by; by day it is a small round dot, one size and one strength in its group, and
-// gives no flat light. Tomorrow's chances are told the same by day; by night each shines as much stronger as its step says, a low
-// one far less than a high one wherever the two are, and none as much as a closed school.
+// states, do not: each stays at the one faint brightness that a lone school is lifted to. So each light is told how far it is one
+// of few, by how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night
+// one of few shines stronger, the more so the fewer are close by; by day the water of State/GlowWater.swift needs none of it.
+// Tomorrow's chances shine by night as much stronger as their step says, a low one far less than a high one wherever the two are,
+// and none as much as a closed school.
 //
 // Where thousands are lit nothing of this is left: `few` is nought there, not small, and the picture is the site's to the last
 // bit. Closer in, where one school's light is big enough to be seen, it gives way to the site's own again.
@@ -22,7 +21,7 @@ enum GlowFewness {
     /// it is the storm's own thin end.
     static let apart = (all: 60.0, none: 160.0)
     /// However many are lit in so few places for as far, they are a town closed alone and no storm: seen from far out it is one
-    /// place, and by day it is one dot. In so many places they are what `few` says.
+    /// place. In so many places they are what `few` says.
     static let town = (all: 3.0, none: 15.0)
     /// So many in its part of the country, and a light is one of a group: a lone school's light is as strong as the site has it, and
     /// grows from there.
@@ -32,10 +31,9 @@ enum GlowFewness {
     static let near = (all: 25.0, none: 600.0)
     /// So many in its part of the country have their full strength; more of them share it, so that no group grows brighter than a storm.
     static let full = 100.0
-    /// So many places lit round it, and a dot is as small and as pale as a group's.
+    /// The next three are for the last two numbers of `told`, which the dots by day had their size and color from before there was water.
+    /// No shader reads them any more; the tests of the night still hold all four.
     static let places = (from: 1.0, all: 12.0)
-    /// How much of its color a dot has: a lone school's all of it, a group's less, and less still where it is one of many, whose
-    /// dots lie side by side and are strong together.
     static let tones = (group: 0.8, crowd: 0.55)
     static let crowd = (from: 60.0, all: 600.0)
     /// How much of the night's strength each step of tomorrow's chances has, the lowest first.
@@ -172,52 +170,19 @@ struct GlowCrowd {
 }
 
 extension GlowFrame {
-    /// How far the lights of few are drawn the app's way at a zoom: by night their light, by day their dots. By night it goes slowly: a
-    /// state with forty schools closed was duller at zoom 5 than from far out.
+    /// How far the lights of few are drawn the app's way at a zoom, by night. It goes slowly: a state with forty schools closed was duller
+    /// at zoom 5 than from far out.
     private static let fewByNight: GlowNumbers.Stops = [(3, 1), (6.5, 0)]
-    private static let dotsByDay: GlowNumbers.Stops = [(6, 1), (7.5, 0)]
-    private static let bareByDay: GlowNumbers.Stops = [(5, 1), (6.5, 0)]
-    /// So long a dot stays solid, and shrinks to the size of the light's own point, which then takes its place.
-    private static let solidByDay: GlowNumbers.Stops = [(8, 1), (8.6, 0)]
-    private static let pointSize: GlowNumbers.Stops = [(6.5, 1), (8, 0.58)]
     /// How many times stronger one of few shines by night: where there is no storm on the map, and beside one.
     private static let stronger = (calm: 6.0, beside: 12.0)
     /// The site lifts the light of one school to where it is seen, and holds the light of some more at that. Where there is no
     /// storm, it is held only at so many times as much, and so each of few has a heart and a soft edge and is no flat disc.
     private static let room = 6.0
-    /// By day the flat light comes back under the dots first, and only then the dots shrink away: between these shares of few.
-    private static let flatLight = (none: 0.7, all: 0.3)
-    private static let dots = (none: 0.0, all: 0.5)
-    /// Closer in a dot goes where there is light all round it, as in a town closed alone; two schools side by side light only one side
-    /// of each other, and keep theirs: between so many first flat steps of light, the mean of its four sides. A group's keep theirs
-    /// anyway, all alike.
-    private static let kept = (all: 1.6, none: 3.0)
-    /// A group's dot against a lone school's mark.
-    private static let dotSize: GlowNumbers.Stops = [(2, 0.66), (3, 0.72), (4.5, 1)]
 
-    /// What is made of the few, in this picture; where there are none it is the site's.
+    /// What is made of the few, in this picture; where there are none, and by day, it is nought.
     public var few: GlowFew {
-        return few(isRim: false)
-    }
-
-    /// The same for the rims of the dots, which are drawn first.
-    public var fewRims: GlowFew {
-        return few(isRim: true)
-    }
-
-    private func few(isRim: Bool) -> GlowFew {
-        func at(_ stops: GlowNumbers.Stops, _ isDay: Bool) -> Double {
-            return look.isFlat == isDay ? GlowCurves.at(stops, view.zoom) : 0
-        }
         let more = GlowFrame.stronger.beside + (GlowFrame.stronger.calm - GlowFrame.stronger.beside) * calm - 1
-        return GlowFew(
-            share: SIMD4(Float(at(GlowFrame.fewByNight, false) * more), Float(at(GlowFrame.dotsByDay, true)), Float(at(GlowFrame.bareByDay, true)), Float(at(GlowFrame.solidByDay, true))),
-            // Over the greens of tomorrow's chances what is posted is never pale.
-            dot: SIMD4(Float(GlowCurves.at(GlowFrame.dotSize, view.zoom)), look.isOver ? 1 : 0, Float(GlowCurves.at(GlowFrame.pointSize, view.zoom)), isRim ? 1 : 0),
-            turn: SIMD4(Float(GlowFrame.dots.none), Float(GlowFrame.dots.all), Float(GlowFrame.flatLight.all), Float(GlowFrame.flatLight.none)),
-            kept: SIMD4(Float(GlowFrame.kept.all), Float(GlowFrame.kept.none), 0, 0),
-            ground: SIMD4(SIMD3<Float>(look.ground.display), 1)
-        )
+        return GlowFew(share: SIMD4(look.isFlat ? 0 : Float(GlowCurves.at(GlowFrame.fewByNight, view.zoom) * more), 0, 0, 0))
     }
 
     /// Where few chances are lit each step has a light and a most of its own, so that the three are told from each other at one glance

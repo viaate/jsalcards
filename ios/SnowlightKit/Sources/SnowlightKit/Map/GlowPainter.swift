@@ -9,6 +9,9 @@
 // that of the same frame's camera, nothing waits, and the simulator and an iPhone go the same way
 // (render_custom_layer.cpp and renderer_impl.cpp at ios-v7.1.0).
 //
+// By day the same light is water (State/GlowWater.swift): gathered in small round spots, spread by one halving and one blur, and laid
+// on the map by a program of its own. The marks close up are the same in both.
+//
 // What it costs. The pictures are as big as the map at no more than two pixels a point, in half as many again for the spreading,
 // and stay as they are from frame to frame; nothing is made in a frame but where the map has another size. A frame that shows
 // the same lights from the same camera, as when a street tile comes in, lays the light it has. The lights are packed and handed
@@ -57,7 +60,6 @@ struct GlowWorks {
     let nightOver: any MTLRenderPipelineState
     let day: any MTLRenderPipelineState
     let mark: any MTLRenderPipelineState
-    let lone: any MTLRenderPipelineState
     let cover: any MTLRenderPipelineState
     /// Neither the depth nor the stencil of the map is asked or changed.
     let through: any MTLDepthStencilState
@@ -107,7 +109,7 @@ struct GlowWorks {
         }
         let day: any MTLRenderPipelineState
         do {
-            // It reads the map under it back, to keep off the sea and the ground beyond the country.
+            // It reads the map under it back, to keep off the sea, the lakes and the ground beyond the country.
             day = try program(whole, MapNames.glowDay, on: nil, nil)
         } catch {
             #if DEBUG
@@ -126,7 +128,6 @@ struct GlowWorks {
             nightOver: try program(whole, MapNames.glowNight, on: nil, covering),
             day: day,
             mark: try program(MapNames.glowMarkVertex, MapNames.glowMark, on: nil, covering),
-            lone: try program(MapNames.glowLoneVertex, MapNames.glowMark, on: nil, covering),
             cover: try program(MapNames.glowCoverVertex, MapNames.glowCover, on: nil, covering),
             through: through
         )
@@ -153,7 +154,7 @@ final class GlowPlate {
     var heldLook: MapLook?
 
     /// Hands the lights over: some hundred kilobytes, copied once. Nil where the graphics have no room for them.
-    init?(_ sheet: GlowSheet, isOver: Bool, on device: any MTLDevice) {
+    init?(_ sheet: GlowSheet, isOver: Bool, isUnder: Bool, on device: any MTLDevice) {
         let bytes: Int = sheet.packed.count * MemoryLayout<SIMD4<Float>>.stride
         guard bytes > 0, let lights = device.makeBuffer(bytes: sheet.packed, length: bytes, options: .storageModeShared),
               let few = device.makeBuffer(bytes: sheet.few, length: bytes / 2, options: .storageModeShared) else {
@@ -163,7 +164,7 @@ final class GlowPlate {
         self.lights = lights
         self.few = few
         night = GlowLook(MapLook.dark, sheet.kind, overChances: isOver)
-        day = GlowLook(MapLook.pale, sheet.kind, overChances: isOver)
+        day = GlowLook(MapLook.pale, sheet.kind, overChances: isOver, underPosted: isUnder)
     }
 
     func look(_ look: MapLook) -> GlowLook {
@@ -172,7 +173,7 @@ final class GlowPlate {
 }
 
 /// The pictures one sheet's light is gathered and spread on: the light's own, each next one half as wide and high, and one more
-/// beside the step the blend is blurred in. They stay as they are until the map has another size.
+/// beside the step it is blurred in. They stay as they are until the map has another size.
 final class GlowCanvas {
     private var width = 0
     private var height = 0
@@ -191,7 +192,8 @@ final class GlowCanvas {
             more = []
             asides = [:]
         }
-        while steps.count <= frame.steps {
+        let wanted = frame.pictures
+        while steps.count <= wanted.halved {
             let step: Int = steps.count
             guard let picture = GlowCanvas.picture(frame.size(step), on: device) else {
                 return false
@@ -200,7 +202,7 @@ final class GlowCanvas {
             fresh.append(GlowCanvas.pass(on: picture, step == 0 ? .clear : .dontCare))
             more.append(GlowCanvas.pass(on: picture, .load))
         }
-        if let step = frame.blurStep, asides[step] == nil {
+        if let step = wanted.aside, asides[step] == nil {
             guard let picture = GlowCanvas.picture(frame.size(step), on: device) else {
                 return false
             }
@@ -330,7 +332,7 @@ final class GlowPainter {
             return false
         }
         var place: GlowPlace = frame.gathered(now: now, pulses: pulses)
-        var light: GlowLight = frame.light
+        var light: GlowLight = frame.gathering
         var few: GlowFew = frame.few
         gathering.setRenderPipelineState(works.light)
         gathering.setVertexBuffer(plate.lights, offset: 0, index: 0)
@@ -341,6 +343,9 @@ final class GlowPainter {
         gathering.setFragmentBytes(&light, length: MemoryLayout<GlowLight>.stride, index: 0)
         gathering.drawPrimitives(type: .point, vertexStart: 0, vertexCount: plate.sheet.count)
         gathering.endEncoding()
+        guard !frame.look.isFlat else {
+            return spreadWater(plate, frame, on: canvas, works, commands)
+        }
         guard frame.steps > 0 else {
             return true
         }
@@ -377,6 +382,33 @@ final class GlowPainter {
             }
             adding.endEncoding()
         }
+        return true
+    }
+
+    /// The water's wide sum, of the narrow one just gathered: halved, and blurred along and down.
+    private func spreadWater(_ plate: GlowPlate, _ frame: GlowFrame, on canvas: GlowCanvas, _ works: GlowWorks, _ commands: any MTLCommandBuffer) -> Bool {
+        guard let aside = canvas.aside(1), let halving = commands.makeRenderCommandEncoder(descriptor: canvas.filling(1)) else {
+            return false
+        }
+        GlowPainter.whole(halving, works.halve, frame.waterHalving, from: canvas.steps[0])
+        halving.endEncoding()
+        let blurred = frame.blurred(plate.sheet)
+        let height: Int = frame.size(1).height
+        guard let along = commands.makeRenderCommandEncoder(descriptor: aside.pass) else {
+            return false
+        }
+        if GlowPainter.cut(along, to: blurred?.across, height: height) {
+            GlowPainter.whole(along, works.blur, frame.waterBlurring(down: false), from: canvas.steps[1])
+        }
+        along.endEncoding()
+        // Outside the box the picture stays as it was halved, and there it is empty.
+        guard let down = commands.makeRenderCommandEncoder(descriptor: canvas.adding(to: 1)) else {
+            return false
+        }
+        if GlowPainter.cut(down, to: blurred?.down, height: height) {
+            GlowPainter.whole(down, works.blur, frame.waterBlurring(down: true), from: aside.picture)
+        }
+        down.endEncoding()
         return true
     }
 
@@ -466,37 +498,24 @@ final class GlowPainter {
             guard let frame = plate.frame else {
                 continue
             }
-            if frame.hasLight, let canvas = canvases[plate.sheet.kind], canvas.steps.count > frame.steps {
-                var laying: GlowLaying = frame.laying
-                let cores: any MTLTexture = canvas.steps[0]
-                let spread: any MTLTexture = canvas.steps[min(1, frame.steps)]
+            if frame.hasLight, let canvas = canvases[plate.sheet.kind], canvas.steps.count > frame.pictures.halved {
                 pass.reach(0)
-                encoder.setRenderPipelineState(frame.look.isFlat ? works.day : frame.look.isOver ? works.nightOver : works.night)
-                encoder.setFragmentBytes(&laying, length: MemoryLayout<GlowLaying>.stride, index: 0)
-                encoder.setFragmentTexture(cores, index: 0)
-                encoder.setFragmentTexture(spread, index: 1)
-                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                if var lone = frame.loneMarks {
-                    encoder.setVertexBytes(&lone, length: MemoryLayout<GlowMarks>.stride, index: 2)
-                    encoder.setVertexBytes(&laying, length: MemoryLayout<GlowLaying>.stride, index: 3)
-                    encoder.setVertexTexture(cores, index: 0)
-                    encoder.setVertexTexture(spread, index: 1)
-                    encoder.setVertexBuffer(plate.few, offset: 0, index: 4)
-                    encoder.setFragmentBytes(&lone, length: MemoryLayout<GlowMarks>.stride, index: 0)
-                    // The white rims of a group's dots first, so that none of them cuts into the dot beside it.
-                    for var few in plate.sheet.hasFew ? [frame.fewRims, frame.few] : [frame.few] {
-                        encoder.setVertexBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 5)
-                        encoder.setFragmentBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 1)
-                        pass.each(plate, frame, works.lone)
-                    }
+                if var water = frame.water {
+                    encoder.setRenderPipelineState(works.day)
+                    encoder.setFragmentBytes(&water, length: MemoryLayout<GlowWater>.stride, index: 0)
+                } else {
+                    var laying: GlowLaying = frame.laying
+                    encoder.setRenderPipelineState(frame.look.isOver ? works.nightOver : works.night)
+                    encoder.setFragmentBytes(&laying, length: MemoryLayout<GlowLaying>.stride, index: 0)
                 }
+                encoder.setFragmentTexture(canvas.steps[0], index: 0)
+                encoder.setFragmentTexture(canvas.steps[min(1, frame.pictures.halved)], index: 1)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             }
             if frame.hasMarks {
                 var marks: GlowMarks = frame.marks
-                var few: GlowFew = frame.few
                 encoder.setVertexBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 2)
                 encoder.setFragmentBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 0)
-                encoder.setFragmentBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 1)
                 pass.each(plate, frame, works.mark)
             }
         }

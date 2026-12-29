@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1221 today: 1220 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1232 today: 1231 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3751,7 +3751,7 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
    the way a blur makes one field of a town's schools and lifts one school alone to where it can be found.
 3. *Laid on the map* in one draw over the whole screen, where the four numbers become one color, a pile of them brighter ever
    more slowly and never past its status's own color. By night the light is added to the map, so what lies under it stays in
-   sight; by day it is ink in three flat steps with a soft edge, which keeps off the sea and the ground beyond the country.
+   sight; by day the lights are water, which is the app's own (number 1 of the list below).
 4. From zoom 10.5 each school has its mark, in the site's four shapes: closed is a disc, delayed a ring, remote a diamond, early
    half a disc.
 
@@ -3783,30 +3783,39 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   shows them instead: the one switch, in one place. While the programs are being made neither is drawn; after two seconds of that
   the circles are, until the light is there.
 - *The app's own: all that differs from the site's light, and why.* Everything else is the site's, to the number.
-  1. **Few schools, seen from far out** (`GlowFewness` in `State/GlowFew.swift`; to zoom 6.5 by night, to 8 by day). The site's light is made for a storm. On a phone
+  1. **By day the lights are water** (`State/GlowWater.swift`, and `water` in `glow.msl`). The site's day is ink in three flat steps. On a phone it was the plainer of the
+     two maps, a storm on it a flat patch with a hard edge, and few schools slivers and crumbs of the first step; so the app had dots for them, and two looks on one map. Now
+     every lit school is a drop of one clear water. Drops that lie near each other run together, and the more are lit round a place, the deeper the blue there; one alone
+     is a small round bead. *Where the water ends* is told by the first picture: each school is one round spot in it, 1 in its middle, and the shore is where the spots together
+     pass a level. *How deep it is* is told by the same picture halved once and blurred, in which each spot is wide (4 to 7 points of standard deviation). The deepest color belongs to a storm's heart
+     (900 schools on such a spot over the whole country, 40 close in), and on the way there each doubling is about one step. Nothing else of the site's light by day is used.
+     - *It stays true*: no lit school is dry, no water is farther than 12 points from one, and between two groups the map is dry. A small gap inside a crowd closes, a big one does not.
+     - *Four kinds are four colors* with a paler line between them, never a mixture, which would be brown. In a storm a school of another kind is found from about zoom 5.
+     - *It ends at the coast*, for the sea has a color of its own on the map to zoom 7, and at the shore of a lake from there to zoom 9. A school that stands right at it keeps
+       its whole bead. From zoom 9 on the rivers have the lakes' color and would cut the water, so from there it lies over both, a tenth clearer for the roads. The state lines lie over it.
+     - *It is calm while the map is zoomed.* A small gap is thin water first and opens over a longer way, and a spot of another kind has a size before it has its color. The first
+       form, with every edge crisp from the start, let such spots spring up.
+     - *Close in* the round marks take over from zoom 10.5 to 11, as on the site; there a bead is as big as its mark.
+     - *The key's marks* have the water's own colors by day (`MapKeyColors`), but for the middle step of the chances: the water's is 2.9 to 1 on the key's white, and the mark
+       keeps the 3.1 it had. The words and the counts beside them are what they were.
+     **Few schools, seen from far out, by night** (`GlowFewness` in `State/GlowFew.swift`; to zoom 6.5). The site's light is made for a storm. On a phone
      that shows the whole country a point is twelve kilometers, and there thousands of schools add up to a field with a heart; some hundred
-     over a few states do not. By night each stays at the one faint brightness that a school alone is lifted to, and by day their light hovers
-     about the first flat step, which cuts it into slivers and crumbs with a stair-stepped white edge. The site has both faults on a phone too. So
+     over a few states do not, and each stays at the one faint brightness that a school alone is lifted to. The site has that fault on a phone too. So
      each light is told how far it is one of few: wholly up to 400 on the whole map, not at all from 2,000, where nothing of this is left and the picture is
-     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: up to 201 of 255
+     the site's. One of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: up to 201 of 255
      where some hundred lie over a few states and 233 where they stand close, a storm's hearts 224 to 236. The more stand close together the less it is, down to nothing for 600 of a city, whose light has its heart by itself.
      It was nothing from 250 on at first, long before that heart is there: a city's light sank by a third while 120 of its schools became 250. And it ended at zoom 5.5, where
      a state with forty schools closed was duller than from far out.
-     *By day* it is a small solid round dot, all of a group in one size and one strength with one white rim round them, and gives no flat light. As a storm grows
-     the flat light comes first and then the dots fade into it. Two forms were drawn before one was taken: one quiet flat shape for a group, and dots.
-     The shapes made some sixty schools a blot over half a state, as if all of it were closed, and what each had said a patch in it.
   2. **A group far from a storm** is one of few by itself: up to 60 lit within some 700 kilometers, not at all from 160. A storm's own thin ends are the storm's.
-  3. **A town closed alone** is one place from far out however many schools it has, and by day one dot (up to 3 places lit round it, not at all from 15).
-  4. **One school alone**: by night it is the site's. By day the site leaves next to nothing of it over the whole country, so there it is a dot of its whole color,
-     half again as big as a group's far out and the same from zoom 4.5. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
-     Dec 29, 2026 it grew pale while it was still bigger, from zoom 5.5 on, and stood round that point as a ring with a speck in it. Two schools side by side light one side of each other, at
-     one zoom and not at the next; their dots dropped to crumbs at zoom 6.6 and were back at 7.4. So a dot goes only where there is light all round it, and a group's stay, all alike.
-  5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
-     was on the first pictures of the whole app: pale from six lit places on, squares of some 30 kilometers (`GlowCompany`).
-  6. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
-     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above. The first try gave every
+  3. **A town closed alone** is one place from far out by night however many schools it has (up to 3 places lit round it, not at all from 15).
+  4. **One school alone**: by night it is the site's. By day the site leaves next to nothing of it over the whole country; as water it is a bead 6 points across
+     there and 9 from zoom 5, which looks the same at each.
+  5. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
+     one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
      step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
-     What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
+     What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
+     *By day* they are the same water in teal, and there deeper is a higher chance and never more schools: one school at 60 percent is as deep as a city of them. Where
+     closings are posted over them on one map the chances have seven tenths of their strength, so that the blue is seen first.
      *By night few of them* were all held at the one faint brightness of a school alone until Dec 29, 2026, so that only their colors told the steps. The low ones were darker
      than the state lines, and the high ones, whose color is the palest of the three, were gray: a pale color shown dim is a gray one. Now each shines as much stronger as its
      step says (`GlowFewness.steps`: 5, 40 and 85 of 100 of what one of few closings gets), and for so few each step has a light and a most of its own (`GlowLook.few`, the two
@@ -3820,7 +3829,8 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
      1.4 times brighter there, by zoom 6.5 as bright as it was; the low and the middle ones of thousands are as they were. A group far from thousands shines no more than it
      did: what a step gets at most is one number for the whole map.
   How far a light is one of few is counted where the lights are packed, off the main thread, and goes beside them to the shaders: 16 bytes a light and one struct more
-  (`GlowFew`). `GlowFewTests` holds the rules, and that from 1 to 1,000 lights and from zoom 2 to 9 nothing jumps.
+  (`GlowFew`); by day nothing of it is read. `GlowFewTests` holds the rules, and that from 1 to 1,000 lights and from zoom 2 to 9 nothing jumps. The water is handed over in
+  `GlowWater`, and `GlowWaterTests` holds what is made of it: the sums of the shader done once more, on made-up schools.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
   looks, on the same made-up lights (runs 52341236510, 52357418885, 52372897708 and 52412633733 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
   map, all of it and how wide the brighter half of it is, as the site has it and as the app has it:
@@ -3830,11 +3840,10 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   | a storm by night, light | 2401, 2469 | 7153, 7294 | 30003, 30497 | 50369, 50699 | 51639, 51752 | 49060, 49457 | 29295, 28314 |
   | wide, points | 48, 49 | 83, 84 | 170, 173 | 254, 255 | 256, 256 | 231, 231 | 166, 164 |
   | a town by night, light | 579, 574 | 1799, 1797 | 9214, 9215 | 6590, 6528 | 5605, 5598 | 6983, 6968 | 17998, 17409 |
-  | a storm by day, light | 941, 982 | 2900, 2985 | 13246, 13735 | 24959, 25539 | 18040, 18625 | 7477, 7570 | 4837, 4930 |
 
   From zoom 3 to 9 the two pictures by night are 1 to 3.4 of 255 apart where there is light (the circles were 35 to 60; at 2.3 the site's camera
-  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
-  has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
+  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day
+  the app has the water now, which is measured below. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
 - *Tomorrow's chances by night, measured* (Dec 29, 2026, made-up places, the same shaders on Linux; no Mac has built it yet). How bright the middle of a place is, of 255, for
   the low, the middle and the high step. One school alone at zoom 2.3: 38, 62 and 75 before, 48, 59 and 70 now, a closed school there 76. 115 schools at zoom 2.3: 38, 70 and 89
@@ -3850,20 +3859,24 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   One school alone, posted right among high ones, is brighter by up to 21 than it was there and still blue.
 - *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of
   `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances (their nights are others since, see above) not one number of
-  the picture differs from the light as it was, by night and by day, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
+  the picture differs from the light as it was, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
   3.8 to 4.3 ms a frame, the middle one, a storm 3.9 to 4.2 and a map with no light 0.5. With closings coming in one by one,
-  from the first to the 45th, what was lit already changed by 6.4 of 255 at most by night and 7.8 by day, over all of it, and in a hundred steps
-  to 1,000 by 8.9 and 18.5, both where 15 lights become 18. The old light had the same slivers and stairs at two pixels a point as at three.
-  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by
-  day differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
-  dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
-  And two numbers of the night came after that run (600 of a city for 250, zoom 6.5 for 5.5), measured the same way on Linux, whose pictures are within 0.6 of 255 of
+  from the first to the 45th, what was lit already changed by 6.4 of 255 at most, over all of it, and in a hundred steps
+  to 1,000 by 8.9, where 15 lights become 18. The day of that run was the one before the water. Two numbers of the night came after it (600 of a city for 250, zoom 6.5 for 5.5), measured by the same shaders on Linux, whose pictures are within 0.6 of 255 of
   the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances as they were then, so those pictures stay. One city closing, from the first school to 969, never
   gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
   site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. No Mac has built or drawn these two.
-- *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
-  iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
-  simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.
+- *The water, measured* (Dec 29, 2026, made-up places, the app's own shader and numbers on Linux; no Mac and no phone has drawn it yet). *True*: with 1, 60, 291 and 6,251 closed and
+  zoom 2.3 to 8.6 no lit school is dry; the water reaches 11.3 points from the nearest one at most, in the storm at zoom 6, and 3 to 5 points round one alone. *Depth*: the deepest blue is
+  #2e86c9 for one school, #2470af for 291 over the country and #11457a in the storm. *Calm*: in steps of 0.05 of a zoom from 2.35 to 10.5 the same ground, seen over a square of 2 points,
+  changes by 103 of 255 at most in the storm (192 in the first form), by 94 with 291 closed (94) and by 80 with one town (104). In one such step 1 place in 1,000 of the storm changes by more than 60.
+  *Like its design*: in nine views from zoom 2.3 to 8.6 at most 0.7 percent of the pixels are more than 2 of 255 from it. *The night is untouched*: 108 pictures of nine sets of
+  lights from zoom 2.3 to 13, drawn by the shader as it was and as it is, are the same to the last bit, and so is every number the night's shader reads. *What it costs*: the spots
+  of the biggest storm fill 19 million pixels a frame at most (zoom 5) where the dots before filled less than one, and the light's steps of spreading are saved. How long that takes only a
+  Mac's or a phone's graphics can tell. The first thing to turn down is how far a spot is drawn (`GlowFrame.dropReach`): 3.8 for 4.3 saves a fifth of it, and at zoom 6 1.4 percent of
+  the pixels change by more than 2 of 255. The narrow picture on fewer pixels a point is no way out: at 1.5 for 2 there are fine streaks along the shores.
+- *The simulator cannot read the picture back*, which the water does by day to end at the coast and at a lake, so there it runs on over them. Every
+  iPhone with iOS 26 can.
 - *Time.* In a pinch from the country to zoom 6 and back out and drags over the storm, the screen's turns were 16.67 ms apart, the middle one and the
   95th of 100, with the light, with the circles and with neither. The graphics took 0.15 to 0.20 ms a frame for 6,251 lights and 0.14 to 0.21 for
   23,379 chances (95 of 100 under 0.47), the circles 0.06 to 0.10, a map with no light the same. The main thread took 1.8 to 2.6 ms a frame (95

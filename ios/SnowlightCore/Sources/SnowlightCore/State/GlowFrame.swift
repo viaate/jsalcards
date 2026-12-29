@@ -35,10 +35,14 @@ public struct GlowLook: Equatable, Sendable {
         let mostClose: SIMD4<Double>
     }
 
-    /// By day the light lies on the map in flat steps; by night it is added to the map.
+    /// By day the lights lie on the map as water (`GlowFrame.water`); by night their light is added to the map.
     public let isFlat: Bool
     /// Whether it is laid over the lights of the chances, which it then hides.
     public let isOver: Bool
+    /// Whether what is posted is laid over it.
+    let isUnder: Bool
+    /// The colors of the water; nil by night.
+    let pool: GlowPool?
     let colors: [GlowColor]
     /// Whether every mark is a round one: a chance's step is told by its color alone.
     let isRound: Bool
@@ -58,12 +62,14 @@ public struct GlowLook: Equatable, Sendable {
     /// The gray of what the lights are laid over, 0 to 1.
     let lineGray: Double
 
-    /// `overChances` is for posted statuses drawn over the lights of tomorrow's chances.
-    public init(_ look: MapLook, _ kind: GlowSheet.Kind, overChances: Bool = false) {
+    /// `overChances` is for posted statuses drawn over the lights of tomorrow's chances, `underPosted` for those chances.
+    public init(_ look: MapLook, _ kind: GlowSheet.Kind, overChances: Bool = false, underPosted: Bool = false) {
         let own = look == .dark ? GlowNumbers.dark : GlowNumbers.light
         isFlat = own.isFlat
         isRound = kind == .chances
         isOver = kind == .lights && overChances
+        isUnder = kind == .chances && underPosted
+        pool = own.isFlat ? (kind == .chances ? .chances : .lights) : nil
         outline = GlowColor(own.outline)
         outlineWidth = own.outlineWidth
         beyond = own.beyond.map { GlowColor($0) }
@@ -168,6 +174,12 @@ public struct GlowFrame: Sendable {
         return bloom.blur?.step
     }
 
+    /// How many times halved the smallest picture is that it takes, and beside which of them it takes one more: by day the water has its
+    /// narrow sum and, half that size, its wide one.
+    public var pictures: (halved: Int, aside: Int?) {
+        return look.isFlat ? (halved: 1, aside: 1) : (halved: steps, aside: blurStep)
+    }
+
     /// Whether the light is seen at all: by day it has given way to the marks close up.
     public var hasLight: Bool {
         return !look.isFlat || style.glyphOpacity < 1
@@ -178,17 +190,17 @@ public struct GlowFrame: Sendable {
         return style.glyphOpacity > 0
     }
 
-    /// Where the blend's blur has light to spread, in the pixels of its step; nil for all of it.
+    /// Where the blend's blur has light to spread, or by day the water's, in the pixels of its step; nil for all of it.
     public func blurred(_ sheet: GlowSheet) -> (across: GlowBox, down: GlowBox)? {
-        guard let blur = bloom.blur else {
+        guard let (step, radius) = look.isFlat ? (1, waterSpread.radius) : bloom.blur.map({ ($0.step, $0.radius) }) else {
             return nil
         }
-        let reach = GlowKernel(style, target: target).radius * (1 + GlowNumbers.pulseGrow)
+        let reach = Double(gathering.core.x) * (1 + GlowNumbers.pulseGrow)
         var box = GlowBox.lit(sheet.bounds, by: view.matrix, scale: share, size: size(0), reach: reach)
-        for step in 0..<blur.step {
+        for step in 0..<step {
             box = box?.halved(from: size(step), to: size(step + 1))
         }
-        return box?.blurred(size: size(blur.step), radius: blur.radius)
+        return box?.blurred(size: size(step), radius: radius)
     }
 
     // What the shaders are handed -----------------------------------------------------------------------------------------------
@@ -211,7 +223,7 @@ public struct GlowFrame: Sendable {
 
     /// How far outside the map a mark's middle may be and still reach it, pixels.
     public var reach: Int {
-        let mark = max(GlowNumbers.diamond * 1.4 * style.glyphRadius, GlowFrame.loneRadius(view.zoom), cover) * view.ratio
+        let mark = max(GlowNumbers.diamond * 1.4 * style.glyphRadius, cover) * view.ratio
         return Int((mark + look.outlineWidth * view.ratio + GlowNumbers.markEdge).rounded(.up))
     }
 
@@ -221,7 +233,12 @@ public struct GlowFrame: Sendable {
         return place(share: pixels / (pixels + 2 * Double(reach)), now: now, pulses: pulses)
     }
 
-    public var light: GlowLight {
+    /// One light as it is gathered: by day a drop of the water.
+    public var gathering: GlowLight {
+        return look.isFlat ? drop : light
+    }
+
+    var light: GlowLight {
         let kernel = GlowKernel(style, target: target)
         return GlowLight(
             core: SIMD4(Float(kernel.radius), Float(kernel.coreFalloff), Float(kernel.coreWeight), Float(kernel.hole)),
@@ -291,44 +308,18 @@ public struct GlowFrame: Sendable {
     /// The schools' marks, close up.
     public var marks: GlowMarks {
         let radius = style.glyphRadius * view.ratio
-        return marks(radius: radius, opacity: style.glyphOpacity, ring: max(1.5 * view.ratio, radius * 0.36), isRound: look.isRound)
-    }
-
-    private func marks(radius: Double, opacity: Double, ring: Double, isRound: Bool) -> GlowMarks {
         func color(_ at: Int) -> SIMD4<Float> {
             return SIMD4(SIMD3<Float>(look.colors[at].display), 1)
         }
-        let beside = SIMD2<Float>(radius / (view.size * view.ratio))
         return GlowMarks(
-            shape: SIMD4(Float(radius), Float(opacity), Float(ring), Float(look.outlineWidth * view.ratio)),
-            kind: SIMD4(isRound ? 1 : 0, beside.x, beside.y, 0),
+            shape: SIMD4(Float(radius), Float(style.glyphOpacity), Float(max(1.5 * view.ratio, radius * 0.36)), Float(look.outlineWidth * view.ratio)),
+            kind: SIMD4(look.isRound ? 1 : 0, 0, 0, 0),
             outline: SIMD4(SIMD3<Float>(look.outline.display), 1),
             color0: color(0), color1: color(1), color2: color(2), color3: color(3)
         )
     }
 
     // The app's own -------------------------------------------------------------------------------------------------------------
-
-    /// By day a school whose light the map does not show, or only as a speck, has a small round mark from far out: one closed
-    /// school has to be found on a map of the whole country, where the site's flat steps leave next to nothing of it. The
-    /// shader tells which those are, from the light itself, and draws one in company as pale as the light beside it
-    /// (`GlowCompany`). Points; it gives way as the light of one school gets as big, and there is none by night, whose light shows
-    /// every school.
-    private static let loneRadii: GlowNumbers.Stops = [(2, 2.6), (4, 2.9), (5.5, 2.9), (7, 2.4)]
-    private static let loneShown: GlowNumbers.Stops = [(5.5, 1), (7, 0.6), (9, 0)]
-
-    static func loneRadius(_ zoom: Double) -> Double {
-        return GlowCurves.at(loneRadii, zoom)
-    }
-
-    /// The mark of a school whose light is not seen; nil where there is none.
-    public var loneMarks: GlowMarks? {
-        let opacity = GlowCurves.at(GlowFrame.loneShown, view.zoom)
-        guard look.isFlat, opacity > 0 else {
-            return nil
-        }
-        return marks(radius: GlowFrame.loneRadius(view.zoom) * view.ratio, opacity: opacity, ring: 0, isRound: true)
-    }
 
     /// How far a lit school's plain dot is covered, points: its light stands in its place, as on the site, which leaves the dot
     /// out. Nought where the map has no dots yet.
@@ -392,8 +383,7 @@ public struct GlowLaying: Equatable, Sendable {
     let deep: SIMD4<Float>
 }
 
-/// The schools' marks: radius, opacity, ring's width and ink's; whether they are all round, and the radius as a share of the
-/// map's width and height; the colors.
+/// The schools' marks: radius, opacity, ring's width and ink's; whether they are all round; the colors.
 public struct GlowMarks: Equatable, Sendable {
     let shape: SIMD4<Float>
     let kind: SIMD4<Float>
@@ -410,14 +400,34 @@ public struct GlowCover: Equatable, Sendable {
     let color: SIMD4<Float>
 }
 
-/// The app's own, for few lights far out (`GlowFewness`): how far it holds, by night, and by day for the dots, for the flat light
-/// they stand for, and for a dot with no light round it; a dot's size in a group, whether each has its whole color, its size against
-/// the light's own point, and whether only the rims are drawn; at which shares of few a dot is there and the flat light is not; how
-/// much light round a dot it is kept in, and in how much no more; the ground's color.
+/// The app's own, for few lights far out (`GlowFewness`): how much stronger each of them shines by night.
 public struct GlowFew: Equatable, Sendable {
     let share: SIMD4<Float>
-    let dot: SIMD4<Float>
-    let turn: SIMD4<Float>
-    let kept: SIMD4<Float>
-    let ground: SIMD4<Float>
+}
+
+/// The app's own, the light by day as water (`GlowFrame.water`): the map's share of the pictures; a spot's standard deviation in the
+/// narrow sum, a drop's half width, a spot's in the wide sum, and the screen's pixels a point; the shore's level, how much lower for one
+/// alone, what closes a gap, how soon another kind is found; a storm's heart, how deep one alone is, how clear, how much is shown; half a
+/// point in the pictures along and down, whether they are chances, the narrowest edge between two kinds; the colors at the shore, in the
+/// middle and where it is deepest; the ground beyond the country and a lake's, each with how much of a shore it is.
+public struct GlowWater: Equatable, Sendable {
+    let place: SIMD4<Float>
+    let shape: SIMD4<Float>
+    let shore: SIMD4<Float>
+    let depth: SIMD4<Float>
+    let beside: SIMD4<Float>
+    let pale0: SIMD4<Float>
+    let pale1: SIMD4<Float>
+    let pale2: SIMD4<Float>
+    let pale3: SIMD4<Float>
+    let middle0: SIMD4<Float>
+    let middle1: SIMD4<Float>
+    let middle2: SIMD4<Float>
+    let middle3: SIMD4<Float>
+    let deep0: SIMD4<Float>
+    let deep1: SIMD4<Float>
+    let deep2: SIMD4<Float>
+    let deep3: SIMD4<Float>
+    let beyond: SIMD4<Float>
+    let lake: SIMD4<Float>
 }

@@ -56,7 +56,6 @@ enum MapNames {
     static let glowDay = "glow_day_fragment"
     static let glowDayEverywhere = "glow_day_everywhere_fragment"
     static let glowMarkVertex = "glow_mark_vertex"
-    static let glowLoneVertex = "glow_lone_vertex"
     static let glowMark = "glow_mark_fragment"
     static let glowCoverVertex = "glow_cover_vertex"
     static let glowCover = "glow_cover_fragment"

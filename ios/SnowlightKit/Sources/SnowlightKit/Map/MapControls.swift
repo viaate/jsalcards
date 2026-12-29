@@ -188,7 +188,7 @@ private struct ChanceKeyLines: View {
         ForEach(chances.steps, id: \.step) { one in
             HStack(spacing: CGFloat(MapBands.length(MapBand.keyItemGap))) {
                 Circle()
-                    .fill(Color.token(ChanceKeyLines.color(one.step)))
+                    .fill(Color.pair(MapKeyColors.mark(one.step)))
                     .frame(width: CGFloat(MapBands.length(MapBand.mark)), height: CGFloat(MapBands.length(MapBand.mark)))
                     .accessibilityHidden(true)
                 ShownLabel(one.name)
@@ -202,18 +202,6 @@ private struct ChanceKeyLines: View {
     private var posted: some View {
         ForEach(items.indices, id: \.self) { index in
             MapKeyItem(item: items[index])
-        }
-    }
-
-    /// The color of a step's lights, as the styles have it (ios/tools/export-style.mjs row 6).
-    private static func color(_ step: ChanceStep) -> Token {
-        switch step {
-        case .some:
-            return Token.chanceLo
-        case .more:
-            return Token.chance
-        case .most:
-            return Token.chanceInk
         }
     }
 }
@@ -316,31 +304,32 @@ private struct MapKeyItem: View {
 
 /// A status's mark, as the drawing's script draws it in a box of 12 (d3t/app.js `sClosed`,
 /// `sDelayed`, `sRemote`, `sEarly`): a disc, a ring, a diamond, a ring half filled. Hidden from
-/// VoiceOver: the status's name stands beside it.
+/// VoiceOver: the status's name stands beside it. Its color is the lights' (SnowlightCore's MapKeyColors).
 struct StatusMark: View {
     let status: StatusKey
 
     var body: some View {
+        let color = Color.pair(MapKeyColors.mark(status))
         GeometryReader { box in
             let unit = min(box.size.width, box.size.height) / 12
             ZStack {
                 switch status {
                 case .closed:
                     Circle()
-                        .fill(Color.token(.closed))
+                        .fill(color)
                         .frame(width: 10 * unit, height: 10 * unit)
                 case .delayed:
-                    ring(Color.token(.delayed), unit: unit)
+                    ring(color, unit: unit)
                 case .remote:
                     Rectangle()
-                        .fill(Color.token(.remote))
+                        .fill(color)
                         .frame(width: 7.35 * unit, height: 7.35 * unit)
                         .rotationEffect(Angle.degrees(45))
                 case .earlyDismissal:
-                    ring(Color.token(.early), unit: unit)
+                    ring(color, unit: unit)
                     Circle()
                         .trim(from: 0, to: 0.5)
-                        .fill(Color.token(.early))
+                        .fill(color)
                         .rotationEffect(Angle.degrees(-90))
                         .frame(width: 8.2 * unit, height: 8.2 * unit)
                 }

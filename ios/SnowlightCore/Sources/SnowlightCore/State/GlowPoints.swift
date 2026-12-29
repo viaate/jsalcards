@@ -61,9 +61,9 @@ public struct GlowSheet: Sendable {
 
     public let kind: Kind
     /// Two groups a light: its place (east and south on the world, 0 to 1, then what those leave out), then when it came in
-    /// (seconds), its status or its chance's step, and how much company it has (`GlowCompany`).
+    /// (seconds) and its status or its chance's step.
     public let packed: [SIMD4<Float>]
-    /// One group a light: how far it is one of few (`GlowFewness`), for what the app does where the site's light is not enough.
+    /// One group a light: how far it is one of few (`GlowFewness`), for what the app does by night where the site's light is not enough.
     public let few: [SIMD4<Float>]
     /// West, north, east and south of them all, on the world.
     let bounds: SIMD4<Double>
@@ -89,7 +89,6 @@ public struct GlowSheet: Sendable {
         places.reserveCapacity(packed.capacity / 2)
         var bounds = SIMD4(Double.infinity, .infinity, -.infinity, -.infinity)
         var lastBorn = GlowSheet.always
-        let company = GlowCompany(groups)
         // The groups are in the order drawn already: early under remote under delayed under closed.
         for group in groups {
             let status = Float(kind == .chances ? group.light - GlowSheet.statuses : group.light)
@@ -99,7 +98,7 @@ public struct GlowSheet: Sendable {
                 let rest = SIMD2<Float>(world - SIMD2<Double>(near))
                 let isNew = known.map { !$0.contains(group.schools[at]) } ?? false
                 packed.append(SIMD4(near.x, near.y, rest.x, rest.y))
-                packed.append(SIMD4(Float(isNew ? now : GlowSheet.always), status, company.of(world), 0))
+                packed.append(SIMD4(Float(isNew ? now : GlowSheet.always), status, 0, 0))
                 places.append(world)
                 lastBorn = isNew ? now : lastBorn
                 bounds = SIMD4(lowHalf: pointwiseMin(bounds.lowHalf, world), highHalf: pointwiseMax(bounds.highHalf, world))
@@ -116,65 +115,5 @@ public struct GlowSheet: Sendable {
         self.calm = calm
         self.bounds = bounds
         self.lastBorn = lastBorn
-    }
-}
-
-/// How far each light is from standing alone: 0 where nothing else is lit round its town, up to 1 within a storm. The app's own,
-/// for the marks by day (`GlowFrame.loneMarks`). Told by the places lit round it and not by the schools, so that a whole town
-/// closed alone is alone.
-struct GlowCompany {
-    /// The net's squares across the world, some 30 kilometers wide over the country.
-    private static let across = 1024
-    /// The light's own town: its square and those next to it. What is lit there is no company.
-    private static let town = 1
-    /// How many squares off, each way, another place still counts.
-    private static let round = 4
-    /// So many places round it, and a light is one of a storm's.
-    private static let many: Float = 6
-
-    private let company: [Int: Float]
-
-    init(_ groups: [MapLive.Drawn]) {
-        var lit = [Bool](repeating: false, count: GlowCompany.across * GlowCompany.across)
-        var squares = [Int]()
-        for group in groups {
-            for place in group.places {
-                let square = GlowCompany.square(SIMD2(mercatorXFromLng(place.lon), mercatorYFromLat(place.lat)))
-                if !lit[square] {
-                    lit[square] = true
-                    squares.append(square)
-                }
-            }
-        }
-        var company = [Int: Float](minimumCapacity: squares.count)
-        for square in squares {
-            let round = GlowCompany.count(lit, round: square, GlowCompany.round) - GlowCompany.count(lit, round: square, GlowCompany.town)
-            company[square] = min(1, Float(round) / GlowCompany.many)
-        }
-        self.company = company
-    }
-
-    /// Of a light at this place of the world.
-    func of(_ world: SIMD2<Double>) -> Float {
-        return company[GlowCompany.square(world)] ?? 0
-    }
-
-    private static func square(_ world: SIMD2<Double>) -> Int {
-        func at(_ side: Double) -> Int {
-            return min(max(Int(side * Double(across)), 0), across - 1)
-        }
-        return at(world.y) * across + at(world.x)
-    }
-
-    /// The lit squares so near to one, itself among them.
-    private static func count(_ lit: [Bool], round square: Int, _ reach: Int) -> Int {
-        let (y, x) = square.quotientAndRemainder(dividingBy: across)
-        var count = 0
-        for down in max(0, y - reach)...min(across - 1, y + reach) {
-            for along in max(0, x - reach)...min(across - 1, x + reach) where lit[down * across + along] {
-                count += 1
-            }
-        }
-        return count
     }
 }

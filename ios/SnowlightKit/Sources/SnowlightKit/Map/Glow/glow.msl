@@ -64,10 +64,28 @@ struct GlowCover {
 
 struct GlowFew {
     float4 share;
-    float4 dot;
-    float4 turn;
-    float4 kept;
-    float4 ground;
+};
+
+struct GlowWater {
+    float4 place;
+    float4 shape;
+    float4 shore;
+    float4 depth;
+    float4 beside;
+    float4 pale0;
+    float4 pale1;
+    float4 pale2;
+    float4 pale3;
+    float4 middle0;
+    float4 middle1;
+    float4 middle2;
+    float4 middle3;
+    float4 deep0;
+    float4 deep1;
+    float4 deep2;
+    float4 deep3;
+    float4 beyond;
+    float4 lake;
 };
 
 // Where each light is and what it is (State/GlowPoints.swift).
@@ -78,16 +96,11 @@ struct Packed {
     float4 what;
 };
 
-// The app's own, of the same light (State/GlowFew.swift): how far it is one of few, how much of their strength it has by night,
-// how far it is one of a group, and how much of its color its dot has. What a look and a zoom make of them is GlowFew's.
+// The app's own, of the same light (State/GlowFew.swift): the second is how much of the strength of few it has by night. What a look
+// and a zoom make of it is GlowFew's.
 struct Own {
     float4 few;
 };
-
-// How much of a light is laid down in flat steps by day: one of few is a dot instead.
-static float laid_flat(Own own, constant GlowFew &few) {
-    return 1.0 - few.share.z * smoothstep(few.turn.z, few.turn.w, own.few.x);
-}
 
 constexpr sampler smooth_sampler(coord::normalized, address::clamp_to_edge, filter::linear);
 
@@ -131,8 +144,8 @@ vertex Glint glow_light_vertex(uint id [[vertex_id]], const device Packed *light
                                const device Own *own [[buffer(3)]], constant GlowFew &few [[buffer(4)]]) {
     Packed light = lights[id];
     float2 beat = pulse(light.what.x, place);
-    // The app's own: far out one of few shines stronger by night, and by day it is a dot and gives no light.
-    float strength = (1.0 + few.share.x * own[id].few.y) * laid_flat(own[id], few);
+    // The app's own: far out one of few shines stronger by night.
+    float strength = 1.0 + few.share.x * own[id].few.y;
     float across = beat.x > 0.0 && strength > 0.0 ? 2.0 * look.core.x * beat.y : 0.0;
     int status = int(light.what.y);
     Glint out;
@@ -319,132 +332,219 @@ fragment float4 glow_night_fragment(Whole in [[stage_in]], texture2d<float> core
     return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), hidden);
 }
 
-// By day: in flat steps with a soft edge a pixel wide, in the color of the strongest status, ink on the outer edge.
-static float4 flat_light(Whole in, texture2d<float> cores, texture2d<float> spread, constant GlowLaying &look) {
-    float4 light = shown_light(in.uv, cores, spread, look);
-    float v = brightest(toned(light, look));
-    float fw = max(fwidth(v), 1e-4);
-    float4 lead = log(max(light, float4(1e-6)));
-    lead -= max(max(lead.x, lead.y), max(lead.z, lead.w));
-    float4 share = clamp(1.0 + lead / max(fwidth(lead), float4(1e-4)), float4(0.0), float4(1.0));
-    float inside = (v - look.steps.x) / fw;
-    float shown = clamp(inside + 0.5, 0.0, 1.0);
-    if (shown <= 0.0) return float4(0.0);
-    float mid = clamp((v - look.steps.y) / fw + 0.5, 0.0, 1.0);
-    float top = clamp((v - look.steps.z) / fw + 0.5, 0.0, 1.0);
-    float tone = mix(mix(look.tones.x, look.tones.y, mid), look.tones.z, top);
-    float3 hue = (look.color0.xyz * share.x + look.color1.xyz * share.y + look.color2.xyz * share.z + look.color3.xyz * share.w)
-        / max(sum(share), 1e-6);
-    float width = look.reach.z;
-    float ink = width > 0.0 ? 1.0 - clamp(inside - width + 0.5, 0.0, 1.0) : 0.0;
-    return mix(float4(hue, 1.0) * tone, float4(look.outline.xyz, 1.0), float4(ink)) * shown * look.reach.w;
+// The light by day: water ------------------------------------------------------------------------------------------------------
+
+// The app's own (State/GlowWater.swift has its numbers, ios/README.md why it is not the site's). Every lit school is a drop, and drops
+// that lie near each other run together. `near` holds the schools' light added up narrow: where it passes a level, there is the
+// shore. `wide` holds the same light spread wide: how many are lit round a place, and so how deep the water is there. Each kind of
+// light is one channel.
+
+// The thin shade under a lower right shore, and where the sun stands, against the way into the water (down is y).
+constant float3 WATER_SHADE = float3(0.06, 0.17, 0.30);
+constant float2 WATER_SUN = float2(0.55, 0.835);
+// Where few are lit the other kinds win a little sooner than closed, or one of them between two closed schools would be hidden.
+constant float4 WATER_RARE = float4(0.0, 0.16, 0.24, 0.32);
+
+static float most_of(float4 a) {
+    return max(max(a.x, a.y), max(a.z, a.w));
 }
 
-// Not over the ground beyond the country, which is read back from the map as it is drawn so far.
-fragment float4 glow_day_fragment(Whole in [[stage_in]], float4 under [[color(0)]], texture2d<float> cores [[texture(0)]],
-                                  texture2d<float> spread [[texture(1)]], constant GlowLaying &look [[buffer(0)]]) {
-    float4 light = flat_light(in, cores, spread, look);
-    bool beyond = all(abs(under.xyz - look.beyond0.xyz) < 0.75 / 255.0) || all(abs(under.xyz - look.beyond1.xyz) < 0.75 / 255.0);
-    if (beyond) return under;
-    return float4(light.xyz + under.xyz * (1.0 - light.w), under.w);
+// How many are lit round a place, from 0 for one alone to 1 for a storm's heart.
+static float many(float a, float heart) {
+    return clamp((log(1.0 + a) - log(2.0)) / (log(1.0 + heart) - log(2.0)), 0.0, 1.0);
+}
+
+// How far each kind leads the best of the others. A small spot of another kind inside a storm is found the sooner the closer the map is.
+static float4 leads(float4 near, float4 wide, constant GlowWater &look) {
+    float v = sum(wide) + 1e-9;
+    float crowd = many(v, look.depth.x);
+    float found = mix(1.15 / look.shore.x, look.shore.w, smoothstep(0.3, 0.5, crowd));
+    float4 rest = 1.0 - wide / v;
+    float4 q = log(wide + near * v * found * rest * rest + 1e-7) + WATER_RARE * (1.0 - smoothstep(0.2, 0.5, crowd));
+    return q - float4(max(max(q.y, q.z), q.w), max(max(q.x, q.z), q.w), max(max(q.x, q.y), q.w), max(max(q.x, q.y), q.z));
+}
+
+// Points from the shore, more than nought in the water: exact for one drop. `height` is nought at the shore, `slope` how it rises a point.
+static float from_shore(float height, float slope, float s2) {
+    float a = slope * s2;
+    return height > 0.0 ? sqrt(a * a + 2.0 * s2 * height) - a : height / slope;
+}
+
+static float3 deeper(float3 pale, float3 middle, float3 deep, float t) {
+    return t < 0.5 ? mix(pale, middle, float3(clamp(2.0 * t, 0.0, 1.0))) : mix(middle, deep, float3(clamp(2.0 * t - 1.0, 0.0, 1.0)));
+}
+
+// How much of a pixel and the three beside it lies on land: the map's own coast has no soft edge, and deep water shows every step of it.
+static float on_land(float land, float2 at) {
+    int2 side = int2(at) & 1;
+    float along = land + 0.5 * dfdx(land) * (side.x == 0 ? 1.0 : -1.0);
+    return land >= 1.0 ? 1.0 : clamp(along + 0.5 * dfdy(along) * (side.y == 0 ? 1.0 : -1.0), 0.0, 1.0);
+}
+
+// 1 on the country's ground and 0 beyond it and on a lake, told by the map's own color: what has any other, a dot or a road, lies on land.
+static float land_at(float3 under, constant GlowWater &look) {
+    if (all(abs(under - look.beyond.xyz) < 0.75 / 255.0)) return 1.0 - look.beyond.w;
+    return all(abs(under - look.lake.xyz) < 1.5 / 255.0) ? 1.0 - look.lake.w : 1.0;
+}
+
+// The water at a pixel. `land` is what `land_at` says of it.
+static float4 water(Whole in, float land, texture2d<float> near, texture2d<float> wide, constant GlowWater &look) {
+    float2 uv = look.place.zw + in.uv * look.place.xy;
+    float2 dx = float2(look.beside.x, 0.0), dy = float2(0.0, look.beside.y);
+    float s = look.shape.x, s2 = s * s, half_width = look.shape.y, w = look.shape.z, pixels = look.shape.w;
+    float4 N = near.sample(smooth_sampler, uv, level(0.0)), W = wide.sample(smooth_sampler, uv, level(0.0));
+    float4 Wr = wide.sample(smooth_sampler, uv + dx, level(0.0)), Wl = wide.sample(smooth_sampler, uv - dx, level(0.0));
+    float4 Wd = wide.sample(smooth_sampler, uv + dy, level(0.0)), Wu = wide.sample(smooth_sampler, uv - dy, level(0.0));
+    float n = sum(N) + 1e-9, v = sum(W) + 1e-9;
+    // The reads lie a point apart, so their difference is the slope a point.
+    float2 dv = float2(sum(Wr - Wl), sum(Wd - Wu));
+
+    // 1 inside a crowd, 0 at its outer shore; and 1 in the heart of a storm.
+    float inner = 1.0 - smoothstep(0.25, 1.3, length(dv) / v * w);
+    float crowd = many(v, look.depth.x);
+    float big = smoothstep(0.2, 0.5, crowd);
+    float heart = inner * big;
+
+    // The shore on land: small gaps inside a crowd close, and a dense group swells less at its outer side.
+    float low = look.shore.x * (1.0 - look.shore.y * (1.0 - smoothstep(1.05, 2.1, v)));
+    float x = v / look.shore.z;
+    float closes = 1.0 + inner * x / (1.0 + x / 16.0);
+    float swells = 1.0 + 0.12 * max(v - 1.0, 0.0) / (1.0 + v / 14.0) * (1.0 - inner);
+    float L = log(n * closes / (low * swells));
+    // Asked for at every pixel, for a pixel's neighbors have to answer too.
+    float share = on_land(land, in.at.xy);
+    float2 inward = float2(dfdx(inner), dfdy(inner)) * pixels;
+    // Beyond this there is nothing: half floats would draw hairs there.
+    if (n <= 1e-4) return float4(0.0);
+
+    float4 Nr = near.sample(smooth_sampler, uv + dx, level(0.0)), Nl = near.sample(smooth_sampler, uv - dx, level(0.0));
+    float4 Nd = near.sample(smooth_sampler, uv + dy, level(0.0)), Nu = near.sample(smooth_sampler, uv - dy, level(0.0));
+    float2 rises = float2(sum(Nr - Nl), sum(Nd - Nu)) / n;
+    float k = inner * x / v / ((1.0 + x / 16.0) * (1.0 + x / 16.0)) / closes;
+    if (v > 1.0) k -= 0.12 * (15.0 / 14.0) / ((1.0 + v / 14.0) * (1.0 + v / 14.0)) * (1.0 - inner) / swells;
+    float2 slope = rises + dv * k;
+    float g = length(slope) + 1e-6;
+    float D = from_shore(L, g, s2);
+    float2 toward = slope / g;
+    // Nought in the middle of a gap: the whole slope of L, with what `inner` changes by.
+    float turn = length(slope + inward * (x / (1.0 + x / 16.0) / closes + 0.12 * max(v - 1.0, 0.0) / (1.0 + v / 14.0) / swells)) * s;
+    float inside = clamp(D * pixels + 0.5, 0.0, 1.0);
+
+    // A small gap in a crowd does not open at once: it is thin water first, and all the thinner the bigger the gap gets.
+    float gap = smoothstep(0.0, 0.1, inner) * smoothstep(log(2.0), log(6.0), log(v)) * land;
+    float fills = gap * clamp(1.0 + (L - turn * turn / 4.8) / 1.5, 0.0, 1.0);
+    float even = gap * (1.0 - smoothstep(0.5, 1.5, turn));
+    float film = mix(mix(1.0, mix(smoothstep(0.0, 0.45, L), 1.0, smoothstep(0.3, 0.95, turn)), land), 1.0, gap);
+    inside = max(fills, inside);
+
+    // Beyond the coast no pool goes on: there is a school's own bead, and only where one stands at the very shore.
+    if (land < 1.0) {
+        float steep = length(rises) + 1e-6;
+        float alone = 1.0 - smoothstep(1.3, 2.1, v / pow(n, s2 / (w * w)));
+        float own = min(from_shore(log(n / (low * 1.1)), steep, s2), half_width * mix(0.5, 1.1, alone) - steep * s2);
+        inside = max(clamp(own * pixels + 0.5, 0.0, 1.0), inside * share);
+        // Its middle looks as it would on land, for what covers a lit school's plain dot has the land's color.
+        float bead = own * mix(3.0, 1.0, alone);
+        if (bead < D) {
+            D = mix(max(bead, 0.0), D, share);
+            if (share < 0.5) toward = rises / steep;
+        }
+    }
+    float dome = clamp((1.0 - exp(-2.6 * max(D, 0.0) / half_width)) / (1.0 - exp(-2.6)), 0.0, 1.0);
+    dome = mix(mix(dome, smoothstep(0.0, 1.0, L), even), 1.0, 0.7 * heart);
+
+    // How deep, and of which kind.
+    float depth, seam = 0.0;
+    float3 pale = look.pale0.xyz, middle = look.middle0.xyz, deep = look.deep0.xyz;
+    if (look.beside.z > 0.5) {
+        // Tomorrow's chances: deeper is a higher chance, never more schools.
+        float chance = (0.1 * N.x + 0.3 * N.y + 0.6 * (N.z + N.w)) / n;
+        depth = chance < 0.3 ? mix(0.2, 0.52, clamp((chance - 0.1) / 0.2, 0.0, 1.0)) : mix(0.52, 0.88, clamp((chance - 0.3) / 0.3, 0.0, 1.0));
+    } else {
+        float4 lead = leads(N, W, look);
+        float4 right = leads(Nr, Wr, look), left = leads(Nl, Wl, look), down = leads(Nd, Wd, look), up = leads(Nu, Wu, look);
+        float least = mix(0.8, look.beside.w, big) / s;
+        float4 along = right - left, across = down - up;
+        float4 width = max(sqrt(along * along + across * across), float4(least));
+        float first = most_of(lead);
+        float bend = length(float2(most_of(right) - most_of(left), most_of(down) - most_of(up)));
+        // A spot of another kind has to have a size before it has its whole color and a clear edge.
+        float sure = smoothstep(0.4, 1.3, bend * s);
+        float4 kind = clamp(0.5 + lead / (1.6 * width), float4(0.0), float4(1.0));
+        kind = mix(kind, kind * kind * (3.0 - 2.0 * kind), float4(sure));
+        kind /= max(sum(kind), 1e-6);
+        // Where two kinds meet there is a paler line, never a mixture of the two.
+        float t = first / (mix(0.6, 1.0, sure) * max(bend, least));
+        seam = exp(-t * t) * mix(0.35, mix(0.35, 0.12, sure), big);
+        float4 each = max(W, N);
+        depth = look.depth.y + (1.0 - look.depth.y) * (kind.x * many(each.x, look.depth.x) + kind.y * many(each.y, look.depth.x)
+            + kind.z * many(each.z, look.depth.x) + kind.w * many(each.w, look.depth.x));
+        pale = look.pale0.xyz * kind.x + look.pale1.xyz * kind.y + look.pale2.xyz * kind.z + look.pale3.xyz * kind.w;
+        middle = look.middle0.xyz * kind.x + look.middle1.xyz * kind.y + look.middle2.xyz * kind.z + look.middle3.xyz * kind.w;
+        deep = look.deep0.xyz * kind.x + look.deep1.xyz * kind.y + look.deep2.xyz * kind.z + look.deep3.xyz * kind.w;
+    }
+
+    // Pale at the shore and deep in the middle, with a fine clear edge and a light along the upper left shore.
+    float body = depth * mix(0.42, 1.0, dome) * (1.0 - seam);
+    float3 c = deeper(pale, middle, deep, body);
+    float rim = max(D, 0.0) / 0.55;
+    c = mix(c, deeper(pale, middle, deep, clamp(body + 0.22, 0.0, 1.0)), float3(exp(-rim * rim) * 0.45 * (1.0 - 0.6 * heart) * (1.0 - fills)));
+    float sun = dot(toward, WATER_SUN);
+    float calm = mix(1.0, 0.5 * (1.0 - inner), big);
+    float ray = (D - 0.42 * half_width) / (0.24 * half_width);
+    c = mix(c, float3(1.0), float3(exp(-ray * ray) * smoothstep(0.25, 1.0, sun) * 0.42 * calm * (1.0 - even) * (1.0 - fills)));
+    float cover = mix(0.66, 0.95, smoothstep(0.1, 0.6, body)) * look.depth.z * inside * film;
+    // Gone before a school's spot in the picture ends, or that end would be seen as an edge.
+    float shade = 0.13 * exp(-max(-D, 0.0) / 0.9) * smoothstep(-0.2, 1.0, -sun) * (1.0 - inside) * calm * land * smoothstep(-9.0, -5.5, log(n));
+    return float4(c * cover + WATER_SHADE * shade, cover + shade) * look.depth.w;
+}
+
+// The ground is read back from the map as it is drawn so far: the sea and the ground beyond the country have one color, the lakes another.
+fragment float4 glow_day_fragment(Whole in [[stage_in]], float4 under [[color(0)]], texture2d<float> near [[texture(0)]],
+                                  texture2d<float> wide [[texture(1)]], constant GlowWater &look [[buffer(0)]]) {
+    float4 laid = water(in, land_at(under.xyz, look), near, wide, look);
+    return float4(laid.xyz + under.xyz * (1.0 - laid.w), under.w);
 }
 
 // The same where the map cannot be read back.
-fragment float4 glow_day_everywhere_fragment(Whole in [[stage_in]], texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]],
-                                             constant GlowLaying &look [[buffer(0)]]) {
-    return flat_light(in, cores, spread, look);
+fragment float4 glow_day_everywhere_fragment(Whole in [[stage_in]], texture2d<float> near [[texture(0)]], texture2d<float> wide [[texture(1)]],
+                                             constant GlowWater &look [[buffer(0)]]) {
+    return water(in, 1.0, near, wide, look);
 }
 
 // The marks -------------------------------------------------------------------------------------------------------------------
-
-// How near the light is to its first step where such a mark begins to give way to it.
-constant float LONE_FROM = 0.8;
 
 struct Mark {
     float4 at [[position]];
     float across [[point_size]];
     float alpha [[flat]];
-    float tone [[flat]];
     float reach [[flat]];
     float radius [[flat]];
-    float solid [[flat]];
-    float rim [[flat]];
     int status [[flat]];
 };
 
-static Mark marked(Packed light, float alone, float tone, constant GlowPlace &place, constant GlowMarks &look) {
+vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
+                             constant GlowPlace &place [[buffer(1)]], constant GlowMarks &look [[buffer(2)]]) {
+    Packed light = lights[id];
     float2 beat = pulse(light.what.x, place);
     int status = int(light.what.y);
-    // The app's own: a school's that stands alone by day is round, whatever its status, and so is every chance's.
+    // The app's own: every chance's is round.
     bool round = look.kind.x > 0.5;
     float radius = look.shape.x * beat.y * (status == 2 && !round ? DIAMOND_SCALE : 1.0);
     float reach = radius + look.shape.w + MARK_EDGE;
-    float alpha = look.shape.y * min(beat.x, 1.0) * alone;
+    float alpha = look.shape.y * min(beat.x, 1.0);
     float across = alpha > 0.0 ? 2.0 * reach : 0.0;
     Mark out;
     out.at = placed(light, across, place);
     out.across = sprite(across);
     out.alpha = alpha;
-    out.tone = tone;
     out.reach = reach;
     out.radius = radius;
-    out.solid = 0.0;
-    out.rim = 1.0;
     out.status = round ? 4 + status : status;
     return out;
 }
 
-vertex Mark glow_mark_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]],
-                             constant GlowPlace &place [[buffer(1)]], constant GlowMarks &look [[buffer(2)]]) {
-    return marked(lights[id], 1.0, 1.0, place, look);
-}
-
-// The app's own: by day, a mark for each school that the light leaves bare on every side, or shows as no more than a speck.
-// Strong where it stands alone and has to be found by itself; in company it is as pale as the light beside it, so that the edge
-// of a storm is no louder than its middle. One of few is a dot whatever lies beside it, in the group's one size and strength,
-// and solid, so that two that meet are no darker than one; the rims of all of them are drawn first, under the dots. And it stays
-// solid until the light's own point is big enough to be seen, or it would be a pale ring with a speck in it.
-vertex Mark glow_lone_vertex(uint id [[vertex_id]], const device Packed *lights [[buffer(0)]], constant GlowPlace &place [[buffer(1)]],
-                             constant GlowMarks &look [[buffer(2)]], constant GlowLaying &laying [[buffer(3)]],
-                             const device Own *own [[buffer(4)]], constant GlowFew &few [[buffer(5)]],
-                             texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]]) {
-    float2 at = placed(lights[id], 1.0, place).xy / place.origin.zw * 0.5;
-    float v = 0.0;
-    float round = 0.0;
-    for (int i = 0; i < 8; i += 2) {
-        float2 beside = float2(0.5 + at.x, 0.5 - at.y) + float2(look.kind.y, look.kind.z) * RING[i];
-        float lit = brightest(toned(shown_light(beside, cores, spread, laying), laying));
-        v = max(v, lit);
-        round += lit * 0.25;
-    }
-    float bare = 1.0 - smoothstep(LONE_FROM, 1.0, v / laying.steps.x);
-    float still = smoothstep(few.turn.x, few.turn.y, own[id].few.x);
-    // Two side by side light one side of each other, at one zoom and not at the next, and in a group some stand so: they keep their
-    // dots, all alike. In a town closed alone there is light all round, and the site's shows it well.
-    float kept = still * max(1.0 - smoothstep(few.kept.x, few.kept.y, round / laying.steps.x), own[id].few.z);
-    float shown = max(smoothstep(0.0, 0.1, bare), kept);
-    float dot = max(few.share.y, few.share.w * max(smoothstep(0.0, 0.25, bare), kept)) * still;
-    float laid = laid_flat(own[id], few);
-    float dotted = smoothstep(0.0, 0.2, dot);
-    // The rims go as the flat light comes, or they would cut it to pieces; those of dots that are kept stay under them.
-    bool under = few.dot.w > 0.5;
-    float rim = max(1.0 - smoothstep(0.0, 0.5, laid), few.share.w * kept);
-    float tone = mix(mix(1.0, laying.tones.x, lights[id].what.z), mix(own[id].few.w, 1.0, few.dot.y), dotted);
-    Mark out = marked(lights[id], under ? dotted * rim : max(bare, dotted * few.share.w * smoothstep(0.0, 0.8, still)), tone, place, look);
-    if (dot > 0.0) {
-        // As a storm grows a dot fades into its flat light, a little smaller, and never is a speck in it; closer in it shrinks into
-        // the light's own point. A mark on bare ground stays.
-        float size = mix(1.0, few.dot.x, own[id].few.z);
-        out.radius *= mix(size * few.share.y * mix(0.7, 1.0, still), mix(1.0, size, dot), shown) * mix(1.0, few.dot.z, still);
-        out.alpha = min(out.alpha * mix(1.0, 1.0 / max(look.shape.y, 0.001), dotted), 1.0);
-        out.solid = dotted;
-        out.rim = under ? 2.0 : shown * (1.0 - dot * few.share.z) * (1.0 - few.share.w * kept);
-    }
-    return out;
-}
-
-fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]],
-                                   constant GlowFew &few [[buffer(1)]]) {
+fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord]], constant GlowMarks &look [[buffer(0)]]) {
     float2 p = (at * 2.0 - 1.0) * in.reach;
     float r = in.radius;
     float len = length(p);
@@ -462,11 +562,8 @@ fragment float4 glow_mark_fragment(Mark in [[stage_in]], float2 at [[point_coord
     float cover = look.shape.w > 0.0 ? clamp(0.5 - (d - look.shape.w), 0.0, 1.0) : fill;
     int status = in.status % 4;
     float3 color = status == 0 ? look.color0.xyz : status == 1 ? look.color1.xyz : status == 2 ? look.color2.xyz : look.color3.xyz;
-    // A rim alone, whose dot is drawn later, is white all over.
-    if (in.rim > 1.5) return float4(look.outline.xyz, 1.0) * cover * in.alpha;
-    float ground = (1.0 - in.tone) * in.solid;
-    float rim = (cover - fill) * in.rim;
-    return float4((color * in.tone + few.ground.xyz * ground) * fill + look.outline.xyz * rim, fill * (in.tone + ground) + rim) * in.alpha;
+    float rim = cover - fill;
+    return float4(color * fill + look.outline.xyz * rim, fill + rim) * in.alpha;
 }
 
 // The app's own: the ground over a lit school's plain dot, which the site leaves out.

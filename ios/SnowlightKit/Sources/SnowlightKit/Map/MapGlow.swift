@@ -309,8 +309,9 @@ final class MapGlow {
     private static func packed(_ live: MapLive, after before: GlowLit?, now: Double, on device: any MTLDevice) async -> (scene: GlowScene, plates: [GlowPlate]) {
         await Task.detached(priority: TaskPriority.userInitiated) {
             let scene = GlowScene(live, after: before, now: now)
+            let both = scene.sheets.count > 1
             let plates: [GlowPlate] = scene.sheets.compactMap { sheet in
-                GlowPlate(sheet, isOver: scene.sheets.count > 1 && sheet.kind == GlowSheet.Kind.lights, on: device)
+                GlowPlate(sheet, isOver: both && sheet.kind == GlowSheet.Kind.lights, isUnder: both && sheet.kind == GlowSheet.Kind.chances, on: device)
             }
             return (scene: scene, plates: plates)
         }.value
