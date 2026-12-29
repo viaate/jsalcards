@@ -22,7 +22,7 @@ final class GlowFewTests: XCTestCase {
                 let site = frame(zoom, look, calm: 0)
                 XCTAssertTrue(site.lift.gain == 1 && site.lift.knee == 1)
                 let few = frame(zoom, look, calm: 1)
-                let isOver = zoom >= (look == .dark ? 5.5 : 9)
+                let isOver = zoom >= (look == .dark ? 5.5 : 8.6)
                 XCTAssertEqual(few.few.share == SIMD4<Float>(0, 0, 0, 0), isOver, "\(look) \(zoom)")
                 if isOver {
                     XCTAssertTrue(few.lift.gain == 1 && few.lift.knee == 1)
@@ -158,6 +158,21 @@ final class GlowFewTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// By day a dot is solid until it is as small as the light's own point, and only then gives way to it: a dot that goes pale
+    /// while it is bigger is a ring with a speck in it. And it goes where there is light all round, not for one neighbor.
+    func testADotStaysSolidUntilTheLightsOwnPointTakesItsPlace() {
+        for zoom in stride(from: 2.0, through: 18, by: 0.05) {
+            let day = frame(zoom, .pale, calm: 1).few
+            if day.share.w < 1 {
+                XCTAssertEqual(day.dot.z, frame(18, .pale, calm: 1).few.dot.z, "\(zoom)")
+            } else {
+                XCTAssertLessThan(zoom, 8.01)
+            }
+            XCTAssertTrue(day.kept.x > 1 && day.kept.y > day.kept.x)
+        }
+        XCTAssertLessThan(frame(18, .pale, calm: 1).few.dot.z, 0.6)
     }
 
     /// One more light never counts for more than one, and none beyond the reach counts.

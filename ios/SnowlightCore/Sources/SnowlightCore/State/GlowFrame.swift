@@ -390,11 +390,12 @@ public struct GlowCover: Equatable, Sendable {
 
 /// The app's own, for few lights far out (`GlowFewness`): how far it holds, by night, and by day for the dots, for the flat light
 /// they stand for, and for a dot with no light round it; a dot's size in a group, whether each has its whole color, its size against
-/// the light's own point, and whether only the rims are drawn; at which shares of few a dot is there and the flat light is not; the
-/// ground's color.
+/// the light's own point, and whether only the rims are drawn; at which shares of few a dot is there and the flat light is not; how
+/// much light round a dot it is kept in, and in how much no more; the ground's color.
 public struct GlowFew: Equatable, Sendable {
     let share: SIMD4<Float>
     let dot: SIMD4<Float>
     let turn: SIMD4<Float>
+    let kept: SIMD4<Float>
     let ground: SIMD4<Float>
 }
