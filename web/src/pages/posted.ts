@@ -52,8 +52,8 @@ export interface UnitPosts {
   readonly today: LocalDate;
   /** By day, then in the statuses' order; empty where nothing is posted. */
   readonly posts: readonly Posted[];
-  /** Whether every school of it has a status today, and tomorrow. */
-  readonly settled: { readonly today: boolean; readonly tomorrow: boolean };
+  /** Whether every school of it has a status today, tomorrow, and on any one day it has posts for. */
+  readonly settled: { readonly today: boolean; readonly tomorrow: boolean; readonly any: boolean };
 }
 
 /** The one value they all give, or null. */
@@ -117,7 +117,11 @@ export function unitPosts(
       generatedAt: context.live.closings?.generated_at ?? '',
       today,
       posts,
-      settled: { today: all(today), tomorrow: all(nextDay(today)) },
+      settled: {
+        today: all(today),
+        tomorrow: all(nextDay(today)),
+        any: [...found.keys()].some(all),
+      },
     };
   } catch {
     // A zone or a value the formatters refuse: nothing rather than something wrong.

@@ -12,9 +12,13 @@
     <!-- waitlist:off:start -->
     <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
-    <meta property="og:title" content="%copy.share.title%" />
+    <!--
+      What a phone shows when the link is texted. The picture before this one, share-card.v1.png,
+      stays in public/: messages already sent point at it (scripts/build-share-card.mjs).
+    -->
+    <meta property="og:title" content="%copy.links.previewTitle%" />
     <meta property="og:description" content="%copy.share.description%" />
-    <meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />
+    <meta property="og:image" content="https://snowlightmap.com/share-card.v2.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <!-- The site's name for a search engine: the title says what the page is for. -->
     <script type="application/ld+json">
@@ -22,6 +26,7 @@
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "%copy.appName%",
+        "alternateName": "%copy.links.mapName%",
         "url": "https://snowlightmap.com/"
       }
     </script>
@@ -2780,11 +2785,12 @@
     <!-- waitlist:off:start -->
     <!--
       The front page's own links, in the page as it is served, so a reader with no script open
-      finds them too. The menu (ui/MenuPanel.svelte) shows these two as its last rows while it is
+      finds them too. The menu (ui/MenuPanel.svelte) shows them as its last rows while it is
       open, and puts them back here.
     -->
     <nav id="links" hidden>
       <a href="/schools/">%copy.links.schools%</a> <a href="/?how">%copy.links.how%</a>
+      <a href="/about/">%copy.links.about%</a>
     </nav>
     <!-- waitlist:off:end -->
     <!-- waitlist:on:start -->

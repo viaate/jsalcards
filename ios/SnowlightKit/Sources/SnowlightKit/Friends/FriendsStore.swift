@@ -199,6 +199,18 @@ final class FriendsStore: ObservableObject {
         }
     }
 
+    /// Another name for the person, by which the group knows them from then on; nothing is asked for the one they have.
+    func rename(as face: FriendFace, at now: Int64) async -> FriendsProblem? {
+        await inTurn {
+            guard !self.book.hasName(face) else {
+                return nil
+            }
+            return await self.act { key in FriendsBook.renaming(face, key: key) } done: { data in
+                self.take(self.book.hearing(data, at: now), nil)
+            }
+        }
+    }
+
     /// A name of the person's own for a friend. It stays on the phone.
     func name(_ friend: FriendRef, _ typed: SearchQuery) {
         take(book.naming(friend, typed), nil)
@@ -357,13 +369,28 @@ final class FriendsStore: ObservableObject {
 extension FriendFace {
     /// A name and a color by chance.
     static func byChance() -> FriendFace? {
-        FriendName(number: Int.random(in: 0..<FriendName.count)).map { name in
+        FriendName.byChance().map { name in
             FriendFace(name: name, color: Int.random(in: 0..<FriendColors.count))
         }
     }
 
-    /// The same person with another name, by chance, or with the one the server says is free.
-    func renamed(_ free: FriendName? = nil) -> FriendFace {
-        (free ?? FriendFace.byChance()?.name).map { name in FriendFace(name: name, color: color) } ?? self
+    /// Asks the server for the person's name. Where it turns down a made-up one that nobody touched, the next is asked for by
+    /// itself (`next`). Who the person is then, and why it was not done; nil where it was.
+    @MainActor func asked(_ ask: @MainActor (FriendFace) async -> FriendsProblem?) async -> (face: FriendFace, problem: FriendsProblem?) {
+        var one = self
+        while let said = await ask(one) {
+            guard let next = one.next(after: said, or: FriendName.byChance()) else {
+                return (one, said)
+            }
+            one = next
+        }
+        return (one, nil)
+    }
+}
+
+extension FriendName {
+    /// One of the made-up ones.
+    static func byChance() -> FriendName? {
+        FriendName(number: Int.random(in: 0..<FriendName.count))
     }
 }

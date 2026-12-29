@@ -101,8 +101,9 @@ describe('a page’s markup without the bytes HTML does not need (src/pages/tigh
         compared += 1;
       }
     }
-    // Twelve schools and a private one, six districts, /schools/, the state and its private schools.
-    expect(compared).toBe(3 * 22);
+    // Twelve schools and a private one, six districts, /schools/, the state and its private schools,
+    // and /about/.
+    expect(compared).toBe(3 * 23);
   });
 
   it('leaves no element open: every start tag has its own end tag', () => {
@@ -187,8 +188,8 @@ describe('a page with its head and body apart, and no class on its first lines',
       }
     }
     expect(count.own).toBeGreaterThan(15);
-    // /schools/, the state, its private schools and 404.html.
-    expect(count.list).toBe(4);
+    // /schools/, the state, its private schools, /about/ and 404.html.
+    expect(count.list).toBe(5);
   });
 });
 

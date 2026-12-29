@@ -5,15 +5,18 @@
  *
  * The checks read what MapLibre drew (queryRenderedFeatures) through the
  * handle the page sets under automation, window.snowlightMap. Street tiles
- * come from tiles.openfreemap.org, so these tests need the network.
+ * come from tiles.openfreemap.org, not from the tests' own (streets.ts), so
+ * these tests need the network, and say so when that server turns the machine
+ * away.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import sharp from 'sharp';
 
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { TILE_TRIES } from '../src/map/basemap/openfreemap';
+import { test } from './streets';
 
 declare global {
   interface Window {
@@ -42,6 +45,10 @@ const LABEL_FAMILY = /^Geist Map /;
 
 // Software WebGL and tiles from the network.
 test.describe.configure({ timeout: 120_000 });
+
+test.beforeEach(async ({ streets }) => {
+  await streets.fromOutside();
+});
 
 function watch(page: Page): string[] {
   const problems: string[] = [];
@@ -263,6 +270,7 @@ test.describe('with tiles failed on their way', () => {
   test('a street tile the network fails at first leaves no hole in the Plaza view', async ({
     page,
     context,
+    streets,
   }) => {
     const problems = watch(page);
     // The zoom 13 tiles under the Plaza, Main Street and Ward Parkway fail every try a worker
@@ -272,6 +280,7 @@ test.describe('with tiles failed on their way', () => {
       const url = route.request().url();
       const attempt = (tries.get(url) ?? 0) + 1;
       tries.set(url, attempt);
+      streets.failedHere.add(url);
       return attempt <= TILE_TRIES ? route.abort('failed') : route.continue();
     });
     await openView(page, PLAZA);

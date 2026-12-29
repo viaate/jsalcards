@@ -8,13 +8,16 @@
  *
  * The checks read what MapLibre drew (queryRenderedFeatures) through the
  * handle the page sets under automation, window.snowlightMap. Street tiles
- * come from tiles.openfreemap.org, so these tests need the network.
+ * come from tiles.openfreemap.org, not from the tests' own (streets.ts), so
+ * these tests need the network, and say so when that server turns the machine
+ * away.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
+import { test } from './streets';
 
 declare global {
   interface Window {
@@ -51,6 +54,10 @@ type Box = readonly [number, number, number, number];
 
 // Software WebGL and tiles from the network.
 test.describe.configure({ timeout: 120_000 });
+
+test.beforeEach(async ({ streets }) => {
+  await streets.fromOutside();
+});
 
 function watch(page: Page): string[] {
   const problems: string[] = [];

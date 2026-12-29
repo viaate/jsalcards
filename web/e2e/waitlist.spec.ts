@@ -1,6 +1,7 @@
 import { chromium, expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
 
+import { frontLinksCopy } from '../src/copy-front-links.ts';
 import { waitlistCopy } from '../src/copy-waitlist.ts';
 import { copy } from '../src/copy.ts';
 import { CODE_VALUE, SUBMIT_TIMEOUT_MS } from '../src/waitlist/gate.ts';
@@ -76,15 +77,20 @@ test.describe('without VITE_WAITLIST_KIT_FORM', () => {
     await expect(page.locator('#waitlist')).toHaveCount(0);
     await expect(page.locator('#lock-form')).toHaveCount(0);
     await expect(page.locator('head script[type="module"][src*="/assets/index-"]')).toHaveCount(1);
-    // The open site's own share card (index.html), never the waitlist's.
+    // What a phone shows with the open site's link (index.html), never the waitlist's.
     const meta = (selector: string) => page.locator(selector).getAttribute('content');
+    expect(await meta('meta[property="og:title"]')).toBe(frontLinksCopy.previewTitle);
+    expect(await meta('meta[property="og:description"]')).toBe(copy.share.description);
     expect(await meta('meta[property="og:image"]')).toBe(
-      'https://snowlightmap.com/share-card.v1.png',
+      'https://snowlightmap.com/share-card.v2.png',
     );
     expect(await meta('meta[name="twitter:card"]')).toBe('summary_large_image');
-    const card = await page.request.get('/share-card.v1.png');
-    expect(card.status()).toBe(200);
-    expect(card.headers()['content-type']).toBe('image/png');
+    // The picture before it is served too: messages already sent point at it.
+    for (const picture of ['/share-card.v2.png', '/share-card.v1.png']) {
+      const card = await page.request.get(picture);
+      expect(card.status(), picture).toBe(200);
+      expect(card.headers()['content-type'], picture).toBe('image/png');
+    }
     await expect(page.locator('main.stage')).toBeVisible();
     await expect(page.getByText(waitlistCopy.model)).toHaveCount(0);
     expect(await (await page.request.get('/')).text()).not.toContain(waitlistCopy.model);

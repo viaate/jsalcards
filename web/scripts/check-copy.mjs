@@ -105,6 +105,7 @@ export const COPY_MODULES = [
   'src/copy-app-privacy.ts',
   'src/copy-join.ts',
   'src/copy-front-links.ts',
+  'src/copy-about.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',
@@ -322,8 +323,14 @@ export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island', 'North D
 // Whole words by Unicode letters and digits, not just ASCII \b.
 const BEFORE = '(?<![\\p{L}\\p{N}_])';
 const AFTER = '(?![\\p{L}\\p{N}_])';
+
+/**
+ * What people call the site besides its name (src/copy-about.ts), as whole as the names above: a
+ * "Map" alone is still Title Case.
+ */
+export const SITE_NAMES = ['Snowlight Map'];
 const IOS_NAME = new RegExp(
-  `${BEFORE}(?:${[...IOS_NAMES, ...WHOLE_NAMES].join('|')})${AFTER}`,
+  `${BEFORE}(?:${[...IOS_NAMES, ...WHOLE_NAMES, ...SITE_NAMES].join('|')})${AFTER}`,
   'gu',
 );
 

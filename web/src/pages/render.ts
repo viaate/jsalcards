@@ -19,7 +19,7 @@ import type { Block } from './lines.ts';
 import { answeredDays, byCounty, countSays, firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { INDEX_PATH, SITE } from './slug.ts';
+import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
 import { tight } from './tight.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
@@ -302,8 +302,22 @@ function link(path: string, text: string): string {
 export const CRAWLERS =
   '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|yandex|baidu|meta-external/i';
 
+/**
+ * The space between the four links at the foot of a list, so all are on one line on a phone. Said
+ * on the list itself: the shared sheet's name is made from its bytes and stands on every page, so
+ * a rule for the lists alone would change all 136,000 school and district pages.
+ */
+export const LIST_GAP = '0 clamp(8px,25vw - 84px,24px)';
+
+/**
+ * The picture a phone shows with a link to the site (scripts/build-share-card.mjs), the front
+ * page's own (index.html). The one before it, share-card.v1.png, is still served: messages already
+ * sent point at it.
+ */
+export const PREVIEW_PICTURE = '/share-card.v2.png';
+
 /** A whole page. `css` is the shared style sheet's address. */
-function page(frame: Frame, css: string): string {
+export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
   const title = escapeHtml(frame.title);
   const crumbs = [
@@ -323,6 +337,12 @@ function page(frame: Frame, css: string): string {
     `<title>${title}</title>`,
     `<meta name=description content="${escapeHtml(frame.description)}">`,
     `<link rel=canonical href="${url}">`,
+    // What a phone shows when a list's link, or /about/'s, is texted. The 136,000 school and
+    // district pages go without, for the bytes. It is no change of a page (changes.ts), and the
+    // quotes stay: not every app that makes a preview reads a page as a browser does.
+    frame.app === undefined
+      ? `<meta property="og:title" content="${title}"><meta property="og:image" content="${SITE}${PREVIEW_PICTURE}"><meta name="twitter:card" content="summary_large_image">`
+      : '',
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
@@ -339,9 +359,11 @@ function page(frame: Frame, css: string): string {
           : `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
         `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         // The style sheet sets a list's footer apart; a school's and a district's page has dots.
-        `<footer>${[
+        // A list's leads to /about/ too; the 136,000 other pages leave it out, for the bytes.
+        `<footer${frame.app === undefined ? ` style="gap:${LIST_GAP}"` : ''}>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
+          ...(frame.app === undefined ? [link(ABOUT_PATH, copy.nav.about)] : []),
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
         ].join(frame.app === undefined ? ' ' : DOT)}</footer>`,
@@ -414,7 +436,8 @@ function factsSection(heading: string, facts: readonly (readonly [string, string
 
 /**
  * A section of dated lines, the chance's one plain reason where it has one, their time, and
- * `after`, a sentence on those lines; or the words pointing to the live map alone.
+ * `after`, a sentence on that chance, so none where there is no chance yet; or the words pointing
+ * to the live map alone.
  */
 function blockSection(
   heading: string,
@@ -428,7 +451,7 @@ function blockSection(
       ? `<p>${escapeHtml(missing)}</p>`
       : `<ul>${block.lines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>${
           reason === null ? '' : `<p class="reason">${escapeHtml(reason)}</p>`
-        }${updatedLine(block)}${after === null ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
+        }${updatedLine(block)}${after === null || block.waits === true ? '' : `<p class="for">${escapeHtml(after)}</p>`}`;
   return under(heading, inner);
 }
 
@@ -777,7 +800,7 @@ function smallLine(...parts: readonly (string | null)[]): string | null {
 }
 
 /** A row that opens a page: its name, a small line under it, and what stands at its right. */
-function row(path: string, name: string, small: string | null, right: string): string {
+export function row(path: string, name: string, small: string | null, right: string): string {
   return `<li><a href="${escapeHtml(path)}">${nameMarkup(name, small, right)}</a></li>`;
 }
 
@@ -785,7 +808,7 @@ function row(path: string, name: string, small: string | null, right: string): s
  * Rows in a list; "go" gives each the arrow of a row that opens another page. Safari takes a list
  * without bullets for no list, unless its role says so.
  */
-function rowList(rows: readonly string[], go: boolean): string {
+export function rowList(rows: readonly string[], go: boolean): string {
   return `<ul class="${go ? 'rows go' : 'rows'}" role="list">${rows.join('')}</ul>`;
 }
 

@@ -1,8 +1,8 @@
 # School pages
 
 On the open site, every deploy also writes one plain HTML page for each school on the map, each
-district, each state and each state's private schools, with the sitemaps, `robots.txt` and
-`/llms.txt`, so search engines and AI tools can read and index each school on its own.
+district, each state and each state's private schools, with `/about/`, the sitemaps, `robots.txt`
+and `/llms.txt`, so search engines and AI tools can read and index each school on its own.
 
 ## What is built
 
@@ -15,11 +15,12 @@ district, each state and each state's private schools, with the sitemaps, `robot
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it |
 | `/schools/<st>/names/<ab>.txt` | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt` | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap) |
+| `/about/` | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below) |
 | `/404.html` | what GitHub Pages serves for any address with no file: how to find a school (below) |
-| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map and the lists), the names search engines have read since Dec 1 |
+| `/sitemap.xml`, `/sitemaps/*.xml` | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists and `/about/`), the names search engines have read since Dec 1 |
 | `/<key>.txt` | IndexNow's key ("Telling search engines", below) |
 | `/robots.txt` | every crawler let in, the main AI crawlers by name, the sitemap |
-| `/llms.txt` | what the site is, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), the name lists and id files, and the credit request |
+| `/llms.txt` | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -34,9 +35,23 @@ Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.
 the directory gives it). Under the page's build time a person reads "The live map may be newer
 than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
 (`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
-`/llms.txt` alone (the owner's ruling of Nov 30).
+`/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
+chance come from, in general words and naming no list's owner: that question is what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
+
+While no school day is ahead in the predictions file (from a Friday's 7:30 AM until Sunday's first
+pass, on some holidays, in a break), there is no chance to say yet, and the page says when the next one
+shows, as the school's and the district's panel do: "Monday’s chance of no school shows up here on
+Sunday.", or in the winter break "Most schools are on winter break. Snow day chances are back
+Sunday, Jan 3." The words are the panel's own (`app/chance.ts` `waitsForNextDay` and `waitLine`,
+`copy-chance.ts` `chanceFormat.waiting`), said at the file's own time and with its `Updated` time
+under them, with one difference: in the hours after midnight before that first pass, a panel says
+"later today", and a page, which is read later, names the day (`dated`). Where something is
+posted for the school, its panel gives no such line and its page points to the live map; so does a
+district's page where every school of it has a status for one of its days. Where only some have, the
+page still says when the next chance shows, which stays true of the others (the panel, which lists
+them, leaves its place empty).
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -184,18 +199,32 @@ while its page said it was closed for a power outage. So the open site now has:
   district's 783 with few files. Each line is `NCES id | name | city, state | latest status ·
   Updated time | snow day chance · Updated time | page`: the very blocks the school's page shows
   (`lines.ts` `statusBlock` and `chanceBlock`, worked out once in `build.ts`), with the same
-  `Updated` times, a status of several lines joined by `; `, and where the page points to the
-  live map, its same words. They are rebuilt with every deploy, as the pages are, and are in no
-  sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
+  `Updated` times, a status of several lines joined by `; `, and where the page has no chance to
+  give, its same words: when the next one shows, or that it is on the live map. The search
+  (`api/src/search.ts`) answers with both as they are. They are rebuilt with every deploy, as the
+  pages are, and are in no sitemap. The open build of Dec 1 (directory of Oct 14, live files of that hour): 18,951 files
   (18,227 districts, 724 private keys), 41,426,295 B together; the largest 262,747 B
   (`0622710.txt`, Los Angeles Unified, 783 schools), the median district's 862 B, the largest
   private one 112,661 B. With them the site is 695,337,557 B in 166,537 files, under Pages' 1 GB.
-- **The way in for a person.** The front page's HTML holds two links (`index.html` `#links`, words
-  in `src/copy-front-links.ts`): `/schools/` and `/?how`. The menu shows those same elements as
-  its last rows. A person who opens a school's or a district's page goes on into the map. The
+- **The way in for a person.** The front page's HTML holds three links (`index.html` `#links`, words
+  in `src/copy-front-links.ts`): `/schools/`, `/?how` and `/about/`. The menu shows those same
+  elements as its last rows. A person who opens a school's or a district's page goes on into the map. The
   lists (`/schools/`, a state's, its private schools) keep everyone, wherever they came from: they
   say what is closed across a state, which the map says of no one place, and hold the button to
   `/?near`. Crawlers stay on every page (`CRAWLERS`).
+- **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
+  person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
+  count of schools; the hours the closings are read are held to `pipeline/snowlight/live/cadence.py`
+  by `web/tests/about-page.test.ts`. Its JSON-LD names the organization, with "Snowlight Map" as its
+  other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
+  block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
+  state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
+  bytes. It loads no script.
+- **The picture of a link.** `/about/` and the lists (`/schools/`, a state's, its private schools')
+  name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
+  picture of a link") under their own title, so a phone shows it when their link is texted. The
+  136,000 school and district pages do not, for the bytes. It counts as no change of a page
+  (`changes.ts`), so no lastmod moved for it.
 - **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
   `index.html`, which names no canonical address. Once the app's services start, the page has
   exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
@@ -225,9 +254,15 @@ first found the page saying something new:
 - a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
   school's page, its district's and its state's list (and the private schools'), but not for a page
   that names it only under "Near here";
-- a chance for another day. The number alone moves with every forecast and is no change;
+- a chance for another day. The number alone moves with every forecast and is no change, and nor
+  are the words in a chance's place (when the next one shows, or that it is on the live map): they
+  leave the record as it was (`lines.ts` `Block.key`), so from a Friday's chance to Monday's is one
+  change, on the Sunday, and a winter break has none until its last day, when the first chance
+  after it is there (`web/tests/pages-wait.test.ts`). A page first seen while it waits is kept as
+  having no chance yet, so its first chance counts too, also where the record starts in a break;
 - the school's or the district's own facts, by a new directory or a new standing file (its past
-  winters).
+  winters);
+- for `/about/`, its words or its count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
@@ -241,7 +276,7 @@ files' own, as before.
 
 IndexNow (https://www.indexnow.org/documentation) lets a site tell Bing and the other engines that
 take it which addresses changed, instead of waiting for their next visit. Google does not take it.
-It is off: turn it on by `"on": true` in `web/indexnow.json`, and off again the same way. The key
+It is on: turn it off by `"on": false` in `web/indexnow.json`, and on again the same way. The key
 beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
 has the site; a new key needs both changed.
 
@@ -249,10 +284,13 @@ While it is on, the build picks the addresses that changed since the last one
 (`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
 day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
 new day leaves room for a storm's closings. The pick and the day's count are kept with the record
-above before anything is sent; with no record of today, today counts as used. After the deploy,
-`scripts/indexnow.mjs` sends that pick in one request, only from the default branch's own run,
+above before anything is sent; with no record of today, today counts as used. So the first build
+after the switch is turned on sends nothing, and sending starts with the first build of the next UTC
+day, with only what changed since the build before it. After the deploy,
+`scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,
 and says in the run's notices how many it sent and what the answer was. It never tries twice and
-never fails a deploy. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
+never fails a deploy. A run started again by hand (attempt 2 and up) sends nothing: it could send
+the same addresses twice while the day counts them once. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 
@@ -309,7 +347,8 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 60 kB, 20 kB gzipped). The map's scripts are untouched,
+roots and the directory's stamp; about 62 kB, 21 kB gzipped, and `web/tests/pages-live-size.test.ts`
+keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
 cannot be reached), when the page is shown and then every 5 minutes while it is, and works the
@@ -321,9 +360,10 @@ its lines, its time and, under a chance, the sentence on which school it is for 
 name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
-of it). A line that cannot be said then (a file more than 90 minutes old) gives way to the
-words pointing to the live map, as at the build. The `<main>` of a school page carries `data-live`
-(the school's and its district's positions in the directory) for it. District pages carry no script.
+of it). Where the newer file has no school day ahead, the section says when the next chance shows,
+as the build does, and without that sentence. A line that cannot be said then (a file more than 90
+minutes old) gives way to the words pointing to the live map, as at the build. The `<main>` of a
+school page carries `data-live` (the school's and its district's positions in the directory) for it. District pages carry no script.
 Each refresh asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed
 chances file is about 673 kB gzipped, as the map's own read of it.
 
@@ -385,8 +425,8 @@ Nothing is written, and `robots.txt` stays `User-agent: *` / `Allow: /`, while t
 locked: the waitlist on (`VITE_WAITLIST_KIT_FORM`), the code screen in `web/index.html`
 (`lock-form`), a base path other than `/`, or a build without data. No page, name list, id file
 or `404.html` then (a missing address gets GitHub's own 404 page). The preview's check after the
-build fails a locked build that wrote any of them, and an open one with no `404.html` or whose
-school pages do not number the directory's schools.
+build fails a locked build that wrote any of them, and an open one with no `404.html` or
+`/about/`, or whose school pages do not number the directory's schools.
 
 ## Checking a page
 

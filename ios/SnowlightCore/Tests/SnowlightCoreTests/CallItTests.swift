@@ -942,6 +942,7 @@ final class CallItTests: XCTestCase {
         "If a closing was up for that day, flakes are locked. If our updates stop, flakes are paused.",
         "Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.",
         "The flame is your streak of right picks in a row. Skip a day and it stays.",
+        "Apple has no part in this game.",
     ]
 
     /// The rows of a book as VoiceOver reads them, and what stands beside their title.

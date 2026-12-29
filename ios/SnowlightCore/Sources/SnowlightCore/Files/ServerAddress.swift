@@ -87,6 +87,11 @@ public struct ServerCall: Equatable, Sendable {
         return friends(.put, "friends/me", body: body, key: key)
     }
 
+    /// The name the others know the person by.
+    static func friendsName(_ body: Data, key: Data) -> ServerCall? {
+        return friends(.put, "friends/name", body: body, key: key)
+    }
+
     /// Looks at the others' picks, which locks the person's own.
     static func friendsLook(_ body: Data, key: Data) -> ServerCall? {
         return friends(.post, "friends/look", body: body, key: key)
@@ -124,8 +129,8 @@ public struct ServerRefusal: Equatable, Sendable {
     let error: String
     /// How many seconds it asks to be left alone for.
     let retryAfter: Int64?
-    /// The names still free, where the one asked for is taken.
-    let free: [Int]
+    /// Made-up names still free, where the one asked for is taken.
+    let free: [String]
 
     /// Nil for bytes that are no such answer, as a page of the network's own.
     public init?(_ body: Data) {
@@ -135,7 +140,12 @@ public struct ServerRefusal: Equatable, Sendable {
         self.error = error
         retryAfter = ServerRefusal.whole(fields["retry_after"]).map { Int64($0) }
         if case .array(let names)? = fields["free"] {
-            free = names.compactMap { ServerRefusal.whole($0) }
+            free = names.compactMap { name in
+                guard case .string(let text) = name else {
+                    return nil
+                }
+                return text
+            }
         } else {
             free = []
         }

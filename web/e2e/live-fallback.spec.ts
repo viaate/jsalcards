@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Browser, BrowserContext, Page, Route } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
@@ -33,6 +33,7 @@ import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
 import { partOf, partPath } from '../src/data/open-address';
 import { partFrom } from './predictions-part';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';

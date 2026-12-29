@@ -8,7 +8,8 @@
  *   day ends (lines.ts statusBlock's key: the rows themselves, never the line that says nothing is
  *   posted, which only names another day);
  * - a chance for another day (chanceBlock's key: the day; the number alone, which moves with every
- *   forecast, is no change);
+ *   forecast, is no change), the first one after a weekend or a break included. The words in a
+ *   chance's place meanwhile (key '') are none: they turn with the calendar on every page at once;
  * - what the page says of the school or the district itself: a new directory, or past winters
  *   that a new standing file changed.
  *
@@ -21,6 +22,7 @@
 /** What a page says that counts, each part made short; null for one this build cannot say. */
 export interface PageKeys {
   readonly status: string | null;
+  /** The day of its chance; '' while it says when the next one shows. */
   readonly chance: string | null;
   readonly facts: string | null;
 }
@@ -87,7 +89,9 @@ export class PageChanges {
     const found = this.#before?.[id];
     const before = isSeen(found) ? found : null;
     const status = keys.status ?? before?.[0] ?? null;
-    const chance = keys.chance ?? before?.[1] ?? null;
+    // No chance yet leaves the last one's day as it was; where none was ever seen it is kept as
+    // none yet, so the first chance to come is news.
+    const chance = (keys.chance === '' ? null : keys.chance) ?? before?.[1] ?? keys.chance;
     const facts = keys.facts ?? before?.[2] ?? null;
     const differs = (was: string | null | undefined, is: string | null): boolean =>
       typeof was === 'string' && is !== was;

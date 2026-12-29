@@ -34,6 +34,7 @@
     "gen:types": "node scripts/gen-types.mjs",
     "lint:copy": "vitest run --root src --no-cache --exclude '**/tests/**' copy.test.ts",
     "build:icons": "node scripts/build-icons.mjs",
+    "build:share-card": "node scripts/build-share-card.mjs",
     "cards:samples": "node scripts/share-card-samples.mjs",
     "video": "node video/make.ts",
     "reels": "node video/reels.ts",

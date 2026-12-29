@@ -1033,11 +1033,12 @@ export async function createBasemap({
     markStep('map-load');
   });
   // The national view shows once every layer is on and has drawn it, the still standing in
-  // for it until then.
+  // for it until then. Sent to a link's streets meanwhile (its address read late), it shows
+  // without the ones that failed, as a map opening there does (revealWhenDrawn).
   if (opensNational) {
     onAllLayers = () => {
       const check = (): void => {
-        if (live || !viewDrawn()) return;
+        if (live || !(viewDrawn() || streetTilesFailed())) return;
         map.off('render', check);
         goLiveWhenDrawn();
       };
@@ -2198,6 +2199,10 @@ export async function createBasemap({
         console.warn(`Snowlight: ${tiles} unavailable for now`, event.error.message);
       }
       warned.add(sourceId);
+      // A tile that fails draws no frame, and MapLibre tells that the map has loaded, or come to
+      // rest, only as it draws one: what waits for that (the attribution button, the names of
+      // the states in view) would wait until the server answers or someone moves the map.
+      map.triggerRepaint();
       return;
     }
     console.error(event.error);

@@ -8,7 +8,13 @@
  * A block is left out (null), and the page points to the live map instead, when its file was
  * not read, is for another directory, is more than PREDICTIONS_FRESH_MS older than the build
  * (or stamped ahead of it), or the school has no time zone in the predictions file; the chance
- * also where the panel would show none (no entry, a day with no forecast, a day under way).
+ * also where a status posted for the school leaves no day to give one for.
+ *
+ * Where the file is read and only holds no school day ahead yet (from 7:30 AM on a Friday, through
+ * a weekend or a break), the chance's place says when the next one shows, in the words and by the
+ * rule of the panel (app/chance.ts waitsForNextDay and waitLine). They always name the day it
+ * shows, never "later today": a page is read later than it is built. They turn with the calendar on
+ * every page at once, so they are no change of a page (key '': changes.ts).
  *
  * A school's chance carries the one plain reason the panel shows under its chance (app/chance.ts
  * chanceView, its why's headline), worked out by the panel's own code from the same files (the
@@ -18,7 +24,7 @@
  * show, there is none.
  */
 
-import { chanceView, headlineDay } from '../app/chance.ts';
+import { chanceView, headlineDay, waitLine, waitsForNextDay } from '../app/chance.ts';
 import type { Names } from '../app/chance.ts';
 import type { StepsSource } from '../app/steps.ts';
 import { REASON_KEYS, STATUS_KEYS, copy } from '../copy.ts';
@@ -33,11 +39,13 @@ import {
   NO_STATUS,
   PREDICTIONS_AHEAD_MS,
   PREDICTIONS_FRESH_MS,
+  postedAny,
   sameStamp,
   schoolOutlook,
   schoolStatus,
 } from '../data/school-day.ts';
 import type { Outlook, SchoolStatus, StatusRow } from '../data/school-day.ts';
+import type { UnitPosts } from './posted.ts';
 import { parseInstant } from '../state/instant.ts';
 import { Status } from '../types/generated/index.ts';
 import type {
@@ -70,9 +78,12 @@ export interface Block {
   readonly timeZone: string;
   /**
    * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
-   * what it says, '' for none; for a chance, its day.
+   * what it says, '' for none; for a chance, its day, '' for the words in its place while the next
+   * is waited for (`waits`).
    */
   readonly key: string;
+  /** Whether it is no chance but the words in its place: when the next one shows. */
+  readonly waits?: true;
   /** A chance's chance of no school, 0 to 1. */
   readonly chance?: number;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
@@ -410,8 +421,14 @@ export function nextDay(day: LocalDate): LocalDate {
  * closings file. `school` is the school's position, or null for a district's page; `district`
  * its district's, or -1 for a private school; `unit`, who its chance section names, for a
  * school's reason, and `explain`, what finds it (reasonOf): the build gives it, the page's live
- * refresh (live.ts) does not, so its script carries none of the panel's why. `settled` is which of
- * a district's days every school of it has a status for: as in its panel, no chance is given then.
+ * refresh (live.ts) does not, so its script carries none of the panel's why. `posts` is what a
+ * district's schools have posted: as in its panel, no chance is given for a day every school of it
+ * has a status for.
+ *
+ * Where no day of the file is a school day ahead yet and no posted status decides a day, the block
+ * is when the next chance shows (`waits`), in the panels' words. As for a chance, a district's day
+ * is decided only where every school of it has a status for it: one school's early closing on a
+ * Friday takes nothing from what is true of the others.
  */
 export function chanceBlock(
   context: LiveContext,
@@ -419,7 +436,7 @@ export function chanceBlock(
   district: number,
   unit: ChanceUnit | null = null,
   explain: typeof reasonOf | null = null,
-  settled: { readonly today: boolean; readonly tomorrow: boolean } | null = null,
+  posts: Pick<UnitPosts, 'settled'> | null = null,
 ): Block | null {
   const { predictions, builtAt } = context.live;
   if (predictions === null || !sameStamp(predictions.directory, context.stamp)) return null;
@@ -444,12 +461,23 @@ export function chanceBlock(
     } else outlook = read();
     if (outlook === null) return null;
     const status = school === null ? NO_STATUS : statusAt(context, school, outlook.timeZone, at);
-    const decided = settled ?? {
+    const decided = posts?.settled ?? {
       today: status.today !== null && status.today !== 'open',
       tomorrow: status.tomorrow !== null,
     };
     const forecast = headlineDay(outlook, decided, at);
-    if (forecast === null) return null;
+    if (forecast === null) {
+      const posted = posts === null ? postedAny(status) : posts.settled.any;
+      if (posted || !waitsForNextDay(outlook, decided, at)) return null;
+      return {
+        lines: [waitLine(outlook, at, true)],
+        at,
+        generatedAt: predictions.generated_at,
+        timeZone: outlook.timeZone,
+        key: '',
+        waits: true,
+      };
+    }
     const reason =
       school === null || unit === null || explain === null
         ? null

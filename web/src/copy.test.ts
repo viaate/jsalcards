@@ -25,6 +25,7 @@ import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
+import { aboutCopy } from './copy-about';
 import { frontLinksCopy } from './copy-front-links';
 import { habitCopy } from './copy-habit';
 import { laterCopy, laterFormat } from './copy-later';
@@ -324,6 +325,10 @@ describe('house style rules', () => {
     expect(problems('In Safari, tap Share, then Add to Home Screen')).toEqual([]);
     expect(problems('Then tap Add to Home')).toContain('Title Case "Add"');
     expect(problems('Tap Shared')).toContain('Title Case "Shared"');
+    // What people call the site besides its name, whole: a map by another name is still a map.
+    expect(problems('It is also called Snowlight Map.')).toEqual([]);
+    expect(problems('Open the live Map')).toContain('Title Case "Map"');
+    expect(problems('Ask Snowlight Maps')).toContain('Title Case "Maps"');
   });
 
   it('keeps the capital of a proper noun that owns something, and only of a proper noun', () => {
@@ -3161,6 +3166,7 @@ describe('account copy (src/copy-account.ts)', () => {
     expect(accountFormat.age(90 * 60_000)).toBe('2 h');
     expect(accountFormat.age(3 * 24 * 3_600_000)).toBe('3 d');
     expect(accountFormat.action('set_status')).toBe('Set a status');
+    expect(accountFormat.action('rename_friend')).toBe('Changed a name in a friends group');
     expect(accountFormat.action('delete_friend')).toBe('Removed a person from a friends group');
     expect(accountFormat.action('delete_friend_group')).toBe('Deleted a friends group');
     expect(accountFormat.accounts(1)).toBe('1 account');
@@ -4690,6 +4696,8 @@ ${aliases}
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +
+        // The page /about/'s (src/copy-about.ts).
+        copyLeaves(aboutCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +

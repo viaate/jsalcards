@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
@@ -39,6 +39,7 @@ import type { PreviewServer } from 'vite';
 import { copy } from '../src/copy';
 import { chanceFormat } from '../src/copy-chance';
 import { pagesFormat } from '../src/copy-pages';
+import { test } from './streets';
 import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));

@@ -1,0 +1,10 @@
+# The door of the Snowlight API, https://api.snowlightmap.com: one Function that hands questions to
+# the Worker snowlight-api (api/) on the same account, without a second trip over the internet.
+# Deployed by .github/workflows/open-door.yml. See docs/open-door.md.
+name = "snowlight-open"
+pages_build_output_dir = "public"
+compatibility_date = "2026-08-01"
+
+[[services]]
+binding = "API"
+service = "snowlight-api"

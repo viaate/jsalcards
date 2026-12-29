@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContextOptions, Locator, Page, Request } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
@@ -52,6 +52,7 @@ import { format } from '../src/copy-format';
 import { seasonFormat } from '../src/copy-season';
 import { Detail } from '../src/types/generated';
 import { partFrom } from './predictions-part';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';

@@ -7,13 +7,17 @@
 //     -tour.friends make     no group, and the sheet that makes one is open
 //     -tour.friends ready    the sheet with the link of a group just made
 //     -tour.friends join     the sheet of an invitation
+//     -tour.friends refused  the same with a name typed that somebody in the group has
+//     -tour.friends rename   the group of four, and in Settings the sheet that changes the person's name is open
 //
 // It goes with a state of -tour.callit (TourCallIt.swift), whose game it is about, and shows in Settings too. On every other
 // launch of the tour there is no group, and the page has the row that starts one.
 //
 // The groups are fixtures (Fixtures/tour/tour-friends-*.json), kept in a settings store of the tour's own. Nothing is sent
 // and no key is read: a stand-in answers in the server's place, with the group of the launch, looked at once it was asked
-// to be, and with a new one where one is made or joined.
+// to be, and with a new one where one is made or joined. It takes a name as the server does, but for three: "Goalie 31" is
+// somebody's, and "Merry Badger" in the group of the invitation; and "Snowlight Staff" is nobody's to have. No other alphabet
+// than ours and no emoji is taken either.
 
 #if DEBUG
 
@@ -37,10 +41,22 @@ import SnowlightCore
     }
 
     /// The invitation the app was opened with; nil for none.
-    static let invitation: JoinLink? = TourFriends.state == "join" ? TourNetwork.invitation.flatMap { address in JoinLink(opened: address) } : nil
+    static let invitation: JoinLink? = ["join", "refused"].contains(TourFriends.state) ? TourNetwork.invitation.flatMap { address in JoinLink(opened: address) } : nil
 
     /// The name and color on the two sheets.
-    static let face: FriendFace? = FriendName(number: 497).map { name in FriendFace(name: name, color: 2) }
+    static let face: FriendFace? = FriendName(number: 497).map { name in
+        var shown = FriendFace(name: name, color: 2)
+        if TourFriends.state == "refused" {
+            shown.field.typed = "Goalie 31"
+        }
+        return shown
+    }
+
+    /// What the server said of the name; nil on most launches.
+    static let problem: FriendsProblem? = TourFriends.state == "refused" ? FriendsProblem.nameTaken(nil) : nil
+
+    /// Whether Settings opens with the sheet that changes the name.
+    static let changesName: Bool = TourFriends.state == "rename"
 
     /// The record of the made-up school of every fixture, for the name on an invitation; nil for every other school.
     static func record(of school: HomeSchool) -> SchoolRecord? {
@@ -68,19 +84,20 @@ import SnowlightCore
             words = shownTexts(in: ready)
         } else if let shown = face, let link = invitation {
             words = shownTexts(in: FriendsForm(
-                joining: link, record(of: link.school), isLost: false, isIn: false, as: shown, schools, problem: nil
+                joining: link, record(of: link.school), isLost: false, isIn: false, as: shown, schools, problem: problem
             ))
         }
         return words.map { $0.drawnString }
     }
 
-    /// The words of the section in Settings; none without a group.
+    /// The words of the section in Settings, and of the sheet over it; none without a group.
     static var section: [String] {
-        guard let seen = TourFriends.store?.book.seenAs else {
+        guard let book = TourFriends.store?.book, let seen = book.seenAs else {
             return []
         }
         let asks = FriendsAsks()
-        return [asks.title, seen, asks.leave].map { $0.drawnString }
+        let sheet: [ShownText] = changesName ? FriendFace(of: book).map { shown in shownTexts(in: FriendsForm(changing: shown, problem: nil)) } ?? [] : []
+        return ([asks.title, seen, asks.changeName, asks.leave] + sheet).map { $0.drawnString }
     }
 
     private static var state: String? {
@@ -89,10 +106,10 @@ import SnowlightCore
 
     /// The fixture of the launch's group; nil for none.
     private static let group: Data? = {
-        guard let state = TourFriends.state, state != "make", state != "join" else {
+        guard let state = TourFriends.state, !["make", "join", "refused"].contains(state) else {
             return nil
         }
-        let name = state == "ready" ? "before" : state
+        let name = ["ready", "rename"].contains(state) ? "before" : state
         guard let bytes = TourFixtures.bytes(named: "tour-friends-" + name), FriendsBook.decode(bytes) != nil else {
             Tour.note("there is no tour group of friends named " + name + ", or it does not read")
             return nil
@@ -125,6 +142,8 @@ import SnowlightCore
     @MainActor private final class StandIn {
         var key: Data?
         private var group: Data?
+        /// What the person is called since they asked for a name here.
+        private var name: String?
 
         init(group: Data?) {
             self.group = group
@@ -133,6 +152,13 @@ import SnowlightCore
 
         func answer(_ call: ServerCall) -> ServerAnswer {
             let last = call.address.lastPathComponent
+            let sent = call.body.flatMap { body in (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] }
+            if let asked = sent?["name"] as? String {
+                if let word = StandIn.refusal(of: asked, joining: last == "join") {
+                    return word
+                }
+                name = asked
+            }
             switch call.method {
             case .delete:
                 if last == "me" {
@@ -148,15 +174,31 @@ import SnowlightCore
             case .get, .put:
                 break
             }
-            guard let now = group.flatMap({ kept in StandIn.told(kept) }) else {
+            guard let now = group.flatMap({ kept in StandIn.told(kept, name) }) else {
                 return ServerAnswer.unreachable
             }
             let code = #"{"code":"K7QM2XWD9FTR","until":"2027-01-19","group":"#
             return ServerAnswer.ok(Data(code.utf8) + now + Data("}".utf8))
         }
 
-        /// A fixture as the server tells of a group: it has the word for the side picked where the phone keeps a yes or no.
-        private static func told(_ kept: Data) -> Data? {
+        /// The server's no to a name, in its words; nil for one it takes.
+        private static func refusal(of name: String, joining: Bool) -> ServerAnswer? {
+            if name == "Snowlight Staff" {
+                return ServerAnswer.refused(400, #"{"error":"name_blocked"}"#)
+            }
+            if name == "Goalie 31" || joining && name == "Merry Badger" {
+                return ServerAnswer.refused(409, #"{"error":"name_taken","free":["Wintry Eagle","Lucky Penguin","Helpful Mitten"]}"#)
+            }
+            // The last letter of the two blocks of Latin letters with accents.
+            if name.unicodeScalars.contains(where: { letter in letter.value > 0x24F }) {
+                return ServerAnswer.refused(400, #"{"error":"name_chars"}"#)
+            }
+            return nil
+        }
+
+        /// A fixture as the server tells of a group: it has the word for the side picked where the phone keeps a yes or no, and the
+        /// name the person asked for.
+        private static func told(_ kept: Data, _ name: String?) -> Data? {
             guard var group = (try? JSONSerialization.jsonObject(with: kept)) as? [String: Any], let me = group["me"] as? [String: Any],
                   let others = group["others"] as? [[String: Any]] else {
                 return nil
@@ -168,7 +210,9 @@ import SnowlightCore
                 }
                 return one
             }
-            group["me"] = sided(me)
+            var own = sided(me)
+            own["name"] = name ?? own["name"]
+            group["me"] = own
             group["others"] = others.map { friend in sided(friend) }
             return try? JSONSerialization.data(withJSONObject: group)
         }
