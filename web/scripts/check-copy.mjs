@@ -104,6 +104,7 @@ export const COPY_MODULES = [
   'src/copy-developers.ts',
   'src/copy-developers-keys.ts',
   'src/copy-developers-use.ts',
+  'src/copy-developers-try.ts',
   'src/copy-front-links.ts',
   'src/copy-answer.ts',
   'src/copy-about.ts',

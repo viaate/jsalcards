@@ -15,10 +15,11 @@ import { build } from 'vite';
 
 import { developersCopy } from '../src/copy-developers';
 import { developersKeysCopy as words } from '../src/copy-developers-keys';
+import { developersTryCopy as tryWords } from '../src/copy-developers-try';
 import { developersUseCopy as useWords } from '../src/copy-developers-use';
 import { CHANCES } from '../src/developers/use';
 import { openApiOn } from '../tools/developers-page';
-import { DEVELOPERS_API, FakeApi, SESSION } from './developers-api';
+import { DEVELOPERS_API, FakeApi, OPEN_API, SESSION, type Answer } from './developers-api';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = 'https://snowlightmap.com';
@@ -64,14 +65,39 @@ test.afterAll(() => {
   for (const dir of [shown, hidden]) if (dir !== '') rmSync(dir, { recursive: true, force: true });
 });
 
+/** The API's own examples, of made-up schools (api/test/open.test.ts). */
+const EXAMPLES = JSON.parse(
+  readFileSync(path.join(WEB, '../api/test/open-golden.json'), 'utf8'),
+) as Record<string, { readonly answer: { readonly days: readonly object[] } }>;
+const STATE = EXAMPLES['one state']?.answer ?? { days: [] };
+const GOOD: Answer = { status: 200, body: STATE };
+/** As in a school break: nothing is listed anywhere. */
+const BREAK: Answer = {
+  status: 200,
+  body: {
+    ...STATE,
+    days: STATE.days.map((day) => ({
+      ...day,
+      totals: { closed: 0, delayed: 0, remote: 0, early_dismissal: 0 },
+      districts: [],
+      schools: [],
+    })),
+  },
+};
+const CALL = `GET ${OPEN_API}/open/v1/closings?state=mi`;
+
 let api: FakeApi;
 /** What the page asked of anyone but the site and the API, and what went wrong in it. */
 let strangers: string[];
+/** What a key's question waits for before it is answered. */
+let holding: Promise<void>;
 let errors: string[];
 
 test.beforeEach(async ({ context }) => {
   api = new FakeApi();
   strangers = [];
+  holding = Promise.resolve();
+  api.open = GOOD;
   errors = [];
   await context.route('**/*', async (route) => {
     const request = route.request();
@@ -97,6 +123,25 @@ test.beforeEach(async ({ context }) => {
         request.postData() ?? '',
       );
       await route.fulfill({ status, headers, json: body });
+      return;
+    }
+    if (url.origin === OPEN_API) {
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': 'Authorization',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      };
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers });
+        return;
+      }
+      api.calls.push({
+        address: `${request.method()} ${url.href}`,
+        authorization: await request.headerValue('authorization'),
+      });
+      await holding;
+      if (api.open === 'down') await route.abort('connectionrefused');
+      else await route.fulfill({ status: api.open.status, headers, json: api.open.body });
       return;
     }
     const name = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
@@ -420,6 +465,174 @@ test('copies the first call, or marks it where the clipboard is shut', async ({
   await expect.poll(() => page.evaluate(() => getSelection()?.toString() ?? '')).toContain('curl');
 });
 
+const trying = (page: Page) => ({
+  field: page.getByLabel(developersCopy.first.tryKey, { exact: true }),
+  go: page.getByRole('button', { name: developersCopy.first.try, exact: true }),
+  said: page.locator('#tried'),
+  sent: page.locator('#try-sent'),
+});
+
+test('tries a key just made, with nothing to type', async ({ page }) => {
+  const keys = await open(page);
+  const { field, go, said, sent } = trying(page);
+  await expect(field).toBeVisible();
+  await keys.getByLabel(words.name).fill('My website');
+  await button(keys, words.make).click();
+  const key = (await page.locator('.fresh code').textContent()) ?? '';
+  await expect(field).toBeHidden();
+  await expect(page.locator('#try-fresh')).toHaveText(developersCopy.first.tryFresh);
+  await expect(page.locator('#try-cost')).toHaveText(developersCopy.first.tryCost);
+  await go.click();
+  await expect(said).toContainText(tryWords.works);
+  expect(api.calls).toEqual([{ address: CALL, authorization: `Bearer ${key}` }]);
+  // What came is folded away, and whole.
+  await expect(sent.locator('.code')).toBeHidden();
+  await sent.locator('summary').click();
+  expect(JSON.parse((await sent.locator('code').textContent()) ?? '')).toEqual(STATE);
+  // Saved and put away, the next try is with a pasted one.
+  await button(keys, words.saved).click();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue('');
+});
+
+test('tries a pasted key for someone not logged in, and keeps it nowhere', async ({
+  page,
+  context,
+}) => {
+  await open(page, false);
+  const { field, go, said } = trying(page);
+  await expect(field).toHaveAttribute('type', 'password');
+  await expect(field).toHaveAttribute('autocomplete', 'off');
+  await expect(field).toHaveAttribute('autocapitalize', 'none');
+  await expect(field).toHaveAttribute('spellcheck', 'false');
+  expect(await field.getAttribute('name')).toBeNull();
+  const key = api.newKey();
+  await field.fill(`  ${key} `);
+  await field.press('Enter');
+  await expect(said).toContainText(tryWords.works);
+  expect(api.calls).toEqual([{ address: CALL, authorization: `Bearer ${key}` }]);
+
+  const kept = await page.evaluate(async () =>
+    JSON.stringify([
+      localStorage,
+      sessionStorage,
+      document.cookie,
+      await indexedDB.databases(),
+      await caches.keys(),
+      history.state,
+      document.documentElement.outerHTML,
+    ]),
+  );
+  expect(kept).not.toContain(key);
+  expect(JSON.stringify(await context.storageState())).not.toContain(key);
+  expect(page.url()).toBe(ADDRESS);
+  // Gone and come back, also where the browser kept the page as it was.
+  await page.goto(`${SITE}/favicon-32.v2.png`);
+  await page.goBack();
+  await expect(go).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(said).toHaveText('');
+});
+
+test('says that the key works when nothing is listed', async ({ page }) => {
+  api.open = BREAK;
+  await open(page, false);
+  const { field, go, said } = trying(page);
+  await field.fill(api.newKey());
+  await go.click();
+  await expect(said).toContainText(tryWords.works);
+  await expect(said).toContainText(tryWords.nothing);
+});
+
+test('makes one call for a busy double tap', async ({ page }) => {
+  let release = (): void => undefined;
+  holding = new Promise((resolve) => (release = resolve));
+  await open(page, false);
+  const { field, go, said } = trying(page);
+  await field.fill(api.newKey());
+  await go.dblclick();
+  await go.click();
+  await field.press('Enter');
+  await expect(said).toHaveText(tryWords.asking);
+  release();
+  await expect(said).toContainText(tryWords.works);
+  expect(api.calls).toHaveLength(1);
+});
+
+test('says what is wrong with a try, and what to do', async ({ page, context }) => {
+  await open(page, false);
+  const { field, go, said, sent } = trying(page);
+  await go.click();
+  await expect(said).toHaveText(tryWords.empty);
+  await expect(field).toBeFocused();
+  await field.fill('snow_short');
+  await go.click();
+  await expect(said).toHaveText(tryWords.notWhole);
+  expect(api.calls).toEqual([]);
+
+  const key = api.newKey();
+  await field.fill(key);
+  for (const [status, error, retry_after, text] of [
+    [401, 'wrong_key', undefined, tryWords.wrong],
+    [403, 'key_stopped', undefined, words.stopped],
+    [429, 'too_fast', 23, `${tryWords.tooFast} Try again in 23 seconds.`],
+    [429, 'all_used_today', 7200, `${tryWords.dayUsed} Try again in 2 hours.`],
+    [503, 'updating', 600, `${tryWords.down} Try again in 10 minutes.`],
+    [503, 'try_again', 60, `${tryWords.down} Try again in 60 seconds.`],
+    [500, '', undefined, `${tryWords.down} Try again in a few minutes.`],
+  ] as const) {
+    api.open = { status, body: { error, message: 'As the API says it.', retry_after } };
+    await go.click();
+    await expect(said).toHaveText(text);
+    await expect(sent).toBeVisible();
+  }
+  const month = 20 * 86_400;
+  api.open = { status: 429, body: { error: 'month_used_up', retry_after: month } };
+  await go.click();
+  await expect(said).toContainText(tryWords.monthUsed);
+  await expect(said).toContainText(/You get new ones on [A-Z][a-z]{2} \d{1,2}\./u);
+
+  api.open = 'down';
+  await go.click();
+  await expect(said).toHaveText(tryWords.noAnswer);
+  await expect(sent).toBeHidden();
+  await context.setOffline(true);
+  await go.click();
+  await expect(said).toHaveText(tryWords.offline);
+  await context.setOffline(false);
+  api.open = GOOD;
+  await go.click();
+  await expect(said).toContainText(tryWords.works);
+  await expect(page.locator('body')).not.toContainText(key);
+});
+
+test('fits a narrow phone after a try, with targets for a thumb', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const name = 'Northwestern'.repeat(12);
+  api.open = { status: 200, body: { ...STATE, credit: name } };
+  await open(page, false);
+  const { field, go, said, sent } = trying(page);
+  await field.fill(api.newKey());
+  await go.click();
+  await expect(said).toContainText(tryWords.works);
+  await sent.locator('summary').click();
+  await expect(sent.locator('.code')).toBeVisible();
+  for (const each of [field, go, sent.locator('summary')])
+    expect((await each.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  expect(
+    await page.evaluate(() => {
+      const code = document.querySelector('#try-sent .code');
+      return [
+        document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        code === null ? null : code.scrollWidth - code.clientWidth,
+      ];
+    }),
+  ).toEqual([0, 0]);
+  // The try comes before the command to copy.
+  const [tap, call] = [await go.boundingBox(), await page.locator('.call').boundingBox()];
+  expect(tap?.y ?? 0).toBeLessThan(call?.y ?? 0);
+});
+
 test.describe('without a script', () => {
   test.use({ javaScriptEnabled: false });
 
@@ -430,5 +643,7 @@ test.describe('without a script', () => {
     await expect(page.locator('body')).toContainText(developersCopy.rules.safety);
     await expect(page.locator('details[open] .code')).toContainText('"closed"');
     await expect(page.locator('#copy-call')).toBeHidden();
+    await expect(page.locator('#try')).toBeHidden();
+    await expect(page.locator('.call code')).toBeVisible();
   });
 });

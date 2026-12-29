@@ -34,6 +34,7 @@ import { mapLocale } from './map/basemap/locale';
 import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { developersCopy } from './copy-developers';
 import { developersKeysCopy } from './copy-developers-keys';
+import { developersTryCopy, developersTryFormat } from './copy-developers-try';
 import { developersUseCopy } from './copy-developers-use';
 import { legalLinksCopy } from './copy-legal-links';
 import { waitlistCopy } from './copy-waitlist';
@@ -3276,6 +3277,18 @@ describe('notification copy (src/copy-notify.ts)', () => {
   });
 });
 
+describe('the sentences "Try it" puts together', () => {
+  it('keep the house style', () => {
+    const { left, again, startsOver } = developersTryFormat;
+    const texts = [
+      ...[1, 96].map(left),
+      ...[null, 1, 23, 600, 9_999].map(again),
+      startsOver('2027-02-01T00:00:00Z'),
+    ];
+    expect(allProblems(texts)).toEqual([]);
+  });
+});
+
 describe('check-copy lint', () => {
   const roots: string[] = [];
   afterAll(() => {
@@ -4676,7 +4689,7 @@ ${aliases}
     // and Flights trips' (src/copy-trips.ts), the school pages' and /?near's (src/copy-pages.ts),
     // the owner's post page's (src/copy-post.ts), the front page's links'
     // (src/copy-front-links.ts), and those of the page for developers
-    // (src/copy-developers.ts), of its keys and of the admin's part of it (src/copy-developers-*.ts).
+    // (src/copy-developers.ts), of its keys, of Try it and of the admin's part of it (src/copy-developers-*.ts).
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4702,6 +4715,7 @@ ${aliases}
         copyLeaves(developersCopy).length +
         copyLeaves(developersKeysCopy).length +
         copyLeaves(developersUseCopy).length +
+        copyLeaves(developersTryCopy).length +
         copyLeaves(daysOffCopy).length +
         copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +

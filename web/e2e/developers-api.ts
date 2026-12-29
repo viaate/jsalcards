@@ -14,6 +14,9 @@ export const SESSION = 'a'.repeat(43);
 /** A made-up account's id. */
 const SOMEONE = '0123456789abcdef'.repeat(2);
 
+/** Where a program asks, as the page prints it (tools/developers-page.ts OPEN_ROOT). */
+export const OPEN_API = 'https://api.snowlightmap.com';
+
 export interface Answer {
   readonly status: number;
   readonly body: unknown;
@@ -26,6 +29,10 @@ export class FakeApi {
   role: 'user' | 'admin' = 'user';
   /** Set, every question about keys gets this answer; 'down' lets none through. */
   no: Answer | 'down' | null = null;
+  /** What a key's question gets; 'down' lets none through. */
+  open: Answer | 'down' = { status: 200, body: null };
+  /** Every key's question so far, with what it carried. */
+  readonly calls: { readonly address: string; readonly authorization: string | null }[] = [];
   /** Every question so far, "GET /open/v1/keys". */
   readonly asked: string[] = [];
 

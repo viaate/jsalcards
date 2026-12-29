@@ -49,8 +49,11 @@ export interface KeysParts {
   readonly root: string | null;
   /** The terms' address. */
   readonly terms: string;
-  /** Called with a key while it is shown to be copied, and with null when it no longer is. */
-  readonly showing: (key: string | null) => void;
+  /**
+   * Called with a key while it is shown to be copied, and with null when it no longer is; and with
+   * whether the account's calls are counted.
+   */
+  readonly showing: (key: string | null, counted: boolean) => void;
   /** Called with a session that worked, and with null when it is over. */
   readonly loggedIn: (call: Call | null) => void;
 }
@@ -64,6 +67,14 @@ const shape = ({ calls, keys }: OwnKeys): string =>
     calls.limit,
     keys.map(({ slot, name, hint, used, stopped }) => [slot, name, hint, used, stopped]),
   ]);
+
+/** That we stopped a key, with the address to write to as a link. */
+export function stoppedLine(): (string | Node)[] {
+  const [before = '', after = ''] = words.stopped.split(CONTACT);
+  const link = make('a', '', CONTACT);
+  link.href = `mailto:${CONTACT}`;
+  return [before, link, after];
+}
 
 /** Shows the keys and follows who is logged in, until the function it returns is called. */
 export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysParts): () => void {
@@ -259,13 +270,6 @@ export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysPart
     );
   }
 
-  function stoppedLine(): HTMLElement {
-    const [before = '', after = ''] = words.stopped.split(CONTACT);
-    const link = make('a', '', CONTACT);
-    link.href = `mailto:${CONTACT}`;
-    return make('p', 'warn', before, link, after);
-  }
-
   function row(key: OwnKey): HTMLElement {
     const act = (what: Asking, text: string): HTMLButtonElement => {
       const element = button(text, 'quiet', () => {
@@ -289,7 +293,7 @@ export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysPart
         'about',
         name,
         make('p', 'small', format.about(key.hint, key.used)),
-        key.stopped ? stoppedLine() : null,
+        key.stopped ? make('p', 'warn', ...stoppedLine()) : null,
       ),
       key.stopped || what !== null
         ? null
@@ -320,7 +324,7 @@ export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysPart
 
   function render(at?: string): void {
     if (own === null) return;
-    showing(fresh?.key ?? null);
+    showing(fresh?.key ?? null, own.calls.limit !== null);
     const { calls, keys } = own;
     // One thing at a time: no new key beside one that waits to be copied, or beside a question.
     const more =
@@ -358,7 +362,7 @@ export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysPart
     setBusy(false);
     say('');
     put(signedOut);
-    showing(null);
+    showing(null, true);
     loggedIn(null);
   }
 
@@ -378,7 +382,7 @@ export function showKeys({ box, said, root, terms, showing, loggedIn }: KeysPart
         return;
       }
       own = null;
-      showing(null);
+      showing(null, true);
       put([
         make('p', 'lead', words.failed),
         button(words.again, 'button', () => {
