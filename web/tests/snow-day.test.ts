@@ -174,6 +174,15 @@ describe('what /snow-day-chance/ says', () => {
     const quiet = pageOf(EVENING, { without: ['IA'] });
     expect(topOf(quiet)[0]).toMatch(/in every state not named below\.$/u);
     expect(listOf(quiet)).toContain('Snowlight has no chance for Wed, Dec 9 yet in Iowa.');
+    // A school in Vermont has posted and the file has no chance for the others there: theirs could
+    // be higher than New Hampshire's.
+    const posted = { [WED]: [{ school: firstOf('VT'), status: 0 as const }] };
+    const one = pageOf(EVENING, { over: STORM, without: ['VT'], posted });
+    expect(topOf(one)[0]).toBe(
+      '72% is the highest snow day chance Snowlight has for Wed, Dec 9, in Elm Creek, New Hampshire.',
+    );
+    expect(listOf(one)).toContain('Vermont, Some schools have posted');
+    expect(listOf(one)).toContain(EVERY_OTHER('Wed, Dec 9'));
   });
 
   it.each([

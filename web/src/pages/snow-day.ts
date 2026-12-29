@@ -65,6 +65,8 @@ export interface DayRows {
   readonly posted: boolean;
   /** The states with no chance for the day in the file, by name. */
   readonly missing: readonly string[];
+  /** Whether any state has no chance for the day, one with something posted too: its own could be higher. */
+  readonly gaps: boolean;
   /** Whether the map has a state that is none of these. */
   readonly rest: boolean;
 }
@@ -146,6 +148,7 @@ export function snowDays(facts: SnowDayFacts): DayRows[] {
           states: rows,
           posted: posted.size > 0,
           missing,
+          gaps: all.some(([, percent]) => percent === null),
           rest: rows.length + missing.length < all.length,
         },
       ];
@@ -177,10 +180,10 @@ const topOf = ({ states }: DayRows): TopPlace | null => {
   const { percent, unit } = top;
   return { percent, name: listName(unit.name), town: unit.town, state: first.name };
 };
-const noteOf = ({ posted, states, missing }: DayRows): DayNote => ({
+const noteOf = ({ posted, states, missing, gaps }: DayRows): DayNote => ({
   posted,
   named: states.length + missing.length > 0,
-  gaps: missing.length > 0,
+  gaps,
 });
 
 /** A state's row: its name and its number, with a bar between that only repeats the number. */
