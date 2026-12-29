@@ -5,7 +5,8 @@
  * same rules hold here as in src/copy.ts, and `npm run lint:copy` reads this file as the site's copy
  * (scripts/check-copy.mjs COPY_MODULES).
  *
- * HEADING is the page's heading and its title: to change that wording, change it here alone.
+ * HEADING is the page's heading and its title: to change that wording, change it here alone. It says
+ * "snow day calculator" since those are the words people look for; no other site is meant or named.
  *
  * Its sentences follow the front page's rules (copy-answer.ts), and what both say is said there: when
  * the chances are back, "5% or less", and what Snowlight does not know. Every chance has its day by
@@ -23,7 +24,7 @@ import { format } from './copy-format.ts';
 import { pagesCopy } from './copy-pages.ts';
 
 /** The page's name: its heading, and its title before the site's name. */
-const HEADING = 'Snow day chance for tomorrow, by school and ZIP code';
+const HEADING = 'Snow day calculator: tomorrow’s chance by school or ZIP code';
 /** What a link to it says. */
 const LINK = pagesCopy.snowDays;
 
@@ -32,11 +33,11 @@ export const snowDayCopy = /* @__PURE__ */ Object.freeze({
   title: `${HEADING} | ${copy.appName}`,
   link: LINK,
   description:
-    'See the chance of a snow day for your school: find it by name, city or ZIP code. The page also shows where the chance is highest, and says how it is made.',
+    'A free snow day calculator for your school. Find it by name, city or ZIP code and see its chance of a snow day. The page also shows where the chance is highest.',
   /** Where the build has no chances it can use. */
   unknown: 'This page has no snow day chances right now. Look for your school on the live map.',
   /** Under the box: whose chance the big number is not. */
-  find: 'Each school has its own chance. Type a school, city or ZIP code, and the live map opens and looks for it.',
+  find: 'Snowlight is a free snow day calculator, and each school has its own chance. Type a school, city or ZIP code, and the live map opens and looks for it.',
   button: 'Find it',
   /** The big number of a day with no chance over LOW_CHANCE anywhere. */
   low: LOW,
