@@ -25,7 +25,7 @@ from snowlight.schemas.live import (
     local_days,
     ranges_from_indices,
 )
-from snowlight.schemas.predictions import Forecast, NoThreat, PredictionsFile
+from snowlight.schemas.predictions import ColdStartBase, Forecast, NoThreat, PredictionsFile
 from snowlight.schemas.registry import PublishedFile
 from snowlight.schemas.replays import ReplayFile, ReplayIndex, check_summary
 from snowlight.schemas.scalars import (
@@ -744,6 +744,50 @@ def test_each_part_of_the_section_can_be_left_out_but_how_it_adds_up() -> None:
     value = example("predictions")
     del _night(value)["why"]
     _refused(PredictionsFile, value, "missing")
+
+
+COLD_START: dict[str, Any] = {
+    "kind": "cold_start",
+    "points": 80,
+    "rests": "three_states",
+    "weather": "cold",
+}
+
+
+def test_an_extreme_cold_day_says_what_its_start_rests_on() -> None:
+    value = example("predictions")
+    day = value["districts"][1]["days"][1]
+    day["p_no_school"] = 0.8
+    day["why"] = {"base": COLD_START}
+    document = _parse(PredictionsFile, value)
+    forecast = document.districts[1].days[1]
+    assert isinstance(forecast, Forecast)
+    base = forecast.why.base
+    assert isinstance(base, ColdStartBase)
+    assert (base.run, base.after, base.felt, base.alert) == (None, False, None, None)
+    # What it leaves out is not in the file.
+    written = json.loads(document.to_json_bytes())["districts"][1]["days"][1]
+    assert written["why"] == {"base": COLD_START}
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        ({"alert": "winter_storm_warning"}, "by alert or by weather, one of them"),
+        ({"weather": None}, "by alert or by weather, one of them"),
+        ({"weather": "advisory"}, "never the stronger alert"),
+        ({"after": True, "run": 1}, "not one of a run with school"),
+        ({"run": 0}, "greater than or equal to 1"),
+        ({"run": 10}, "less than or equal to 9"),
+        ({"felt": "mild"}, "felt"),
+        ({"rests": "districts"}, "rests"),
+        ({"standing": "more"}, "standing"),
+    ],
+)
+def test_an_extreme_cold_day_s_start_is_checked(change: dict[str, Any], match: str) -> None:
+    ColdStartBase.model_validate(COLD_START)
+    with pytest.raises(ValidationError, match=match):
+        ColdStartBase.model_validate({**COLD_START, **change})
 
 
 def test_the_file_leaves_every_default_out() -> None:

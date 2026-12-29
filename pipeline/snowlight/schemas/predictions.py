@@ -727,6 +727,60 @@ class AfterHighBase(CompactModel):
         return self
 
 
+class ColdStartBase(CompactModel):
+    """An extreme cold warning day (``config/predict.yaml`` ``cold_start``; docs/predict.md, "Where
+    an extreme cold warning day starts"): its chance is about ``points`` in 100, and ``rests``
+    names what stands behind it. Named by the day's own ``alert`` or ``weather``: ``cold``, or the
+    stronger alert that is out for the day beside the cold warning, whose own chance is lower.
+    A kind of its own, so a reader that does not know it shows the chance with no words for
+    it."""
+
+    kind: Literal["cold_start"]
+    points: Percent
+    rests: Literal["three_states", "between", "often", "own", "winter"] = Field(
+        description=(
+            "What the start rests on. three_states: the place gets few such days, and the start is"
+            " what schools in Illinois, Ohio and Missouri did on theirs. between: it gets more, and"
+            " nobody has counted how often schools close there on such days. often: it gets many,"
+            " and the start is what schools in North Dakota did. own: the district is in North"
+            " Dakota, and the start is its own state's. winter: the state's start was set by hand"
+            " after this winter's own days."
+        )
+    )
+    run: Annotated[int, Field(ge=1, le=9)] | None = Field(
+        default=None,
+        description=(
+            "The extreme cold warning days in a row just before this one on which the district is"
+            " known to have had school (9: 9 or more), which lower the start. Absent: a first such"
+            " day, or it is not known. Never with after."
+        ),
+    )
+    after: bool = Field(
+        default=False,
+        description="The district had no school on the school day before, which raises the start.",
+    )
+    felt: Literal["part", "none", "unread"] | None = Field(
+        default=None,
+        description=(
+            "Why the start does not count in full: the morning's forecast is not cold enough for"
+            " all of it (part) or for any of it (none), or no forecast of the morning was read"
+            " (unread). Absent: it counts in full."
+        ),
+    )
+    alert: AlertKind | None = None
+    weather: CountedWeather | None = None
+
+    @model_validator(mode="after")
+    def _one_name(self) -> Self:
+        if (self.alert is None) == (self.weather is None):
+            raise ValueError("a cold start names its day by alert or by weather, one of them")
+        if self.weather == "advisory":
+            raise ValueError("an advisory is never the stronger alert beside a cold warning")
+        if self.after and self.run is not None:
+            raise ValueError("the day after a day with no school is not one of a run with school")
+        return self
+
+
 class ClassBase(CompactModel):
     """A storm-class day (advisory-sane L3): districts like this one close or go remote on
     about ``points`` in 100 of the class's days, our level for the class (from priors corrected
@@ -799,6 +853,7 @@ type Base = Annotated[
     | SimilarDaysBase
     | PooledBase
     | ClassBase
+    | ColdStartBase
     | StateRecordBase
     | DaysOffBase
     | AfterHighBase,
@@ -1372,7 +1427,10 @@ class Why(CompactModel):
         recorded = isinstance(self.base, StateRecordBase | AfterHighBase) and (
             self.base.alert is not None or self.base.weather is not None
         )
-        if not recorded and (not isinstance(self.base, ClassBase) or self.base.of != "districts"):
+        cold = isinstance(self.base, ColdStartBase)
+        if not (recorded or cold) and (
+            not isinstance(self.base, ClassBase) or self.base.of != "districts"
+        ):
             raise ValueError("why: the trial's step is only on a district's storm-class day")
         if {"said_open", "outlook"} & set(kinds):
             raise ValueError("why: no trial step on a day said open or an outlook's")

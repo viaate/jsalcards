@@ -53,6 +53,7 @@ class Said:
     before: int = 20
     warning: int = 0
     schools: int = 1
+    klass: str = ""
 
 
 def file_of(day: date, issue: Issue, rows: Iterable[CRow], morning: int | None = 1) -> CFile:
@@ -83,7 +84,20 @@ def files_of(said: Iterable[Said]) -> tuple[Files, list[Row]]:
     for day, ones in by_day.items():
         for issue in Issue:
             made = [
-                CRow(k, s.leaid, s.state, s.schools, s.now, 50, 50, 300, 0, s.warning, s.before)
+                CRow(
+                    k,
+                    s.leaid,
+                    s.state,
+                    s.schools,
+                    a=s.now,
+                    c=50,
+                    c_job=50,
+                    snow=300,
+                    ice=0,
+                    warning=s.warning,
+                    a_read=s.before,
+                    klass=s.klass,
+                )
                 for k, s in enumerate(ones)
             ]
             files[(day, issue.value)] = file_of(day, issue, made)
@@ -98,7 +112,7 @@ def files_of(said: Iterable[Said]) -> tuple[Files, list[Row]]:
     return files, rows
 
 
-def storm(state: str, day: date, closed: int, opened: int, **chance: int) -> list[Said]:
+def storm(state: str, day: date, closed: int, opened: int, **chance: Any) -> list[Said]:
     """A day's districts of one state: the first ``closed`` closed, the rest open."""
     return [
         Said(f"{state}{k:05d}", state, day, int(k < closed), **chance)
@@ -366,8 +380,8 @@ def test_a_c_file_without_both_chances_is_left_out_on_both_sides() -> None:
     files, rows = files_of([*base, *storm("NY", day, 30, 0, now=1, before=99)])
     # One stored as every C file was before Dec 22, and one of a file made before the evening phase.
     body = json.loads(trial_issue.to_bytes(files[(day, "evening")]))
-    body["columns"] = body["columns"][:-1]
-    body["districts"] = [row[:-1] for row in body["districts"]]
+    body["columns"] = body["columns"][:-2]
+    body["districts"] = [row[:-2] for row in body["districts"]]
     old = trial_issue.from_bytes(json.dumps(body).encode())
     assert not old.has_reads
     assert [r.a_read for r in old.rows] == [r.a for r in old.rows]
@@ -381,6 +395,29 @@ def test_a_c_file_without_both_chances_is_left_out_on_both_sides() -> None:
     # A stored file of today's says both.
     again = trial_issue.from_bytes(trial_issue.to_bytes(files_of(base)[0][(JAN_12, "morning")]))
     assert levels_check.has_both(again)
+
+
+def test_the_rows_of_cold_warning_days_are_left_out_where_the_file_says_so() -> None:
+    warm = [
+        *storm("NY", JAN_12, 5, 5, now=57, before=45, warning=1),
+        *storm("MN", JAN_12, 1, 9, now=25, before=10),
+    ]
+    cold = storm("IL", JAN_12, 24, 0, now=80, before=10)
+    # Made before the rows said their class: a chance over the one before reads as an advisory's.
+    assert block([*warm, *cold])["classes"]["advisory"]["rows"] == 2 * (10 + 24)
+    said = [
+        *(replace(s, klass="warning" if s.warning else "advisory") for s in warm),
+        *(replace(s, klass="cold") for s in cold),
+    ]
+    assert block(said) == block(warm)
+    assert block(said)["classes"]["cold"]["rows"] == 0
+    # The class the file says is the row's, whatever its chances.
+    same = [replace(s, klass="advisory", now=10, before=10) for s in warm[10:]]
+    assert {k: v["rows"] for k, v in block(same)["classes"].items()} == {
+        "advisory": 2 * 10,
+        "cold": 0,
+        "warning": 0,
+    }
 
 
 def test_a_day_s_class_is_read_from_the_c_file() -> None:

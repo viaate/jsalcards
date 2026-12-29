@@ -288,6 +288,9 @@ export const PROPER_NOUNS = new Set([
   // A state whose list bears out the starts raised this winter (src/copy-how.ts), as Rhode Island
   // does (WHOLE_NAMES).
   'Ohio',
+  // With Ohio and Missouri, the states whose schools' own cold warning days set the start of such a
+  // day where they are rare (src/copy-chance.ts, src/copy-how.ts).
+  'Illinois',
   // The two states the How page's test step says it does not cover (src/copy-how.ts, stage 2).
   'Alaska',
   'Hawaii',

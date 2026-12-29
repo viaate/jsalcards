@@ -23,6 +23,7 @@ ROWS: Final = {
     "The bus hour timing": "off",
     "The class levels' own learning": "on",
     "The check of the levels of Dec 22": "on",
+    "Where an extreme cold warning day starts": "on",
     "Each district's own part": "shadow",
     "Each district's own history": "on",
     "A state's own level, for the first alert day of a storm": "on",
@@ -88,6 +89,12 @@ def test_the_rows_on_the_day_after_a_closing_say_what_the_config_serves() -> Non
     floor = "The same number as the floor of a day with an alert, in other states"
     assert ROWS[floor] == ("off" if lent == "off" else "on")
     assert ROWS["A storm over the days off, in Missouri"] == days_off
+
+
+def test_the_row_on_the_cold_start_says_what_the_config_serves() -> None:
+    cold = PredictConfig.load().cold_start
+    assert cold is not None
+    assert ROWS["Where an extreme cold warning day starts"] == cold.serve
 
 
 def test_the_rows_on_the_districts_history_say_what_the_config_serves() -> None:

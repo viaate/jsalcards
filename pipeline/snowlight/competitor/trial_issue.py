@@ -51,11 +51,16 @@ FIRST_COLUMNS: Final = (
     "k", "leaid", "state", "weight", "a", "c", "c_job", "snow", "ice", "warning",
 )  # fmt: skip
 """The columns of the C files made before Dec 22, 2026 (no ``a_read``: C read ``a``)."""
-COLUMNS: Final = (*FIRST_COLUMNS, "a_read")
+READ_COLUMNS: Final = (*FIRST_COLUMNS, "a_read")
+"""The columns of the C files made before the cold start (no ``class``)."""
+COLUMNS: Final = (*READ_COLUMNS, "class")
 """A C file row's values, in order: the district's index in the file's directory edition, its
 LEAID and the LEAID's state, its eligible schools, A, C and the job's C in whole percent, the snow
-in hundredths of an inch, the ice in thousandths, 1 on a warning class, and the A that C read in
-whole percent."""
+in hundredths of an inch, the ice in thousandths, 1 on a warning class, the A that C read in
+whole percent, and the class of the day's alert (:data:`KLASSES`)."""
+KLASSES: Final = ("advisory", "warning", "cold")
+"""A row's class: ``cold`` on every day an extreme cold warning counts for, one that starts by
+``cold_start`` beside a stronger alert too."""
 GIVE_UP_AFTER: Final = timedelta(days=2)
 C_FIELDS: Final = (
     blend.Field.FREEZING_TYPE,
@@ -89,6 +94,23 @@ def key_of(day: date, issue: Issue) -> str:
     return f"{DAYS_PREFIX}{day.isoformat()}-{issue.value}.json"
 
 
+def class_of(entry: Mapping[str, Any], *, warning: bool) -> str:
+    """The class of a published day C is asked on (:data:`KLASSES`), from its base: ``cold`` where
+    an extreme cold warning's start or its class counts, ``warning`` as C reads it, else
+    ``advisory``."""
+    base = entry["why"]["base"]
+    named = (base.get("kind"), base.get("weather"), base.get("alert"))
+    if named[0] == trial.COLD_START or named[1] == "cold" or named[2] == "extreme_cold_warning":
+        return "cold"
+    return "warning" if warning else "advisory"
+
+
+def starts_cold(entry: Mapping[str, Any]) -> bool:
+    """Whether a published day starts at the cold start (docs/predict.md, "Where an extreme cold
+    warning day starts"). No pass puts C's step on such a day, so what C shows there is A."""
+    return bool(entry["why"]["base"].get("kind") == trial.COLD_START)
+
+
 class TrialFileError(ValueError):
     """A trial file that does not read."""
 
@@ -109,6 +131,9 @@ class CRow:
     warning: int
     a_read: int
     """The A that C read (:func:`reads_for`)."""
+    klass: str = ""
+    """One of :data:`KLASSES`; empty in a row of a file made before the column (and in one such a
+    file is stored again as)."""
 
     def values(self) -> list[Any]:
         """The row as stored, in :data:`COLUMNS` order."""
@@ -124,6 +149,7 @@ class CRow:
             self.ice,
             self.warning,
             self.a_read,
+            self.klass,
         ]
 
 
@@ -183,24 +209,28 @@ def to_bytes(found: CFile) -> bytes:
 
 
 def from_bytes(data: bytes) -> CFile:
-    """A stored C file (one made before Dec 22, 2026 has no ``a_read``: C read its ``a``).
+    """A stored C file (one made before Dec 22, 2026 has no ``a_read``: C read its ``a``; one made
+    before the cold start has no ``class``).
 
     Raises:
-        TrialFileError: it does not read, or its columns are not :data:`COLUMNS` or
-            :data:`FIRST_COLUMNS`.
+        TrialFileError: it does not read, or its columns are not :data:`COLUMNS`,
+            :data:`READ_COLUMNS` or :data:`FIRST_COLUMNS`.
     """
     try:
         body = json.loads(data)
         if not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION:
             raise TrialFileError("the C file does not read: not an object of this schema")
         columns = tuple(body["columns"])
-        if columns not in {COLUMNS, FIRST_COLUMNS}:
+        if columns not in {COLUMNS, READ_COLUMNS, FIRST_COLUMNS}:
             raise TrialFileError(f"the C file holds columns {body['columns']!r}")
         rows = []
         for item in body["districts"]:
             if len(item) != len(columns):
                 raise TrialFileError("a C row does not hold every column")
             k, leaid, state, weight, a, c, c_job, snow, ice, warning = item[: len(FIRST_COLUMNS)]
+            klass = str(item[-1]) if columns == COLUMNS else ""
+            if klass and klass not in KLASSES:
+                raise TrialFileError(f"a C row holds the class {klass!r}")
             rows.append(
                 CRow(
                     int(k),
@@ -213,7 +243,8 @@ def from_bytes(data: bytes) -> CFile:
                     int(snow),
                     int(ice),
                     int(warning),
-                    int(item[-1]) if columns == COLUMNS else int(a),
+                    int(a) if columns == FIRST_COLUMNS else int(item[len(FIRST_COLUMNS)]),
+                    klass,
                 )
             )
         morning = body["morning"]
@@ -231,7 +262,7 @@ def from_bytes(data: bytes) -> CFile:
             served=str(body["served"]),
             rows=tuple(rows),
             passed=None if body.get("pass") is None else dict(body["pass"]),
-            has_reads=columns == COLUMNS,
+            has_reads=columns != FIRST_COLUMNS,
         )
     except (KeyError, TypeError, ValueError) as error:
         if isinstance(error, TrialFileError):
@@ -858,8 +889,8 @@ def _step_faults(
     record: PassRecord, entries: Mapping[int, Mapping[str, Any]], lined: set[int]
 ) -> list[dict[str, Any]]:
     """The file's steps against its record (no blend read): where it says C was served, a step
-    on a held district, a served C with no step, or a step that is not the record's C; where it
-    says A, any step."""
+    on a held district or on a day that starts at the cold start, a served C with no step, or a
+    step that is not the record's C; where it says A, any step."""
     faults: list[dict[str, Any]] = []
     if record.served != "C":
         return [{"why": "a step on a file the record says served A"}] if lined else []
@@ -871,6 +902,9 @@ def _step_faults(
         if k in record.held:
             if step != 0:
                 faults.append({"k": k, "a": a, "c": c, "why": "a step on a held district"})
+        elif starts_cold(entry):
+            if step != 0:
+                faults.append({"k": k, "a": a, "c": c, "why": "a step on a cold start day"})
         elif c != a and step == 0:
             faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
         elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
@@ -1036,7 +1070,8 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     any_served = False
     # Made while the job's own switch state said C (stage 3, DECISIONS3): every row scores what
     # the file showed (C with its step, A where it was held or not stepped), whatever the record
-    # says or if it is missing; before a switch, nothing changes (C the job computes).
+    # says or if it is missing; before a switch, C the job computes. A day that starts at the cold
+    # start scores what the file showed on either side of a switch: no pass steps it.
     under_c = switched_at(setup.history, made, day)
     for (k, act, leaid, state, s, i, w), cj in zip(keep, c_job.tolist(), strict=True):
         shown = round(float(entries[k]["p_no_school"]) * 100)
@@ -1049,12 +1084,13 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
                 state=state,
                 weight=w,
                 a=round(act.a * 100),
-                c=shown if lined or under_c else seen.get(k, int(cj)),
+                c=shown if lined or under_c or starts_cold(entries[k]) else seen.get(k, int(cj)),
                 c_job=int(cj),
                 snow=round(s * 100),
                 ice=round(i * 1000),
                 warning=int(act.warning),
                 a_read=reads[k],
+                klass=class_of(entries[k], warning=act.warning > 0),
             )
         )
     return CFile(

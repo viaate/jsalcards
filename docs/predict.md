@@ -29,8 +29,9 @@ they go on changing there. The table only sums up: the section named in a row ho
 |---|---|---|---|---|
 | The trial, C ("The trial on the passes"; docs/competitor.md, "The rule") | off, switches itself | 8 closing storms (4 so far), 2 of them in Missouri (1), 300 closed district-days (403, met), better than the chance without it on all 8 measures (3), and since Dec 22 a gain on 5 storms of the fair board (0). Then state by state: 3 alert days of its own (no state has more than 2) and a state key of +1.0 or less. Missouri (+3.3), Kentucky (+2.3), Michigan (+2.0), Arkansas (+1.7) and Illinois (+1.4) are over that and held, so a switch would change nothing there | its rule, in the competitor job; `serve` in `config/trial.yaml` can only stop it | none set: it is asked again after every finished school day |
 | The bus hour timing ("The live switch") | off, switches itself | 8 dates on which it moves a chance (0), over 10 date-classes (0), 3 states (0) and 300 rows (0), then 3 confident looks in a row (0) | the live switch, in `predict read-labels` | none set: the first storm morning with labels |
-| The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
+| The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0; of the cold days only true first ones that felt like -5 F or colder count). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
+| Where an extreme cold warning day starts ("Where an extreme cold warning day starts") | on: 80% where such days are rare, 9% where the place gets many and in North Dakota, a line between. One line takes it back (`cold_start.serve: "off"`) | 100 known district-days on true first days in one state (none yet). Under 30% with no school where we said 50% or more, or over 70% where we said 30% or less, and that state's start is set by hand the same day | the lead, by the line `cold start:` of `predict learn` | each school day with a cold warning, Jan 4 to Mar 31, 2027 |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
 | Each district's own history ("Each district's own history") | on: it moves the snow and ice alert days from Mon Jan 4, 2027 on, a raise at half strength, the rest at a half or a quarter. Taking it back is a revert of its commit | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
 | A state's own level, for the first alert day of a storm ("A state's own level") | on for the first day of a storm: Ohio's advisory days, North Dakota's advisory and storm warning days. Taking it back is a revert of its commit | Nothing there: their check says better. Every other state and class: a check that says so | the lead | none set |
@@ -248,7 +249,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
 ("Missouri's alert days from its own record").
 
 - **Classes** (`live_score.classes`): `advisory` (winter weather, freezing rain and lake effect
-  snow advisories, and the day after a closing under one), `cold` (extreme cold warnings),
+  snow advisories, and the day after a closing under one), `cold` (extreme cold warnings; since
+  Dec 29, 2026 such a day starts by how many of them the place gets a winter, "Where an extreme cold
+  warning day starts", and its class level is what it keeps where it does not feel cold),
   `warning` (winter storm, lake effect snow, ice storm, blizzard and tropical warnings: one
   level until a kind has 5 live dates).
 - **The level** is `E_e[sigmoid(alpha + o + e)]`, the mean over a market-day effect `e ~ N(0,
@@ -481,8 +484,8 @@ Missouri's own record in place of the class's level, with no standing and no reg
      `s` with the fewest closures, then one downward shift of every class's log-odds, the least
      that brings it to 6. The levels of Dec 22 need it with no live label: on the served path
      (18,227 deployed districts, county exposure and region deltas included) advisory 25% and
-     warning 57% cap 88 districts. Before it was none; advisory 21% and warning 71% would cap
-     150, advisory 15% and warning 85% 336.
+     warning 57% cap 88 districts, and 118 with the cold starts of Dec 29, 2026. Before it was none;
+     advisory 21% and warning 71% would cap 150, advisory 15% and warning 85% 336.
   3. *The registered national steps.* While a national clause fails (advisory mean at most 1.0
      and p99 at most 3.0, advisory and warning mean at most 2.0), the districts with the most
      implied closures take one more step each toward their level, in that order, until it
@@ -494,9 +497,15 @@ Missouri's own record in place of the class's level, with no standing and no reg
      prior)`, `w` down from 1 in the pull's steps until the clauses pass (advisory alone; with
      the advisory and warning clause, warning too). The priors pass, so a live update cannot
      serve an implausible nation; this is Addendum A item 4's fallback, taken earlier. On
-     today's exposure the national steps never act (pulled 0 at every raised level tried):
-     this shrink does that work, and the advisory-mean clause holds the advisory reference
-     level to about 29% at most (an advisory raised to 35%, 40% or 52% serves at 28.5% to 28.7%).
+     today's exposure and starts, an advisory level that live storms teach alone is held to about
+     29.5% this way (the p99 clause; one taught 30% to 40% serves at 29.0% to 29.7%). Warnings
+     taught with it, or alone, reach the advisory and warning clause: there about 7,550 districts
+     over their class levels take national steps down to them, three or four steps more with every
+     tenth of a point the advisory level is taught (a state far over that level comes down by up to
+     about 13 points on the way, 44% to 31%), and past that both levels are held near 30% and 68%,
+     or warnings alone near 79%.
+  The three national clauses are asked with room for what serves on top of the levels ("Room under
+  the national limits", below), so what is served holds them too.
   Every clause is judged on the chances **as published** (to the hundredth, with the 1% floor),
   never only on the raw ones: rounding adds up to half a hundredth of a class's days a winter,
   so a capped district rounded up would be served over 6 (at advisory 21% and warning 71%, 97
@@ -505,10 +514,12 @@ Missouri's own record in place of the class's level, with no standing and no reg
   steps check the published chances throughout; the log line and `anchor.json` report the
   published figures, which publishing then keeps.
   The pass logs `predict: anchor plausibility: advisory mean 0.79 p99 2.52, advisory and warning
-  mean 1.64, most 5.99; pulled 0, capped 88, shrunk 0` (districts pulled and capped, classes
+  mean 1.64, most 6.00;
+  pulled 0, capped 118, shrunk 0` (districts pulled and capped, classes
   shrunk) for every serving model it builds (the outlook's too, and the one at the levels before
   Dec 22, its line opening `earlier levels:`), warns (an Actions annotation) where more
-  districts are capped than `serve.capped_most` (100, the limit the levels were admitted under),
+  districts are capped than `serve.capped_most` (120; 100, the limit the levels were admitted
+  under, until the cold starts of Dec 29, 2026),
   a class is shrunk or a clause still fails, and writes it to `anchor.json` (`plausibility`:
   before and after, pulled, capped, rounds, failing, shrunk, the served levels). Those are
   today's numbers on the served path with no live label, all as published. Until Dec 22, 2026
@@ -632,8 +643,9 @@ Missouri's own record in place of the class's level, with no standing and no reg
   the cap and the class shrink beyond the registered pull are kept as the G6 backstop on
   published chances, acting only when a published value would break G6 (with them the
   effective ceiling of about 29% on the advisory reference level), and the log line counts
-  pulled, capped and shrunk (since Dec 22, 2026 the cap acts on 88 districts at every build, and
-  the pass warns past `serve.capped_most`, 100); (2) the plug-in level serves (registered), the
+  pulled, capped and shrunk (since Dec 22, 2026 the cap acts at every build, on 88 districts then
+  and 118 since Dec 29, and the pass warns past `serve.capped_most`, 120); (2) the plug-in level serves
+  (registered), the
   predictive mean (0.1146 then, 0.2644 now) is reported, not served, and L4's frozen scorer judges
   calibration, its shrink fallback acting on misfit; (3) no re-centring on the day-weighted mean now
   (8.6% over the advisory days districts got was near 1 in 10; 22.0% since Dec 22), L4 reports the
@@ -919,14 +931,60 @@ Three guards keep the average true:
 - G6 is checked again on the adjusted chances as published (to the hundredth, with the floor),
   averaged over each district's days and mornings (a class's at its highest situation's): a
   district whose days would then come to more than 6 closures a winter (and more than at its
-  class levels) is not adjusted at all. On the committed files no district is.
+  class levels) is not adjusted at all. At the levels of Dec 22 that is 3 districts (none before).
 - Then every G6 clause is asserted on those adjusted means in `build_model` (PHYS-R3-S3, the
   lead's ruling of Nov 1): the national advisory mean (at most 1.0) and p99 (3.0), the advisory
-  and warning mean, and the most of any district. A clause that fails, where the adjustment
-  makes it worse than the class levels do, turns the adjustment off for every district (the
-  class levels serve) and the pass warns: `predict: forecast adjustment plausibility: advisory
-  mean 0.310 p99 0.876, ... FAILS advisory_mean: the class levels serve, no adjustment`. Every
-  pass logs the line. Tests cover both paths.
+  and warning mean, and the most of any district. Where a clause fails, and the adjustment makes
+  it worse than the class levels do, as few districts as it takes stay at their class levels
+  (`serve._hold_back`): those whose closures a winter the adjustment raises the most go first,
+  alike in the directory's order, and where only the p99 fails, those over it before any other.
+  Every other district keeps the forecast. Until Dec 28, 2026 such a clause turned the adjustment
+  off for every district. The pass warns: `predict: forecast adjustment plausibility: advisory
+  mean 0.998 ...; 412 more held back at them for the national limits`. Should a clause fail even so
+  (it cannot by its own rule: with every raised district held, none comes to more than the class
+  levels do), every district stays at its class level and the line says `FAILS advisory_mean: the
+  class levels serve, no adjustment`. Every pass logs the line. Tests cover all three.
+
+**Room under the national limits** (Dec 28, 2026). The anchor lowers the class levels to a national
+limit until they just pass. Whatever serves on top of them then came out a hair over it, and that
+hair took the forecast from all 18,227 districts at once. So the national clauses are asked with
+what serves on top already counted (`anchor.OnTop`, `serve._on_top`):
+
+- *The forecast*: 0.002 a day (`forecast_adjust.ROUNDED`) on every advisory and warning day. A
+  district's usual snow is solved to its class level exactly; only publishing in hundredths moves
+  its average, by half a hundredth at most, and over the country the ups and downs nearly cancel.
+  Tried at 56 pairs of levels, advisory 5% to 60% with warning 30% to 96%: at most +0.0007 an
+  advisory day and +0.0010 a warning day, and +0.017 on the p99, where the room is about 0.03.
+- *A state's own record* (Missouri's alert days): each class at the higher of its first days'
+  chance and its share over all its days, where that is over the class level. It adds about 0.02
+  closings a winter to the country's advisory and warning mean.
+- *A state's own level* (`serve._levels_at_most`): each class it is switched on for, at the class
+  levels before any room is made and before any cold start, where it is over them. Ohio's advisory
+  days add about 0.04. Each
+  district's own part needs no room of its own: it leaves every state's average where it was, to a
+  tenth of a point, and the forecast's room holds many times what it adds.
+
+With today's levels no clause is near its limit and the room changes no byte. Near a limit it costs
+the class levels a little. Both taught together from there up to 45% and 95%, the advisory level
+ends 0.6 of a point lower on average and 1.0 at most, the warning level 1.3 and 2.6. Warnings taught
+alone, up to 95%, end 2 points lower on average (81% serves at 79%) and 4 at most. Levels
+no pull can bring under a limit with the room (the registered starts themselves would have to be
+over it) are asked without the states' own levels, then without the records, then without any, and
+the guard above does the rest. The log's `anchor plausibility` line says `held with room for the
+forecast and the states' records:` and the three figures the clauses were asked on, where a class
+was lowered or a district took a national step.
+
+**Where cold days start stays out of it** (Dec 29, 2026). The national clauses are about advisories
+and warnings, and the way to a limit goes in coarse steps. So they are settled first as if every cold
+day were at its class level (`Anchor.without_line`), and the rates with the cold starts take that
+result over: the same classes lowered, the same districts stepped down (`Anchor.rates`, `settled`).
+Only then the limit of 6 closings a winter reads the cold starts. Without this, the few districts
+that limit holds lower left room for the others, and the steps to a national limit came out
+elsewhere: with an advisory day taught 38% and a warning day 62%, nearly all of the 18,227 districts
+got other advisory and warning days, by up to 11 points (16 at the worst level tried). Now 170 do,
+each held at 6 a winter, by 1 to 4 points. At today's levels no national step is taken and this
+changes no byte. A state's own level leans toward its districts' levels as they are there too
+(`serve._own_levels`).
 
 **What it does** (dry run of the live head's directory, no live label, the committed climate):
 
@@ -1357,14 +1415,15 @@ winter's rows.
   of snow, that a no-alert day rises from half an inch of snow or any ice by the snow buckets'
   steps (from 0.10 in of ice, the ice in place of the snow) and, before the test step, never goes
   above an advisory day with the same forecast, that the 6-day and national checks are on
-  alert-day chances, and that a day the national check fails leaves the forecast out of
-  every chance. (A failing check fills the usual snow with NaN at full shape, so
-  `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
-  chain's chance, a kept raise included; the served model's check, though the raise's cap comes
-  from the model at the levels before Dec 22. A district whose alert days are held at their class
-  levels alone by `district_max` still takes its no-alert raise, capped at the chance that model
-  gives its advisory day with the same read, which follows the forecast where it is not held there:
-  3 districts, "The levels of Dec 22".)
+  alert-day chances, and that a forecast that pushes the country's chances too high is left out
+  where it adds the most (`serve._hold_back`; before that rule it was out of every chance, and
+  still is where nothing else helps). (A failing check fills the usual snow with NaN at full shape,
+  so `cli._adjusting` stays true; `serve._no_alert` reads `adjust_check.failing` and serves the
+  chain's chance, a kept raise included; the served model's check, though the raise's cap comes from
+  the model at the levels before Dec 22. A district whose alert days are held at their class levels
+  alone, by `district_max` or for a national limit, still takes its no-alert raise, capped at the
+  chance that model gives its advisory day with the same read, which follows the forecast where it
+  is not held there: 3 districts, "The levels of Dec 22".)
 
 **The evidence** (C before tuning against A, the same rows each time; scratch harness, no live
 label fitted anything; ECE the expected calibration error, a false alarm a row at 50% or more
@@ -2329,8 +2388,9 @@ forecast that arrives said as a change 3; and a failed read dropping its lines 9
 ## The levels of Dec 22 (Dec 22, 2026: served, the result of a registered test)
 
 **What changed.** An advisory day now starts at **25%** and a warning day at **57%** at a usual
-district (`live_score.prior`; 10% and 45% before). A cold day still starts at 10%. The start is all
-that moved: the slopes on the forecast's snow and ice, the bounds, the class order, the reads, each
+district (`live_score.prior`; 10% and 45% before). A cold day still started at 10% (since Dec 29 it
+has a rule of its own: "Where an extreme cold warning day starts"). The start is all that moved: the
+slopes on the forecast's snow and ice, the bounds, the class order, the reads, each
 district's standing and region, Missouri's record levels and the rule of 6 closings a winter are as
 they were, and each district's usual snow is solved again so its days still average its new level.
 No chance of a day with no alert moved, and no C.
@@ -2364,8 +2424,9 @@ against 48 to 53). The pass's log says its plausibility lines too, as `predict: 
 anchor plausibility: ...`. Where it does not build, or fails on a day with no alert, the pass serves
 all the same, with a warning: every day with no alert in the file takes the served model's cap (the
 file is made again whole, `serve.EarlierModelError`, so it never holds days of both), and the trial
-is off for the run. Where the served model's own national check fails, the forecast is out of every
-chance, the days with no alert included, as before.
+is off for the run. Where the served model's own national check fails with nothing left to hold back
+("Room under the national limits"), the forecast is out of every chance, the days with no alert
+included, as before.
 
 **The rule, and its result.** The candidates, their order, the sets, every gate and the ladder of
 levels were written down and hashed before the first score, and nothing moved after it. The live
@@ -2461,8 +2522,9 @@ advisory districts backwards, before and after (0.36 and 0.38).
 - **88 districts are held at 6 closings a winter** with no live label (none before): the most
   exposed ones, whose warning and cold levels come down a little with the hold (cold in 61 of them
   by up to 5 points; warning in 7, in California, by 1, by up to 3 with some amounts of snow, and
-  with it their advisory days on much snow by 1 or 2). The registered limit is 100
-  (`serve.capped_most`): the pass warns past it, and up to it the log line says how many. With the
+  with it their advisory days on much snow by 1 or 2). The registered limit was 100
+  (`serve.capped_most`; 120 since Dec 29, 2026, when the cold starts brought the count to 118):
+  the pass warns past it, and up to it the log line says how many. With the
   advisory level at 25% the national check leaves the live labels little room above: it holds that
   level to about 29%.
 - **The second day of the file and the outlook** (in shadow) take the same levels. Nothing here
@@ -2488,11 +2550,11 @@ give tomorrow's chance and nothing about why.
 
 **What the site says.** The How page says that the two starts were raised this winter, from 10% to
 25% and from 45% to 57%, and why: Missouri's list, Ohio's list behind both, Rhode Island's behind
-the warning start only, with its 12% of advisory days beside it. It is the one exception to that
-page's rule of naming no number that moves: it says what we did, so it stays true when live storms
+the warning start only, with its 12% of advisory days beside it. With the starts of a cold warning day
+("Where an extreme cold warning day starts") it is the only exception to that page's rule of naming no number that moves: it says what we did, so it stays true when live storms
 move the starts after, and `test_why_steps.py` holds both numbers to `live_score.prior`. The page
 also says that the limit on a day with no alert and the test step still work from the starts before
-the raise, and says of the class order only what the forecast does (it never lifts an advisory day
+this winter's changes, and says of the class order only what the forecast does (it never lifts an advisory day
 above a storm warning day), since the district above keeps 29% whatever the forecast. The panel's
 line where a kind of day has no usual snow (the why's `fc` 8 or 9) now says that there is no usual
 snow to compare with, where it said there were no past forecasts: with `fc` 9 there are some, but
@@ -2576,12 +2638,15 @@ open. No outcome was read for it.
    mean chance now and before. The class is read from the C file: a warning by its flag (lake effect
    snow in it), an advisory where there is no flag and the chance now is over the one before, and
    cold for the rest, as the cold level did not move. On the two issues made at the new levels so far
-   (Dec 23, 2,262 rows, chances alone) that names the same class as our file on every row. An
+   (Dec 23, 2,262 rows, chances alone) that names the same class as our file on every row. (Since
+   Dec 29, 2026 the row says its class itself, and cold rows are left out: the ruling below.) An
    advisory day of the few districts held at 6 closings a winter can read no higher than before, and
    is then counted as cold.
 
 The third reason to go back, the plausibility check on a live build, is in the predict run's log and
-in no count here, so a person must look there each time.
+in no count here, so a person must look there each time. Since Dec 28, 2026 a level at a national
+limit no longer makes the check fail ("Room under the national limits"): the log then says the
+levels were `shrunk` or districts `held back`, which is a warning to look at and not a `FAILS`.
 
 **RULING of Dec 25, 2026, by the lead, before any of the check's days exists: the fair choice
 decides.** The seven points above stand as they were written on Dec 24, and this fills the open line
@@ -2600,6 +2665,14 @@ of point 6. No outcome of a day the check counts was read for it: the first is J
   a line of its own that names both.
 
 It is one constant, `levels_check.DECIDES`, and it does not change once a day is counted.
+
+**RULING of Dec 29, 2026, by the lead, before any of the check's days exists: rows of cold warning
+days are left out of the check of the Dec 22 levels.** They start by a rule of their own since that
+day ("Where an extreme cold warning day starts"), which moves them by up to 70 points. Neither set of
+levels has anything to do with that, so in the check they would only hide what it asks. From then on
+each row of a C file says its class
+(`class`), and a cold one counts nowhere: not in the floors, not in the storms, not in either choice of
+districts. A file from before it is read as it was, by point 7.
 
 **Going back: how to read it and what to do (added Dec 24, 2026, with its code).** The code is
 `snowlight/competitor/levels_check.py`, run by `competitor score`; docs/competitor.md ("Live, from
@@ -2631,8 +2704,8 @@ now on") says what the scoreboard's `levels` key holds.
 2. **Then look for the third reason.** In the newest predict run's log, the step that runs
    `snowlight predict run`, find `predict: anchor plausibility:` and `predict: forecast adjustment
    plausibility:`. If either says `FAILS`, which is also a warning on that run's page, the levels go
-   back whatever the line above says. The same two that start `predict: earlier levels:` are about
-   the levels before Dec 22 and do not count.
+   back whatever the line above says. `shrunk` or `held back` alone is no `FAILS`. The same two that
+   start `predict: earlier levels:` are about the levels before Dec 22 and do not count.
 3. **To go back, one commit of three edits, and the words the third brings with it:**
    - `pipeline/config/predict.yaml`, under `live_score.prior`, the values `earlier_levels` holds:
      `advisory: {target: 0.10, alpha_mean: -2.953, alpha_sd: 0.85}` and
@@ -2662,7 +2735,8 @@ now on") says what the scoreboard's `levels` key holds.
 closing starts no lower than 32% ("The day after a winter closing in every state"). Both models are
 built from that one setting, so where the levels of either are under it `a` and `a_read` both say
 32%: such a row moves the change toward 0, and an advisory day so held is counted as cold (point 7
-above). Turned off (`day_after_lent: "off"`), the floor would go from both together. The forecast
+above; not since Dec 29, 2026, when the row says its class itself). Turned off
+(`day_after_lent: "off"`), the floor would go from both together. The forecast
 high's own floor ("The day after a winter closing, by the forecast high"), up to 49% in Kentucky, is in
 both the same way.
 
@@ -2816,6 +2890,259 @@ count with other code gave all 314 numbers again. A change in Brier score below 
   closings the file misses, and none of it says anything about one city's own level.
 
 Neither change may be scored again on these days.
+
+## Where an extreme cold warning day starts (Dec 29, 2026: served, a ruling and one look, not a sealed proof)
+
+**What changed.** A day under an extreme cold warning started at about 10% everywhere but Missouri
+(5% to 12%). Where such days are rare that was far too low: on those of Illinois, Ohio and Missouri
+about 8 in 10 schools closed or went remote. Such a day now starts by how many of them the place gets
+a winter (`pipeline/snowlight/predict/cold_start.py`; `config/predict.yaml`, `cold_start`):
+
+| Extreme cold warning days a winter | A first such day | The day after a day with no school |
+|---|---|---|
+| Up to 0.8 | 80% | 96% |
+| 0.9 | 72% | 92% |
+| 1.0 | 64% | 87% |
+| 1.1 | 56% | 79% |
+| 1.3 | 40% | 59% |
+| 1.5 | 27% | 39% |
+| 1.8 | 14% | 17% |
+| 2 or more | 9% | 9% |
+| North Dakota, every district | 9% | 9% |
+| Missouri | 77%, its own record, not moved | 96%, its own record, not moved |
+
+The last column is for a day with no school that had no winter alert itself. Where it had one, no alert
+day after it starts under 32% (up to 49% by its forecast high: "The day after a winter closing in every
+state"), so there the 9% and the 17% read 32% or more, as before.
+
+The numbers hold where it is forecast to feel like -5 F or colder at 7 AM. **This is a ruling on
+records that were already read, and one look at one more state. It is not a sealed proof, and no page
+may call it one.**
+
+**Decided before the look.** The plan, with every number of the rule but North Dakota's, was written
+and signed before the outcome of any cold day in North Dakota was read.
+
+- *Where 80% and 96% come from.* First days are days with no cold warning in the 4 days before and no
+  closing on the last school day, and not forecast to feel warmer than 0 F at 7 AM. Not every one was
+  forecast under 0 F: a day with no forecast on file stayed in (498 of the 1,188 strict first days in
+  Illinois, 30 of 525 in Ohio, 183 of 431 in Missouri; without those the 80.8% below would be 84%). Each
+  state's cold spells count nearly alike, and each state counts the same. *Strict* leaves the doubtful
+  days out. *Loose* counts them as days with school. Days with school at home count as days without
+  school.
+
+  | Share with no school | Illinois | Ohio | Missouri | All three |
+  |---|---|---|---|---|
+  | First days, strict | 95% | 93% | 87% | 92% |
+  | First days, loose | 89% | 61% | 67% | 73% |
+  | The day after a closing, strict | 98% | 98% | 97% | 98% |
+  | The day after a closing, loose | 98% | 97% | 93% | 96% |
+
+  The middle of 92% and 73% (on the log-odds, as all below) is 84%. Averaged over the doubt about a
+  state nobody has read, it is 80.8%, served as 80%. After a closing the same gives 96.7%, served as
+  96%, the number Missouri's own record has.
+- *Up to 0.8 days a winter it is flat*, because inside the three states nothing fell with the number
+  of such days. From 2 days on it is North Dakota's number. Between them runs a straight line.
+  Nobody has counted there, and the file says so (`rests: between`).
+- *A run of cold days.* Where school was held on the cold day before, the next one starts lower: 80%,
+  52%, 37%, 28%, 23% where they are rare; 56%, 34%, 24%, 19%, 16% at 1.1 a winter; 9%, 6%, 5%, 4%, 4%
+  in North Dakota. It is what is left of the districts that would have closed (`lean`, a spread of 2.0
+  on the log-odds). Two cold days belong to one run when they are at most 4 days apart (`run_gap`).
+- *How cold it feels.* The start counts in full at -5 F or colder at 7 AM, not at all at 15 F or
+  warmer (the day then keeps the 5% to 12% it had), and in between in a straight line: where such days
+  are rare 62% at 0 F, 41% at 5 F, 22% at 10 F. The last forecast read for the morning counts. With no
+  forecast read the day keeps what it had. A later day of a run never reads more on a warmer morning than
+  on a colder one: where the run's own number is under what the day had, the day takes it at any feel
+  (North Dakota's 6%, 5%, 4%, 4% against the 6% or 7% of before).
+
+**What the look said** (once, Dec 29, 2026; counted again by a second program, equal; state counts only).
+North Dakota's own school calendars, winters ending 2017 to 2026 without the days of March 2020 to May
+2021: 4,499 school days of 168 districts under a cold warning alone, 45 dates in 21 cold spells. Open
+2,983, a late start 85, closed 207, at home 32, not known 1,192.
+
+| Kind of day | Strict: days, no school | Loose: days, no school |
+|---|---|---|
+| First days | 1,847, 5.6% | 2,212, 4.7% |
+| After a cold day with school held | 1,015, 5.3% | 1,339, 4.1% |
+| After a closing | 308, 25.6% | 308, 25.6% |
+| The day before not known (left out) | 137, 2.2% | 189, 1.1% |
+
+- *Schools there rarely close on a first extreme cold day.* With the spells nearly alike the share is
+  5.2% strict and 4.1% loose. The house rule for a state's own number (spells over spells + 4 of the
+  way from the 80%) makes that 8.9%. 80% fits the state very badly: a Brier score of 0.609, against
+  0.049 for the start before.
+- *9% is no better there than the 6% it replaces.* It is a little worse (0.0033 with the spells alike,
+  0.0036 with the days alike), inside the 0.01 the plan allowed. It leans up on purpose: calendars miss
+  about one closing in seven.
+- *The day after a closing got no number of its own.* The rule gave 34%, and held out spell by spell
+  that was worse than the start before by 0.0392, over the limit. So it takes the first day's 9%, or the
+  floor of "The day after a winter closing in every state" where that is higher.
+- *Printed, and it decided nothing:* after one, two, three and four cold days with school, 42 of 742, 10
+  of 173, 1 of 43 and 0 of 23 had none. One winter carries most of the closings: 65 of 294 first days in
+  the one ending in 2019, 38 of 1,553 in all the others.
+
+No outcome of a North Dakota cold day may be scored again for a change of these numbers. Its days under
+a snow alert stay closed too ("Levels raised by a state's own record").
+
+**By state**, a first cold day at -5 F or colder, before any live label. The mean of the districts with a
+count of their own, then the lowest and the highest; *before* is the mean of the class level. A district
+without one (most are charter districts) takes its county's: with those Minnesota's mean is 58%. The
+limit of 6 closings a winter is not in the table: with it Montana's mean is 60% and Colorado's 77%.
+
+| State | Before | Now |
+|---|---|---|
+| North Dakota | 6% | 9% |
+| Minnesota | 8% | 52% (9% to 80%) |
+| South Dakota | 8% | 55% (9% to 80%) |
+| Nebraska | 8% | 61% (9% to 80%) |
+| Montana | 9% | 61% (9% to 80%) |
+| Iowa | 8% | 70% (22% to 80%) |
+| Bureau of Indian Education | 11% | 71% (9% to 80%) |
+| Wyoming | 9% | 72% (40% to 80%) |
+| Idaho | 11% | 75% (9% to 80%) |
+| Colorado | 10% | 78% (33% to 80%) |
+| Kansas | 9% | 79% (56% to 80%) |
+| Wisconsin | 10% | 80% (72% to 80%) |
+| Every other state but Missouri | 10% to 12% | 80% |
+
+**How it can be wrong.**
+
+- *It could fairly be anything from 65% to 90% where such days are rare.* Of the 2,144 first days in
+  the three states 2,087 come from two winters. Without one winter at a time the number is 71% to 85%;
+  with the winters drawn anew it is 66% to 88%.
+- *A state nobody has read can be another North Dakota.* The number of cold days a winter is all the
+  rule knows of a place. Kansas, Wisconsin or New York may close less than the three states, or more.
+- *Between 0.8 and 2 days a winter the line is a hedge.* Two ends were read and nothing between.
+- *A run rests on the spread alone* outside North Dakota, where the shares it gives are close to what
+  was seen (6%, 6%, 2%, 0% against 6%, 5%, 4%, 4%).
+- *Late starts* keep their 11% of the days with school. None of this looked at them.
+- *Private schools* take the number at their county, Missouri's too. No record of them stands behind it.
+  A run of cold days does not lower it: nothing proves that such a school held classes.
+
+**The rest of the rule.**
+
+- *A true first day* has no cold warning day in the 4 days before it, each of them known by its class
+  (the pass's own 9 PM classes), and no closing on the last school day. A snow day earlier in the week,
+  with school since, leaves it one (`cold_days.py`).
+- *A run needs proof.* School counts as held on a cold day only by the proof the site already asks for:
+  the district shows no closing taken back, and either enough of its schools show a late start, or a list
+  that was read whole shows next to none of it (`display`). A day most districts have off proves nothing.
+  What is not known adds nothing: the start stays where it is.
+- *After a day with no school* the start is a floor: never under the day's first-day start, nor under
+  the floor of 32% or the high's number.
+- *Two alerts.* Where a stronger alert (a storm, ice or blizzard warning) or a winter advisory is out for
+  the same day, the day starts at the greater of the two starts. If that is the cold's, its base says so
+  and names the other alert. If it is the other alert's, the day is that alert's day as before, forecast
+  and all.
+- *The forecast's snow and ice* raise no cold day, as before.
+- *The rule of 6 closings a winter* reads the new starts, so a cold start can be held a few points lower
+  where a district gets many alert days. 70 districts have an advisory or warning day held 1 to 4 points
+  lower too (39 in Montana, 27 in New York, 4 in Colorado). **What the forecast may do on a snow day is
+  settled as if the cold days still stood at the class level** (`Anchor.without_line`,
+  `serve._before_line`): no district loses the forecast's adjustment because of its cold days. Counted
+  with the cold starts, ten districts (nine in New York, one in Montana) would have lost it, some with
+  half their chance on a day of heavy snow. The price: the days off of those ten can add up to 6.05 an
+  average winter, forecast and all, where the limit is 6.
+- *Live days move the line.* Only true first days that felt like -5 F or colder teach it, each at its own
+  place on the line, with a spread of 1.3 (`alpha_sd`). It is one number for the whole country. In
+  made-up storms of 60 districts in 20 markets, 80% becomes 77%, 41% and 1% after 1, 3 and 8 storms in
+  which nobody closes, 78%, 62% and 24% where a fifth close, and 81%, 90% and 99% where nine in ten do.
+  What a cold day was served with is kept beside its label, in `reads/cold/<day>.json` (private: it names
+  districts).
+- *The trial (C)* puts no step on a day that starts here, so on it C is A: both sides of its board get the
+  same chance, and where such a day starts moves neither ahead. Its fits still learn from these days, with
+  the A they read before (`earlier_levels.cold`, still 10%).
+- *Not moved:* Missouri, on any kind of day; every day with no alert; the limits on days with no alert;
+  the level of an advisory or a warning, at a national limit too ("Where cold days start stays out of
+  it", above); the outlook's shadow, but for its cold days.
+
+**With the states' own records** (each district's own part and a state's own level, "Each district's
+own history" below). Those are about snow and ice alert days only, so neither has a number for a cold
+day, and neither moves one:
+
+- *North Dakota's own number for cold days is the 9% above* (`cold_start.states`), and Missouri's is its
+  record's. A state's own level or a district's part is never put on top of them.
+- *With a winter advisory or a storm warning for the same day* the greater of the two starts counts, as
+  everywhere. The storm's is then the state's own level where that is on, with the district's part in it.
+  So a first advisory day in Ohio that is a cold warning day too starts at the cold's 80% where such cold
+  is rare, and at the state's own 47% or so on a morning that will not feel that cold.
+- *The rule of 6 closings a winter* counts both. A district that would go over it with its state's own
+  level beside its cold starts keeps the class level, and the log says how many do. A district's part
+  stops short of 6 in the same way.
+- *What the forecast may do* on such a district's snow days is settled with its cold days at the class
+  level, as for every other (`serve._solved_again`).
+- *"Up from"*: from a state's own level to a cold start, or back, the alert is what changed, so the day
+  says what its chance was.
+- *The frozen record* keeps the chance without the part (`prb`) on a day whose advisory beside the cold
+  gave the chance too.
+
+**What the file says.** Such a day's base is a kind of its own, `cold_start`: `points`; `rests`, what the
+number stands on (`three_states`, `between`, `often`, `own` for North Dakota itself, `winter` for a number
+set by hand); `run`, the cold days in a row with school held; `after`, no school the day before; `felt`
+where the start does not count in full (`part`, `none`, `unread`); and the day's `weather`, or the
+stronger `alert` beside it. Every other field is as it was, and the kind is new so that a reader from
+before it shows the chance and says nothing of where it starts: the iPhone app's reader leaves a base it
+does not know out. A chance that changed only because of the new rule gets no "Up from".
+
+**What the site says.** `web/src/data/forecast-detail.ts` reads the base, and leaves the whole reason out
+where it does not know one of its values. The panel (`coldView` in `web/src/app/steps.ts`, the words in
+`web/src/copy-chance.ts`) then says the cold warning, one sentence of where the number comes from, and how
+many such days the place gets a winter (from the standing file; without it, only that they are rare or
+common):
+
+| `rests` | The sentence beside the number |
+|---|---|
+| `three_states` | "We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this." |
+| `between` | "We don't know yet how often schools close on such days here." |
+| `often` | "Schools in North Dakota get many of them and rarely close for one." |
+| `own` | "Schools in North Dakota rarely close for one." |
+| `winter` | "We set this start by what schools in this state did this winter." |
+
+A day after a day off says the share after a closing ("more than 9 in 10"), a run of cold days says how
+many of them had school, and a morning that will not feel that cold, or was not read, says that instead.
+A start this winter's days or the limit on days off moved by more than 5 points says that it is lower or
+higher than the share right before it. The How page has a section of its own, "Cold warning days", with
+the 80%, the 9%, the span the 80% could be in (65% to 90%), and what nobody has counted.
+
+"Districts like yours close on 8 in 10 such days" may be said of no place that has no record of its own.
+What is true: in Illinois, Ohio and Missouri, schools closed or went remote on about 8 in 10 such days.
+Where the file says that a cold warning is over (`why.alert_over`), only the cold warning is said to be:
+the file does not tell whether a stronger alert beside it is.
+
+**The switch.** `cold_start.serve: "off"` puts everything back: every cold day starts at its class level
+again, and the served file is the same byte for byte as from the code before
+(`test_cold_start.py`; checked on the whole directory for eleven kinds of night). It counts from the next
+predict run. What was kept meanwhile stays in the private record and is not read.
+
+**The stop rule** (Jan 4 to Mar 31, 2027; signed with the plan). The lead looks on each school day with a
+cold warning, once the morning's lists are read (after 17:00Z). If a state has 100 or more known
+district-days on true first days, and under 30% had no school where we said 50% or more, its cold start is
+set by hand the same day to the middle, on the log-odds, of our start and what was seen. The same upward:
+over 70% without school where we said 30% or less.
+
+- *What prints it.* `predict learn` says one line a state on every run, `cold start: IL: 120 known
+  district-days on first cold days, 12% with no school; ...`. Where the rule is met the line is also a
+  warning on the run's page and names the number to set.
+- *Setting it.* A person writes it in `cold_start.by_hand`, for example `{il: 0.55}`: the mean of the
+  state's districts on a first day. The whole state moves by one step on the log-odds, runs and days
+  after a closing too, and its days say `rests: winter`. `{}` is none. Missouri is never set here.
+- *Two readings.* The 100 days are all the state's known first days. The line also says how many of them
+  were said at 50% or more, so a rule met by a handful of them is seen as that.
+- *Low for the morning, not for the start.* Days said at 30% or less only because the morning was warm, or
+  its forecast was not read, can meet the rule where the start is already as high as what was seen. The line
+  then says that, and names no number.
+
+**The check of the levels of Dec 22** leaves these days out, by a ruling made before any day it counts:
+"Rows of cold warning days are left out of the check of the Dec 22 levels." Each row of the trial's file
+says the day's class from now on (`class`, docs/competitor.md), and a file from before it is read as it
+was. `serve.capped_most`, the number of districts held at 6 closings a winter past which a pass warns, is
+120 (100 before): the real build holds 118 with the cold starts (96 districts and 22 private schools) and
+88 without (78 and 10).
+
+**What holds it.** `test_cold_start.py` (the line and its edges, the switch, two alerts, private schools,
+the limit), `test_cold_days.py` (runs, proof, holidays, what teaches, the stop rule),
+`test_levels_check.py` and `test_trial_parity.py` (the class of each row), and the storm drill's
+`extcold` story. `test_why_steps.py` holds every number the site's two pages name to `cold_start`;
+`forecast-detail.test.ts`, `steps.test.ts` and `copy-chance.test.ts` hold the reader and the words.
 
 ## Each district's own history (built Dec 26, 2026; on from Jan 4, 2027)
 
@@ -3071,9 +3398,12 @@ all days (the file's line `all`). The shares stand in `own-levels-ed<n>.csv`, pi
   model with the state's level in it, whose usual snow is solved again, so the forecast moves such a
   day as it moves any. Every other day of the same districts, and every other state, stays byte for
   byte, and so do C and Missouri's record.
-- **The same checks hold**: the national limits, at most 6 closings a winter, the forecast's check. If
-  one fails, no state's own level is served in that pass and the log says so (`STATE LEVEL OFF`).
-  An advisory day never starts over the district's own storm warning day.
+- **The same checks hold.** A district that would come to more than 6 closings a winter with its
+  state's level keeps the class level, and the log says how many do; the rest of the state has its
+  own. The class levels leave room for the states' under the national limits ("Room under the
+  national limits"). If a national limit or the forecast's check fails all the same, no state's own
+  level is served in that pass and the log says so (`STATE LEVEL OFF`). An advisory day never starts
+  over the district's own storm warning day.
 - **The forecast can always move the day.** Where the state's level comes so near the district's
   warning day that no usual snow fits it, the day would show the same chance for an inch of snow as
   for a foot. There the level goes back toward the class level, a point at a time, until one fits.
@@ -3448,7 +3778,8 @@ The steps are built from two files:
   then says it is not in the chance yet, and names no hour), 1 every chance left it out to fit
   the file, 2 no forecast came in (and no last one was kept), 3 not for every deciding school
   (an unknown code or no snow value), 4 the district's days would come to more than 6 closings a
-  winter, 5 the nation's would break a plausibility clause (the file names them in
+  winter, 5 the nation's would break a plausibility clause and the district is one of those held
+  back for it (or all are, where nothing else helps: the file then names the clauses in
   `forecast_check`), 6 the bus hour timing served (its lines keep today's words), 7 the
   adjustment is off, 8 no 9 PM forecasts of the class's days, 9 no usual snow balances them; by
   the order 7, 5, 4, 8, 9, 1, 2, 3, 6.
@@ -4464,7 +4795,9 @@ alert only within the heights it names.
   model: private schools hold clear days, advisories, winter storm warnings and blizzards;
   an extreme cold warning takes the districts' cold days (for a private school in the Kansas
   City area: 75%, nation, of districts, where the private fallback would have said 97% over
-  private winter storm warning days); ice, lake snow and tropical days, and the days after a
+  private winter storm warning days; that is the chain's number, and what is served since the class
+  levels is where such a day starts at its county, "Where an extreme cold warning day starts"); ice,
+  lake snow and tropical days, and the days after a
   snow day, fall back on both chains alike, so the private chain's fallback stands. Either way the base is
   literally true of what it counts, by the same share rule (`tests/predict/test_truth.py`
   covers private cells). The private backtest scores the private chain alone; the
@@ -5957,8 +6290,11 @@ the page says it. No chance moves.
   | Missouri's number for the day after a winter closing, lent | 0 to 46 of 17,661 | all 17,661 | storm: can go up; cold: nothing |
   | The same, Missouri's own 566 | 0 | 0 | goes up |
 
-  A cold warning day starts near 11%, so on a snowy day it often reads lower than the no-alert day;
-  after a closing it started no lower than the lent 32%, and so no higher. The 22,110 private schools
+  A cold warning day started near 11% when this was counted, so on a snowy day it often read lower
+  than the no-alert day; after a closing it started no lower than the lent 32%, and so no higher. Since
+  Dec 29, 2026 it starts at 80% in most states and at 9% where such days are common ("Where an extreme
+  cold warning day starts"); the line
+  still promises nothing for the cold. The 22,110 private schools
   read higher under every kind of warning, with no forecast read. An advisory is not promised: the
   line speaks of a warning.
 - **No "may".** The house's copy lint allows no word for a guess (`web/scripts/check-copy.mjs`), so
@@ -6082,8 +6418,9 @@ moved the chance: a day of extreme cold takes no forecast term, so a school clos
 showed no temperature at all. A day in the file may now say `feels_7am`: how cold the weather
 service's forecast says it feels at 7 AM that day, in whole degrees F. It is the pass's own read
 (`DistrictForecast.feels`: NDFD apparent temperature at 7 AM on the district's clock, the coldest
-that at least half its deciding schools reach), the number the cold term reads and the frozen
-record keeps. It is a forecast, never a measurement.
+that at least half its deciding schools reach), the number that the cold term and the start of an
+extreme cold warning day ("Where an extreme cold warning day starts") read and the frozen record keeps.
+It is a forecast, never a measurement.
 
 **Which days say it** (`predict/feels.py`):
 
@@ -6199,8 +6536,9 @@ the panel heads, the first of the district's today and the file's next day that 
 and not under way (from 7:30 AM, or once its buses ran where the file says when); the percent
 rounded as the panel rounds it (a half up); then `^41` (up from 41%), `v41` (down from) or `=41`
 (same as) when the panel would show its move line, then the base's letter (`C` class, `P`
-pooled, `A` alert, `D` day after, `S` similar days, `O` a storm over the days off), `b` when the
-base is borrowed, `f` when a forecast line shows and `a` when the district closed for weather the
+pooled, `A` alert, `D` day after, `S` similar days, `O` a storm over the days off, `E` an extreme
+cold warning day's own start), `b` when the base is borrowed, `f` when a forecast line shows and `a`
+when the district closed for weather the
 day before (the drill's own reading of the day timeline the host held). `--` is no number (no
 file yet, or one over 90 minutes old, as the panel shows nothing then); `n/a` is a day not in the file; `off` is a moment
 at which the panel heads another day (today no file says when buses run, so no cell is `off`).
@@ -6223,7 +6561,7 @@ did not:
 | B5 | `coldadv` at 9:30 PM Mon and 5 AM Tue: every cell calm |
 | B6 | `half` at 9:30 PM Mon: every cell with no warning (no alert's weather, no class base): calm, or with snow follow on raised from 1% by its forecast line, with at least one school of each district in the warned zone and fewer than the share that makes a class cover it (the line counts them: 2 of 5 each, under the 50%) |
 | C1 | `blizzard` at 9:30 PM Mon: no forecast line, each chance the district's plain winter storm warning level |
-| C2 | `extcold` at 9:30 PM Mon: class base, no forecast line, each chance the district's cold class level, and the cold class still starting at 0.10 |
+| C2 | `extcold` at 9:30 PM Mon: the base of an extreme cold warning day, no forecast line, each chance where the district's first such day starts at -35 F |
 | C4 | `overnight` at 5 AM Tue: a forecast line, each chance under its base's points |
 
 **Since Dec 21, 2026 B1 and C3 are gone**, and the pinned rows say so: every day follows the
@@ -6249,6 +6587,12 @@ advisory days a winter and twice its warning days, so the plausibility check's t
 clauses are held at 1.5 times their limits there (`drill.story_anchor`); each district's own limit
 of 6 stays. Judged as the nation they would fail, and every pass would leave Missouri's record out,
 which no live pass does.
+
+**Since Dec 29, 2026 `extcold` reads 9%, 80%, 80% and 79%** ("Where an extreme cold warning day
+starts"): the first of the four districts gets
+many such days a winter, the others few, and the last is held at 6 closings a winter. That limit also
+takes a point off the start of one `watch` district, whose cold days now count for more. Nothing else in
+the story moved (`test_the_cold_start_changes_only_extreme_cold_days_and_a_start_held_at_the_limit`).
 
 On the commit it landed on, every row shows, and the run line reads `drill: 96 passes (0
 dark), 96 uploads, the largest file 18,149 bytes`. The table then, for Tuesday (the last column
@@ -6691,7 +7035,10 @@ frozen this pass`) while the pass publishes as before. It is never a reason for 
   district of the zone: the chance of no school and of a delay as published and before
   rounding; the situation, the serving class (none, advisory, warning, cold) and the alert
   kind; on a class day its level (as published and before rounding) and the district's
-  exposure offset; the reasons shown (kind and points); whether it said school is on; the
+  exposure offset; on an extreme cold warning day (`cd`, since Dec 29, 2026) whether it is a true
+  first one, the days of its run with school held, whether it follows a closing, the feel it was
+  served with and where it started before that feel; the reasons shown (kind and points); whether it
+  said school is on; the
   forecast adjustment's read (`none`, `read`, or `kept` from
   the last file; `before` in rows frozen to Dec 21, 2026, while a class day waited for its 9 PM
   snapshot) with the forecast inputs it read (window snow, commute snow, snow before the
@@ -7756,9 +8103,11 @@ day from this number as it did from 32%, under the same cap, the district's own 
 number for the day (`serve._high_floor`). In Missouri that is rare: such a day starts at 66% or more, and
 the forecast takes an advisory down to about half its odds at most. Where that is under the high's
 number, 49% at most, the day says the high's. In Kentucky it is common: it has no record of its alert
-days, so an advisory day starts at its class's level (about 25%) and a cold day at about 10%. Right
-after a closing neither starts under the high's number at 32% or more (49% at most), nor under 32%
-where the day is warmer or its high was not read. In a state that starts lower the rule never passes
+days, so an advisory day starts at its class's level (about 25%). Right
+after a closing it never starts under the high's number at 32% or more (49% at most), nor under 32%
+where the day is warmer or its high was not read. A cold day right after a closing has a higher start of
+its own there ("Where an extreme cold warning day starts"), and the floor counts only where that is
+lower. In a state that starts lower the rule never passes
 14%, so its floor is 32%, as before.
 
 **One line takes it back.** `serve: "off"` in that block. The days with no alert then go by
@@ -8233,7 +8582,7 @@ Missouri's level there. Two lines of `config/predict.yaml` say it, `model.day_af
 | `day_after_high` | `day_after_lent` | A day with no alert | A day with an alert of its own |
 |---|---|---|---|
 | `"on"` (now) | `"alert_days"` (now) | the forecast high's: 1% to 14%, in Kentucky 8% to 49% | starts no lower than 32%, in Kentucky than its high's number where that is more |
-| `"on"` | `"off"` | the forecast high's, as above | its class's level: about 25% on an advisory day, 10% on a cold day |
+| `"on"` | `"off"` | the forecast high's, as above | its class's level: about 25% on an advisory day; a cold day by its place ("Where an extreme cold warning day starts") |
 | `"off"` | `"on"` (as served from Dec 19 to Dec 25, 2026) | starts at 32% | starts no lower than 32% |
 | `"off"` | `"alert_days"` | the chain's (`none_after`, 1%) | starts no lower than 32% |
 | `"off"` | `"off"` | the chain's (`none_after`, 1%) | its class's level, as above |
@@ -8292,7 +8641,9 @@ one state on one day, and of cold days there is nothing. In Missouri's record a 
 right after a closing closed 81% of the time (931 of 1,147), and a cold one 96% (191 of 198). That
 is no ground to say less on such days, so they stay as they were served. **To take the floor away
 too is the same one line, `"off"`, and a ruling of its own:** an advisory day would go from 32% to
-about 25%, a cold day to about 10%.
+about 25%, a cold day to about 10%. (Since Dec 29, 2026 a cold day right after a closing starts at 96%
+where such days are rare and at 9% where they are common, "Where an extreme cold warning day starts", so
+the floor holds up only the second.)
 
 *What the page says.* The panel of a day at the number says how often Missouri's districts stay closed and
 that the number is Missouri's (**The why**, below). A few days with no alert after a closing are outside
@@ -8487,7 +8838,8 @@ points) with the class's alert or weather (`alert: "winter_storm_warning"`, or `
 as every share is; a web client that does not know the fields reads no base and shows the
 chance with no words. Ice storm and blizzard warning days keep the class levels, never under the
 record's advisory level for the same day (below); lake effect snow and tropical days, every
-private school (Missouri's too) and every other state keep the class levels. A day that
+private school (Missouri's too) and every other state keep the class levels, or on an extreme cold
+warning day the start of their place ("Where an extreme cold warning day starts"). A day that
 moves onto the record from its class's level, or off it to the class's, makes no new previous
 chance (the level-moved rule's way), also where its alert became another one (an advisory an ice
 storm warning); a class whose level moved elsewhere is still told from the
@@ -8538,10 +8890,11 @@ districts not on the record, and from a Missouri district's days off the record.
   the district's class level), and every clause is held over the deployed districts
   (`RecordCheck`; the pass logs `predict: state record plausibility: 566 districts; advisory
   mean 0.815 p99 2.520, advisory and warning mean 1.672, most 5.99`; 0.349, 1.852, 1.022 and 5.51
-  before Dec 22). Where a clause fails, no
-  district takes the record (the class levels serve) and the pass warns. The forecast's own
-  check (`AdjustCheck`) now leaves a class's day after a closing out of its class's highest
-  situation for the districts the record serves only (their later days are the record's
+  before Dec 22). The class levels leave room for the record under the national limits ("Room under
+  the national limits"), so levels that storms raise to a limit do not drop it. Where a clause fails
+  all the same, no district takes the record (the class levels serve) and the pass warns. The
+  forecast's own check (`AdjustCheck`) now leaves a class's day after a closing out of its class's
+  highest situation for the districts the record serves only (their later days are the record's
   check's); every other district counts both situations as before. In the Dec 15 replay it read
   advisory mean 0.310 and p99 0.880 before the record, and 0.344 and 1.677 with it (0.376 and
   2.838 had the 66% of the advisory's later days counted for all its days).

@@ -576,20 +576,94 @@ def served_level(model: ServeModel, i: int, weather: WeatherClass, *, after: boo
     return float(serving.p[i, SITUATION_POSITION[Situation.of(weather, after).key]])
 
 
-def test_a_state_that_would_close_too_often_is_not_served(world: own.World) -> None:
+def test_a_district_that_would_close_too_often_keeps_the_class_s_level(world: own.World) -> None:
     """Half its advisory days and most of its warning days without school are over 6.0 days a
-    winter for a district with many storms."""
+    winter for a district with many storms. It alone has none of its state's levels: every other
+    district of the state keeps them."""
     many = tuple(
         line.replace("2700", "4500").replace("3400", "5200").replace("980,", "1500,")
         .replace("1200,", "1720,")
         for line in OHIO
     )  # fmt: skip
     model = built(world, OHIO_ALL, lines=many)
-    assert model.level_error is not None
-    assert "district_max" in model.level_error
+    assert model.level_error is None
+    assert model.level_model is not None
+    ohio = set(np.flatnonzero(world.mine("oh")).tolist())
+    own_level = {
+        i
+        for i in ohio
+        if serve.served_from(model, i, WEEKDAY, WeatherClass.ADVISORY, after=False) is not model
+    }
+    kept = ohio - own_level
+    assert 0 < len(kept) < len(ohio) / 2
+    assert model.level_note is not None
+    assert f"{len(own_level)} districts, " in model.level_note
+    assert model.level_note.endswith(
+        f"; {len(kept)} more keep the class level for the most days a winter"
+    )
+    check = model.level_model.adjust_check
+    assert check is not None
+    assert check.level is not None
+    assert check.days is not None
+    most = world.anchor.settings.plausibility.district_max
+    levels = np.nansum(check.level * check.days, axis=1)
+    assert (levels[sorted(own_level)] <= most + 1e-9).all()
+    # Those that keep the class's have the most days, and every chance of theirs is the committed.
+    a_winter = np.nansum(check.days, axis=1)
+    assert a_winter[sorted(kept)].mean() > a_winter[sorted(own_level)].mean()
+    assert own.same(model.level_model, world.plain, sorted(kept))
     assert own.same(model, world.plain)
+
+
+def at_limit(world: own.World, more: float) -> own.World:
+    """The world with the national limit of advisory and warning closures this much over what
+    comes to them with Missouri's record."""
+    check, settings = world.plain.record_check, world.anchor.settings
+    assert check is not None
+    rules = dataclasses.replace(
+        settings.plausibility,
+        advisory_warning_mean=check.summary["advisory_warning_mean"] + more,
+    )
+    settings = dataclasses.replace(settings, plausibility=rules)
+    return dataclasses.replace(world, anchor=dataclasses.replace(world.anchor, settings=settings))
+
+
+def test_a_national_limit_never_drops_a_state_s_own_level_or_a_district_s_part(
+    world: own.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The class levels leave room for them under the limit (docs/predict.md, "Room under the
+    national limits"); without that room one clause takes every state's own level away."""
+    near = at_limit(world, 0.02)
+    parts = own.parts_for(world)
+    model = built(near, OHIO_FIRST, parts)
+    assert (model.level_error, model.part_error) == (None, None)
+    assert model.level_model is not None
+    assert model.level_model.plain is not None
+    assert model.plain is not None
+    assert len(model.alert_record) == int(world.mine("mo").sum())
+    limit = near.anchor.settings.plausibility.advisory_warning_mean
+    for each in (model, model.plain, model.level_model, model.level_model.plain):
+        assert each.adjust_check is not None
+        assert each.adjust_check.failing == ()
+        assert each.adjust_check.held_back == 0
+        assert each.adjust_check.summary["advisory_warning_mean"] <= limit
+    monkeypatch.setattr(serve, "_levels_at_most", lambda *_args: {})
+    without = built(near, OHIO_FIRST, parts)
+    assert without.level_error is not None
+    assert "advisory_warning_mean" in without.level_error
+    assert without.level_model is None
+
+
+def test_a_state_s_own_level_there_is_no_room_for_never_takes_a_record_s_room(
+    world: own.World,
+) -> None:
+    """Where no class level can make room for both, Missouri's record keeps its own."""
+    model = built(at_limit(world, 0.0), OHIO_FIRST)
+    assert model.level_error is not None
     assert model.level_model is None
-    assert differs(world, model) == set()
+    assert len(model.alert_record) == int(world.mine("mo").sum())
+    assert model.adjust_check is not None
+    assert (model.adjust_check.failing, model.adjust_check.held_back) == ((), 0)
 
 
 @pytest.mark.parametrize("name", ["failing_clauses", "_hold_usual", "_own_levels"])

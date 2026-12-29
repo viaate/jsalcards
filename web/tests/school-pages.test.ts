@@ -18,6 +18,7 @@ import { format } from '../src/copy-format';
 import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { parseShard, recordOf } from '../src/data/details';
 import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
+import type { Habit } from '../src/data/habit';
 import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
@@ -1052,8 +1053,14 @@ function naming(
   return { ...file, directory, standing: stamp };
 }
 
-/** The why the school panel shows for Shawnee Mission on Tue, Dec 1, the standing file read. */
-function panelWhy(why: unknown, chance: number): WhyView | null {
+/** The why the school panel shows for Shawnee Mission on Tue, Dec 1, the standing file read, and its
+ * row of how easily it closes (`habit`, data/habit.ts), where there is one. */
+function panelWhy(
+  why: unknown,
+  chance: number,
+  standing: Record<string, unknown> = standingFile(),
+  habit: Habit | null = null,
+): WhyView | null {
   const now = new Date('2026-12-01T11:30:00Z');
   const outlook = schoolOutlook({
     district: 0,
@@ -1062,7 +1069,7 @@ function panelWhy(why: unknown, chance: number): WhyView | null {
     predictions: parsePredictions(naming(STANDING, { why, chance })),
     now,
   });
-  const file = standingOf(standingFile(), STANDING);
+  const file = standingOf(standing, STANDING);
   const view = chanceView({
     outlook,
     decided: { today: false, tomorrow: false },
@@ -1073,7 +1080,10 @@ function panelWhy(why: unknown, chance: number): WhyView | null {
     names: null,
     now,
     timeZone: 'America/Chicago',
-    steps: file === null ? null : { file, unit: { kind: 'district', index: 0 }, forecastCheck: [] },
+    steps:
+      file === null
+        ? null
+        : { file, unit: { kind: 'district', index: 0 }, forecastCheck: [], habit },
   });
   return (view?.bare ?? view)?.why ?? null;
 }
@@ -1255,6 +1265,40 @@ describe('a page’s past winters (src/pages/history.ts)', () => {
     }
     // The fixture's own files, with no standing file: none on any page.
     for (const [file, html] of HTML(build())) expect(html, file).not.toContain('Past winters');
+  });
+
+  it('gives no reason where the panel’s is what the district did before: no build reads those counts', () => {
+    // Its own past is 6 points of an advisory day's start (the standing file's `history`).
+    const start = LEVEL.now;
+    const file = standingFile({ history: [[0, 6, 0, 0, 0, 0, 0, start, start]] });
+    const why = {
+      base: { kind: 'class', points: start + 6, weather: 'advisory', standing: 'usual' },
+      reasons: [],
+    };
+    const chance = (start + 6) / 100;
+    const habit: Habit = {
+      part: 0,
+      tier: 4,
+      days: 9,
+      none: 7,
+      home: 1,
+      near: 2,
+      storms: 6,
+      winters: 5,
+    };
+    expect(panelWhy(why, chance, file, habit)?.headline).toBe(
+      'Shawnee Mission had no school more often than districts near it. So the chance goes up.',
+    );
+    // The panel's own words while it has not read them: they point at its rows.
+    expect(panelWhy(why, chance, file)?.headline).toBe(
+      chanceFormat.plain.headline.parts('advisory', 'Tuesday'),
+    );
+    const page = schoolOf(
+      build({ predictions: naming(STANDING, { why, chance }), standing: file }),
+      BELINDER,
+    );
+    expect(visible(page)).toContain(`Chance of no school on Tue, Dec 1: ${String(start + 6)}%`);
+    expect(page).not.toContain('class=reason');
   });
 
   it('gives a private school its own past winters, by its place in the predictions file', () => {

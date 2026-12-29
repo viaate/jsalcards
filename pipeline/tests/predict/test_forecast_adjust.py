@@ -28,7 +28,7 @@ from snowlight.predict import forecast_history as history
 from snowlight.predict.anchor_labels import serving_anchor
 from snowlight.predict.artifact import ARTIFACT_PATH, ModelArtifact
 from snowlight.predict.config import PredictConfig
-from snowlight.predict.exposure import Exposure
+from snowlight.predict.exposure import CLASSES, Exposure
 from snowlight.predict.forecast_values import (
     NO_FORECASTS,
     DistrictForecast,
@@ -1116,38 +1116,79 @@ def test_a_district_the_adjustment_would_put_over_the_plausibility_limit_is_not_
     assert np.isfinite(again.usual_snow[kansas, SITUATION_POSITION["advisory"]])
 
 
-def test_every_plausibility_clause_is_held_on_the_adjusted_chances_or_the_levels_serve(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # PHYS-R3-S3: G6's national clauses (advisory mean and p99, advisory and warning mean)
-    # and the most of any district are asserted on the adjusted means; where one fails and
-    # the adjustment made it worse than the class levels, no district is adjusted and the
-    # pass warns.
+def in_the_world(
+    advisory: float, warning: float, days: tuple[float, float, float] = (3.0, 0.75, 0.25)
+) -> an.Anchor:
+    """The test world's anchor where every district has about these advisory, warning and cold days
+    a winter (each a two-thousandth fewer than the one before it), with its two alert classes at
+    these levels as live storms could teach them (only ``alpha`` moves: the starts stay the
+    registered ones)."""
     exposure = Exposure(
         ("2018-19", "2025-26"),
-        dict.fromkeys(world.DISTRICTS, (3.0, 0.75, 0.25)),
+        {
+            leaid: (days[0] * (1 - i / 2000), days[1] * (1 - i / 2000), days[2])
+            for i, leaid in enumerate(world.DISTRICTS)
+        },
         {},
-        {"advisory": 3.0, "warning": 0.75, "cold": 0.25},
+        dict(zip(CLASSES, days, strict=True)),
         {},
         {},
     )
-    anchor = replace(
-        an.fit(an.AnchorSettings.of(CONFIG), exposure, an.NO_LABELS, {}),
-        climate=NATION,
-        adjust=SETTINGS,
-    )
-    passing = build_model(
+    anchor = an.fit(an.AnchorSettings.of(CONFIG), exposure, an.NO_LABELS, {})
+    fits = dict(anchor.fits)
+    for klass, target in (("advisory", advisory), ("warning", warning)):
+        low, high = -10.0, 10.0
+        for _ in range(80):
+            middle = (low + high) / 2
+            under = float(fits[klass].level(0.0, middle)) < target
+            low, high = (middle, high) if under else (low, middle)
+        fits[klass] = replace(fits[klass], alpha=(low + high) / 2)
+    return replace(anchor, fits=fits, climate=NATION, adjust=SETTINGS)
+
+
+def built_at(anchor: an.Anchor) -> ServeModel:
+    return build_model(
         world.directory(), world.model(), world.CONFIG, lambda _x, _y: None, anchor=anchor
     )
+
+
+ADVISORY_K = SITUATION_POSITION["advisory"]
+FAR_DAY = date(2026, 1, 14)
+
+
+def six_inches(model: ServeModel) -> list[Forecast]:
+    """Every district's advisory day with 6 inches ahead."""
+    days = (FAR_DAY, date(2026, 1, 15))
+    classes = np.full((len(world.DISTRICTS), 2), int(WeatherClass.ADVISORY), dtype=np.int64)
+    read = Forecasts({days[0]: {i: forecast(6.0) for i in range(len(world.DISTRICTS))}})
+    made = forecast_file(
+        model, classes, days, world.utc("2026-01-14T03:07:00"), closed_on=lambda _d: None,
+        last=None, forecasts=read, adjust=True,
+    )  # fmt: skip
+    found = [entry.days[0] for entry in made.districts]
+    assert all(isinstance(item, Forecast) for item in found)
+    return [item for item in found if isinstance(item, Forecast)]
+
+
+def test_a_real_excess_holds_back_the_fewest_districts_and_the_rest_follow_the_forecast(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # PHYS-R3-S3: G6's national clauses (advisory mean and p99, advisory and warning mean) and the
+    # most of any district are asserted on the adjusted means. Where one fails and the adjustment
+    # made it worse than the class levels, as few districts as it takes stay at their class
+    # levels, the pass says how many and warns, and every other district follows the forecast.
+    anchor = in_the_world(0.25, 0.57)
+    passing = built_at(anchor)
     check = passing.adjust_check
     assert check is not None
-    assert check.failing == ()
+    assert (check.failing, check.held_back) == ((), 0)
     assert set(check.summary) >= {"advisory_mean", "advisory_p99", "advisory_warning_mean"}
     assert check.summary["advisory_mean"] <= anchor.settings.plausibility.advisory_mean
-    assert np.isfinite(passing.usual_snow[:, SITUATION_POSITION["advisory"]]).all()
+    assert np.isfinite(passing.usual_snow[:, ADVISORY_K]).all()
     cli.said_plausible(passing, capped_most=world.CONFIG.serve.capped_most)
     said = capsys.readouterr()
     assert "forecast adjustment plausibility: advisory mean" in said.out
+    assert "held back" not in said.out
     assert "forecast adjustment" not in said.err  # no warning
     real = fa.expected
 
@@ -1155,28 +1196,186 @@ def test_every_plausibility_clause_is_held_on_the_adjusted_chances_or_the_levels
         return real(*args, **kwargs) + 0.2  # type: ignore[arg-type]
 
     monkeypatch.setattr(fa, "expected", more)
-    failing = build_model(
-        world.directory(), world.model(), world.CONFIG, lambda _x, _y: None, anchor=anchor
-    )
+    held = built_at(anchor)
+    check = held.adjust_check
+    assert check is not None
+    assert check.failing == ()
+    # Every district would come to 3 x 0.45 = 1.35 advisory closings, 0.6 more than its level's
+    # 0.75: 2 of the 5 may, and the 3 it adds the most to are held back.
+    assert check.held_back == 3
+    assert np.isnan(held.usual_snow[:3]).all()
+    assert np.isnan(held.snow_usual[:3]).all()
+    assert np.isfinite(held.usual_snow[3:, ADVISORY_K]).all()
+    assert check.summary["advisory_mean"] <= anchor.settings.plausibility.advisory_mean
+    cli.said_plausible(held, capped_most=world.CONFIG.serve.capped_most)
+    said = capsys.readouterr()
+    assert "3 more held back at them for the national limits" in said.out
+    assert "FAILS" not in said.out
+    assert "3 more held back" in said.err  # the warning
+    # The three keep their class level and say why; the other two follow the 6 inches.
+    found = six_inches(held)
+    assert [item.why.fc for item in found[:3]] == [5, 5, 5]
+    assert all(item.why.reasons == () for item in found[:3])
+    assert [item.p_no_school for item in found[:3]] == [0.25] * 3
+    assert all(item.p_no_school > 0.25 and item.why.reasons for item in found[3:])
+
+
+def test_every_district_stays_at_its_class_level_where_nothing_else_helps(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The last resort: a check no district held back can make pass (by its own rule none is like
+    # that: with every raised district at its level a clause comes to no more than the levels do).
+    real = serve._adjust_check
+
+    def never(*args: object, **kwargs: object) -> serve.AdjustCheck:
+        return replace(real(*args, **kwargs), failing=("advisory_mean",))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(serve, "_adjust_check", never)
+    failing = built_at(in_the_world(0.25, 0.57))
     check = failing.adjust_check
     assert check is not None
-    assert "advisory_mean" in check.failing
+    assert (check.failing, check.held_back) == (("advisory_mean",), 0)
     assert np.isnan(failing.usual_snow).all()
     assert np.isnan(failing.snow_usual).all()
     cli.said_plausible(failing, capped_most=world.CONFIG.serve.capped_most)
     said = capsys.readouterr()
-    assert "FAILS advisory_mean" in said.out
+    assert "FAILS advisory_mean: the class levels serve, no adjustment" in said.out
     assert "forecast adjustment plausibility" in said.err  # the warning
     # The class levels serve: a 6-inch forecast moves nothing.
-    days = (date(2026, 1, 14), date(2026, 1, 15))
-    classes = np.full((len(world.DISTRICTS), 2), int(WeatherClass.ADVISORY), dtype=np.int64)
-    made = forecast_file(
-        failing, classes, days, world.utc("2026-01-14T03:07:00"), closed_on=lambda _d: None,
-        last=None, forecasts=Forecasts({days[0]: {1: forecast(6.0)}}), adjust=True,
+    found = six_inches(failing)
+    assert all((item.why.fc, item.why.reasons) == (5, ()) for item in found)
+
+
+AT_A_LIMIT = [
+    (0.32, 0.57, (3.125, 0.75, 0.25)),  # 3.125 x 32% = 1.0 advisory closings a winter: the limit
+    (0.40, 0.57, (3.125, 0.75, 0.25)),  # over it: brought down to it
+    (0.30, 0.70, (2.0, 2.0, 0.25)),  # 2 x 30% + 2 x 70% = 2.0 advisory and warning closings
+    (0.32, 0.76, (2.0, 2.0, 0.25)),
+]
+"""Levels a stormy January could teach, at a national limit of the test world or over it."""
+
+
+@pytest.mark.parametrize(("advisory", "warning", "days"), AT_A_LIMIT)
+def test_levels_at_a_national_limit_never_take_the_forecast_from_anybody(
+    advisory: float, warning: float, days: tuple[float, float, float]
+) -> None:
+    # The anchor lowers the class levels to a limit until they just pass. They leave room for the
+    # half hundredths the adjusted chances are published with, so the forecast's own check passes
+    # too, with nobody held back.
+    anchor = in_the_world(advisory, warning, days)
+    rules = anchor.settings.plausibility
+    built = built_at(anchor)
+    check = built.adjust_check
+    assert check is not None
+    assert (check.failing, check.held_back) == ((), 0)
+    assert check.summary["advisory_mean"] <= rules.advisory_mean
+    assert check.summary["advisory_p99"] <= rules.advisory_p99
+    assert check.summary["advisory_warning_mean"] <= rules.advisory_warning_mean
+    assert np.isfinite(built.usual_snow[:, ADVISORY_K]).all()
+    level = float(built.p[1, ADVISORY_K])
+    assert all(item.p_no_school > level for item in six_inches(built))
+
+
+@pytest.mark.parametrize(("advisory", "warning", "days"), [AT_A_LIMIT[0], AT_A_LIMIT[2]])
+def test_without_the_room_the_forecast_breaks_a_limit_by_a_hair_and_some_are_held_back(
+    advisory: float,
+    warning: float,
+    days: tuple[float, float, float],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # What the room is for: with the levels on the limit itself, the forecast's chances as
+    # published come out a hair over it. Even then some districts are held back, never all.
+    monkeypatch.setattr(serve, "_on_top", lambda *_args: (an.NOTHING,))
+    check = built_at(in_the_world(advisory, warning, days)).adjust_check
+    assert check is not None
+    assert check.failing == ()
+    assert 0 < check.held_back < len(world.DISTRICTS)
+
+
+def test_a_level_no_pull_can_bring_under_a_limit_still_keeps_most_of_the_forecast() -> None:
+    # The registered start itself a hair under the limit (3.98 x 25%): no pull goes under a start,
+    # so there is no room to leave, and the districts held back are the fewest that will do.
+    built = built_at(in_the_world(0.25, 0.57, (3.98, 0.25, 0.25)))
+    check = built.adjust_check
+    assert check is not None
+    assert built.plausible is not None
+    assert built.plausible.passes
+    assert check.failing == ()
+    assert 0 < check.held_back < len(world.DISTRICTS)
+    assert int(np.isfinite(built.usual_snow[:, ADVISORY_K]).sum()) == (
+        len(world.DISTRICTS) - check.held_back
+    )
+
+
+def test_the_national_limits_leave_room_for_what_comes_on_the_class_levels() -> None:
+    # Each limit is asked with the room on top of the levels; without it they may come up to it.
+    anchor = in_the_world(0.40, 0.57, (3.125, 0.75, 0.25))
+    units = [an.Unit(leaid, None, None) for leaid in world.DISTRICTS]
+    days = np.array([anchor.exposure.districts[leaid] for leaid in world.DISTRICTS])
+    every = np.ones(len(units), dtype=np.bool_)
+    rules = anchor.settings.plausibility
+    room = an.OnTop(forecast=fa.ROUNDED)
+    rates = anchor.rates(units, on_top=room)
+    assert rates.plausible.passes
+    assert an.failing(room.counted(rates.p), days, every, rules) == ()
+    assert rates.plausible.pull.counted == an.implied_summary(room.counted(rates.p), days, every)
+    assert "held with room for the forecast" in rates.plausible.line()
+    plain = anchor.rates(units)
+    assert plain.plausible.pull.counted == {}
+    assert "held with room" not in plain.plausible.line()
+    assert (plain.p >= rates.p).all()
+    assert an.implied_summary(plain.p, days, every)["advisory_mean"] > 0.99
+    assert an.failing(room.counted(plain.p), days, every, rules) == ("advisory_mean",)
+    # Where no limit is near, the room changes nothing, not even the line in the log.
+    calm = in_the_world(0.25, 0.57)
+    with_room, without = calm.rates(units, on_top=room), calm.rates(units)
+    assert with_room.p.tobytes() == without.p.tobytes()
+    assert with_room.plausible.line() == without.plausible.line()
+
+
+def test_the_districts_held_back_are_the_fewest_and_in_one_fixed_order() -> None:
+    rng = np.random.default_rng(11)
+    count = 400
+    level = np.tile([0.25, 0.60, 0.10], (count, 1))
+    days = rng.uniform(0.2, 1.8, (count, 3)) * np.array([3.6, 1.6, 0.3])
+    mean = level + rng.uniform(-0.01, 0.04, (count, 3))
+    more = (mean - level) * days
+    most = np.maximum(more[:, 0], more[:, 0] + more[:, 1])
+    base = in_the_world(0.25, 0.57)
+    at_level = float((level * days)[:, :2].sum(axis=1).mean())
+    for spare in (1e-6, 0.01, 0.04):
+        rules = replace(
+            base.settings.plausibility, advisory_warning_mean=at_level + spare, advisory_mean=9.0
+        )
+        anchor = replace(base, settings=replace(base.settings, plausibility=rules))
+        assert serve._adjust_check(anchor, mean, level, days, 0).failing == (
+            "advisory_warning_mean",
+        )
+        held, check = serve._hold_back(anchor, mean, level, days, 0)
+        assert check.failing == ()
+        assert check.held_back == int(held.sum())
+        assert 0 < check.held_back < count
+        assert most[held].min() >= most[~held].max()  # the largest excess first
+        order = np.argsort(-most, kind="stable")
+        served = np.where(held[:, None], level, mean)
+        served[order[check.held_back - 1]] = mean[order[check.held_back - 1]]
+        assert serve._adjust_check(anchor, served, level, days, 0).failing  # one fewer: too few
+        again, _ = serve._hold_back(anchor, mean, level, days, 0)
+        assert np.array_equal(held, again)
+    # The most exposed hundredth alone over its limit: only districts over that limit are held.
+    closings = np.quantile(level[:, 0] * days[:, 0], 0.99)
+    rules = replace(
+        base.settings.plausibility, advisory_mean=9.0, advisory_p99=float(closings) + 1e-6,
+        advisory_warning_mean=9.0,
     )  # fmt: skip
-    item = made.districts[1].days[0]
-    assert isinstance(item, Forecast)
-    assert item.why.reasons == ()
+    anchor = replace(base, settings=replace(base.settings, plausibility=rules))
+    held, check = serve._hold_back(anchor, mean, level, days, 0)
+    assert check.failing == ()
+    assert 0 < check.held_back <= int((mean[:, 0] * days[:, 0] > rules.advisory_p99).sum())
+    assert (mean[held, 0] * days[held, 0] > rules.advisory_p99).all()
+    # Nothing over a limit: nobody is held, and the check is the one it was.
+    held, check = serve._hold_back(base, level, level, days, 7)
+    assert (bool(held.any()), check.capped, check.held_back) == (False, 7, 0)
 
 
 LEVELS = ((0.06, 0.33), (0.10, 0.45), (0.19, 0.44), (0.13, 0.28))
@@ -1210,8 +1409,43 @@ def committed() -> SimpleNamespace:
             p[i, k] = {"advisory": advisory, "warning": warning, "cold": 0.1}.get(klass or "", 0.05)
     usual, alone, check = serve._usual_snow(anchor, p, places, zones, an.Grid(0.01, 0.99))
     return SimpleNamespace(
-        leaids=leaids, zones=zones, p=p, usual=usual, alone=alone, check=check, anchor=anchor
+        leaids=leaids,
+        places=places,
+        zones=zones,
+        p=p,
+        usual=usual,
+        alone=alone,
+        check=check,
+        anchor=anchor,
     )
+
+
+EVERYWHERE = [(0.05, 0.30), (0.14, 0.42), (0.25, 0.57), (0.31, 0.69), (0.40, 0.85), (0.55, 0.95)]
+"""Advisory and warning levels from far under the served ones to far over them."""
+
+
+@pytest.mark.parametrize(("advisory", "warning"), EVERYWHERE)
+def test_publishing_adds_less_to_the_country_s_average_day_than_the_room_left_for_it(
+    committed: SimpleNamespace, advisory: float, warning: float
+) -> None:
+    # With the served settings: a district's usual snow is solved to its class level; publishing
+    # the chances in hundredths then moves its average by half a hundredth at most, and the
+    # country's by far less. The room the national limits leave a day (fa.ROUNDED) is over it.
+    anchor = replace(committed.anchor, adjust=fa.AdjustSettings.of(PredictConfig.load()))
+    levels = {"advisory": advisory, "warning": warning, "cold": 0.1}
+    p = np.array([[levels.get(anchor.class_of(s.key) or "", 0.05) for s in SITUATIONS]])
+    places, zones = committed.places[::6], committed.zones[::6]  # one district in six: quicker
+    _usual, _alone, check = serve._usual_snow(
+        anchor, np.repeat(p, len(places), axis=0), places, zones, an.Grid(0.01, 0.99)
+    )
+    assert check is not None
+    assert check.mean is not None
+    assert check.level is not None
+    more = check.mean - check.level
+    for klass in ("advisory", "warning"):
+        added = more[:, CLASSES.index(klass)]
+        assert np.abs(added).max() <= 0.005 + fa.SOLVED
+        assert abs(added.mean()) < fa.ROUNDED
 
 
 LIMIT_I = 5394

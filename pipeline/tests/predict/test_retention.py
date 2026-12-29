@@ -313,7 +313,7 @@ def test_the_live_scoring_rules_are_pre_registered() -> None:
     }
     assert score["plausibility"]["advisory_mean"] == 1.0
     assert score["plausibility"]["district_max"] == 6.0
-    assert CONFIG.serve.capped_most == 100
+    assert CONFIG.serve.capped_most == 120  # 100 before the cold starts of Dec 29, 2026
     assert score["read"]["open_if_unnamed"] is True
     assert score["scoring"]["bootstrap_seed"] == 20261101
     # every weather class has its scored class: ice and blizzard inside warning, under its

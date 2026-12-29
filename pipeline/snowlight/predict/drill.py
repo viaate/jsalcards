@@ -76,6 +76,7 @@ from snowlight.predict.alerts_live import LiveEvent, UgcIndex
 from snowlight.predict.anchor import Anchor
 from snowlight.predict.artifact import ModelArtifact
 from snowlight.predict.calendar import is_school_day
+from snowlight.predict.cold_start import FIRST
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig, live_score_sha256
 from snowlight.predict.exposure import Exposure
 from snowlight.predict.forecast_values import DistrictForecast, Forecasts, Highs, SnowPart
@@ -1142,6 +1143,7 @@ BASE_LETTERS: Final = {
     "state_record": "R",
     "after_high": "H",
     "days_off": "O",
+    "cold_start": "E",
 }
 NO_NUMBER: Final = "--"
 NOT_IN_FILE: Final = "n/a"
@@ -1496,19 +1498,31 @@ def _extreme_cold(
     found: Mapping[tuple[int, str], CellValue],
     config: PredictConfig,
 ) -> Verdict:
+    """Each district's chance is where its first cold day starts, by how many it has a winter
+    (``cold_start``, :mod:`snowlight.predict.cold_start`); with that off, its cold class level."""
     picks = world.of("extcold")
     values = [found[(i, "d1_2130")] for i in picks]
-    levels = [level(model, i, WeatherClass.COLD) for i in picks]
+    starts = [
+        None if model.cold is None else model.cold.day(i, FIRST, int(EXTREME_FEELS)) for i in picks
+    ]
+    levels = [
+        level(model, i, WeatherClass.COLD) if start is None else percent(start.level)
+        for i, start in zip(picks, starts, strict=True)
+    ]
     start = cold_start(config)
     shows = all(
-        isinstance(c, Cell) and c.base == "class" and not c.forecast and c.p == w
-        for c, w in zip(values, levels, strict=True)
+        isinstance(c, Cell)
+        and c.base == ("class" if day is None else "cold_start")
+        and not c.forecast
+        and c.p == w
+        for c, w, day in zip(values, levels, starts, strict=True)
     ) and math.isclose(start, 0.10)
     seen = [c.p for c in values if isinstance(c, Cell)]
+    where = "cold levels" if model.cold is None else "first cold days start at"
     return Verdict(
         "C2",
         shows,
-        f"{_span(seen)} at 9:30 PM Mon; cold levels {', '.join(f'{x}%' for x in levels)}; "
+        f"{_span(seen)} at 9:30 PM Mon; {where} {', '.join(f'{x}%' for x in levels)}; "
         f"the cold class starts at {start:.2f}",
     )
 
