@@ -37,11 +37,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -73,11 +73,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -128,11 +128,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -162,11 +162,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -220,11 +220,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -264,11 +264,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: actions/setup-node@v7
         with:
@@ -322,11 +322,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       # setup-uv stopped publishing floating major tags after v7, so this pins
       # the v10.2.0 release commit instead.
@@ -379,11 +379,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -430,11 +430,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -487,11 +487,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
@@ -531,11 +531,11 @@ jobs:
       - name: The files in their place, as on the branch itself
         working-directory: ${{ github.workspace }}
         run: |
-          rm -r .github/workflows proof/flick proof/last
+          rm -r .github/workflows proof/flick
           mv try-tree/workflows .github/workflows && rmdir try-tree
           git add -A
           echo "the tree here is $(git write-tree)"
-          [ "$(git write-tree)" = 51199cbd14614f83211d9c90e56208ee1c3f057b ]
+          [ "$(git write-tree)" = 37e5199cbc13ac504b85f5becbde220e3dff7c03 ]
 
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:

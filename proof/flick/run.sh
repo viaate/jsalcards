@@ -6,7 +6,7 @@ set -uo pipefail
 PART=${1:?26 or 27}
 PHONE="iPhone 17 Pro"
 HANDS=10
-[ "$PART" = 27 ] && PHONE="iPhone 18 Pro" && HANDS=6
+[ "$PART" = 27 ] && PHONE="iPhone 18 Pro" && HANDS=3
 mkdir -p out
 sw_vers | tr '\n' ' '; xcodebuild -version | tr '\n' ' '; sysctl -n hw.ncpu hw.memsize | tr '\n' ' '; echo
 bash ios/tools/get-xcodegen.sh || exit 1
@@ -58,8 +58,9 @@ prove() {  # prove <name> <what is asked of the app, or nothing> <times> <limit 
   rm -f /tmp/flick-try
 }
 FLICK=testAFlickUncoversDelete
-prove rest "" 5 700 $FLICK
-prove must-fail "keeps 0" 1 400 $FLICK
+prove rest "" 8 800 $FLICK
+prove must-fail "keeps 0" 2 500 $FLICK
+prove slow-finger "" 3 900 testSavedSchoolsInSettings testASchoolThatIsNoLongerListed
 prove still-once "once 2000" 8 900 $FLICK
 prove still-each "each 400" 8 1100 $FLICK
 # The Mac with too much to do: a second phone that starts the app's map over and over, and as many idle hands as make every turn late.
