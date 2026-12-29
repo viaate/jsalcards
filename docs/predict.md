@@ -2987,11 +2987,12 @@ without one (most are charter districts) takes its county's: with those Minnesot
 
 **The rest of the rule.**
 
-- *A true first day needs proof.* `cold_days.py` looks at the class of each of the 4 days before
-  (the pass's own 9 PM classes) and at the last school day. School counts as held only by the proof the
-  site already asks for: the district shows no closing taken back, and either enough of its schools show
-  a late start, or a list that was read whole shows next to none of it (`display`). A day most districts
-  have off proves nothing. What is not known adds nothing: the start stays where it is.
+- *A true first day* has no cold warning day in the 4 days before it, each of them known by its class
+  (the pass's own 9 PM classes), and no closing on the last school day. A snow day earlier in the week,
+  with school since, leaves it one (`cold_days.py`).
+- *A run needs proof.* School counts as held on a cold day only by the proof the site already asks for:
+  the district shows no closing taken back, and either enough of its schools show a late start, or a list
+  that was read whole shows next to none of it (`display`). A day most districts have off proves nothing. What is not known adds nothing: the start stays where it is.
 - *After a day with no school* the start is a floor: never under the day's first-day start, nor under
   the floor of 32% or the high's number.
 - *Two alerts.* Where a stronger alert (a storm, ice or blizzard warning) or a winter advisory is out for

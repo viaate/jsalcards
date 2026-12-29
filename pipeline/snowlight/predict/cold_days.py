@@ -67,9 +67,12 @@ def before(  # noqa: PLR0913 - the cells, the days and what is known of the days
 ) -> dict[Cell, Before]:
     """What came before each cold warning day of ``cells``. The days before are looked at one
     school day at a time, back to ``gap`` calendar days before the last cold one: a cold day with
-    school held counts one, a cold day nobody knows of counts none, a closing ends the run. A day
-    whose own class is not known leaves the day no true first one (it teaches nothing) and changes
-    no chance."""
+    school held counts one, a cold day nobody knows of counts none, a closing ends the run.
+
+    A true first day has no cold day in the ``gap`` days before it and no closing on the last
+    school day of them (a snow day earlier in the week, with school since, leaves it one). One of
+    those days whose own class is not known leaves the day no true first one: it teaches nothing,
+    and no chance changes for it."""
     found: dict[Cell, Before] = {}
     by_day: dict[int, list[int]] = {}
     for index, d in cells:
@@ -79,22 +82,26 @@ def before(  # noqa: PLR0913 - the cells, the days and what is known of the days
         last = dict.fromkeys(indexes, day)  # the first day of each one's run so far
         went = dict.fromkeys(indexes, 0)
         first = dict.fromkeys(indexes, True)
+        newest = True  # no school day looked at yet
         at = day - timedelta(days=1)
-        while last := {i: when for i, when in last.items() if (when - at).days <= gap}:
+        while True:
+            last = {i: when for i, when in last.items() if (when - at).days <= gap}
+            near = (day - at).days <= gap
+            if not last and not near:
+                break
             if is_school_day(at):
                 classes = classes_on(at)
                 closed = closed_on(at) or frozenset()
-                for i in [i for i in last if i in closed]:
-                    first[i] = False
-                    del last[i]
+                for i in indexes if near else ():
+                    if classes[i] in {None, WeatherClass.COLD} or (newest and i in closed):
+                        first[i] = False
+                last = {i: when for i, when in last.items() if i not in closed}
                 cold = [i for i in last if classes[i] is WeatherClass.COLD]
                 proved = held_on(at, cold) if cold else frozenset()
                 for i in cold:
-                    first[i] = False
                     last[i] = at
                     went[i] += i in proved
-                for i in last:
-                    first[i] &= classes[i] is not None
+                newest = False
             at -= timedelta(days=1)
         for i in indexes:
             if went[i] or not first[i]:

@@ -117,6 +117,20 @@ def test_a_first_day_is_one_whose_days_before_are_all_known() -> None:
     assert run_before(FRI, {MON - timedelta(days=3): None}).first
 
 
+def test_a_snow_day_earlier_in_the_week_leaves_a_true_first_day() -> None:
+    # Only the last school day's closing says anything of the day after it. A day off on Tuesday,
+    # with school again on Wednesday, is no reason to leave Thursday's outcome unread.
+    assert run_before(THU, {}, closed={TUE: (0,)}) == Before()
+    assert run_before(THU, {TUE: WeatherClass.SNOW_WARNING}, closed={TUE: (0,)}) == Before()
+    # A cold day within the four days is one whether or not school was held on it, and one that
+    # lies before the snow day is still seen.
+    assert not run_before(THU, {TUE: COLD}, closed={TUE: (0,)}).first
+    assert run_before(FRI, {MON: COLD}, held=(MON,), closed={TUE: (0,)}) == Before(first=False)
+    # After a weekend the last school day is Friday.
+    assert not run_before(NEXT_MON, {}, closed={FRI: (0,)}).first
+    assert run_before(NEXT_MON, {}, closed={THU: (0,)}).first
+
+
 # --- the proof that school was held ---------------------------------------------------------------
 
 
