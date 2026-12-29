@@ -3806,7 +3806,8 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
      - *It stays true*: no lit school is dry, no water is farther than 12 points from one, and between two groups the map is dry. A small gap inside a crowd closes, a big one does not.
      - *Four kinds are four colors* with a paler line between them, never a mixture, which would be brown. In a storm a school of another kind is found from about zoom 5.
      - *It ends at the coast*, for the sea has a color of its own on the map to zoom 7, and at the shore of a lake from there to zoom 9. A school that stands right at it keeps
-       its whole bead. From zoom 9 on the rivers have the lakes' color and would cut the water, so from there it lies over both, a tenth clearer for the roads. The state lines lie over it.
+       its whole bead, and so do two or three in one yard; a pool ends at the line, and in the middle of a narrow sound between two full shores there is none. From zoom 9 on the
+       rivers have the lakes' color and would cut the water, so from there it lies over both, a tenth clearer for the roads. The state lines lie over it.
      - *It is calm while the map is zoomed.* A small gap is thin water first and opens over a longer way, and a spot of another kind has a size before it has its color. The first
        form, with every edge crisp from the start, let such spots spring up.
      - *Close in* the round marks take over from zoom 10.5 to 11, as on the site; there a bead is as big as its mark.
@@ -3880,15 +3881,20 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances as they were then, so those pictures stay. One city closing, from the first school to 969, never
   gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
   site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. No Mac has built or drawn these two.
-- *The water, measured* (Dec 29, 2026, made-up places, the app's own shader and numbers on Linux; no Mac and no phone has drawn it yet). *True*: with 1, 60, 291 and 6,251 closed and
-  zoom 2.3 to 8.6 no lit school is dry; the water reaches 11.3 points from the nearest one at most, in the storm at zoom 6, and 3 to 5 points round one alone. *Depth*: the deepest blue is
-  #2e86c9 for one school, #2470af for 291 over the country and #11457a in the storm. *Calm*: in steps of 0.05 of a zoom from 2.35 to 10.5 the same ground, seen over a square of 2 points,
-  changes by 103 of 255 at most in the storm (192 in the first form), by 94 with 291 closed (94) and by 80 with one town (104). In one such step 1 place in 1,000 of the storm changes by more than 60.
-  *Like its design*: in nine views from zoom 2.3 to 8.6 at most 0.7 percent of the pixels are more than 2 of 255 from it. *The night is untouched*: 108 pictures of nine sets of
-  lights from zoom 2.3 to 13, drawn by the shader as it was and as it is, are the same to the last bit, and so is every number the night's shader reads. *What it costs*: the spots
-  of the biggest storm fill 19 million pixels a frame at most (zoom 5) where the dots before filled less than one, and the light's steps of spreading are saved. How long that takes only a
-  Mac's or a phone's graphics can tell. The first thing to turn down is how far a spot is drawn (`GlowFrame.dropReach`): 3.8 for 4.3 saves a fifth of it, and at zoom 6 1.4 percent of
-  the pixels change by more than 2 of 255. The narrow picture on fewer pixels a point is no way out: at 1.5 for 2 there are fine streaks along the shores.
+- *The water, measured* (Dec 29, 2026, made-up places, the app's own shader and numbers on Linux, and on the graphics of GitHub's Macs in runs 52589773656 and 52618700685; no phone has
+  drawn it yet). *True*: with 1, 60, 291 and 6,251 closed and zoom 2.3 to 8.6 no lit school is dry; the water reaches 11.3 points from the nearest one at most, in the storm at zoom 6,
+  and 3 to 5 points round one alone. *Depth*: the deepest blue is #2e86c9 for one school, #2470af for 291 over the country and #11457a in the storm. *Calm*: in steps of 0.05 of a zoom
+  from 2.35 to 10.5 the same ground, seen over a square of 2 points, changes by 103 of 255 at most in the storm (192 in the first form), by 94 with 291 closed (94) and by 80 with one
+  town (104). In one such step 1 place in 1,000 of the storm changes by more than 60. *Like its design*: in nine views from zoom 2.3 to 8.6 at most 0.7 percent of the pixels are more
+  than 2 of 255 from it. *The night is untouched*: 108 pictures of nine sets of lights from zoom 2.3 to 13, drawn by the shader as it was and as it is, are the same to the last bit,
+  and so is every number the night's shader reads. On the Mac 33 numbers of the 755 million in 60 pictures were first another by 1 of 255: two big functions had lost their second
+  caller with the old day, a compiler then builds them into the night's own program, and that joins its sums another way. `glow_never_fragment` calls them now and is never drawn, and
+  `export-glow.mjs --check` holds that. *What it costs*: the spots of the biggest storm fill 19 million pixels a frame at most (zoom 5) where the dots before filled less than one, and
+  the light's steps of spreading are saved. On those Macs a frame of the storm by day took 2.6 to 4.9 ms, the middle one of each view from zoom 2.3 to 9, which is 0.66 to 1.07 of what
+  the day before it took on the same machine in the same minutes; 291 closed took 2.3 to 2.8 ms (0.52 to 0.73), tomorrow's chances 2.0 to 2.5 (0.48 to 0.60), closings over chances 3.4
+  to 4.7 (0.53 to 0.65), and a map with no light 0.5 as before. *The same there as here*: in 15 views the Mac's picture is more than 2 of 255 from this machine's in at most 0.4 percent
+  of the pixels, and one run's from the other's in none. The first thing to turn down is how far a spot is drawn (`GlowFrame.dropReach`): 3.8 for 4.3 saves a fifth of it, and at zoom 6
+  1.4 percent of the pixels change by more than 2 of 255. The narrow picture on fewer pixels a point is no way out: at 1.5 for 2 there are fine streaks along the shores.
 - *The simulator cannot read the picture back*, which the water does by day to end at the coast and at a lake, so there it runs on over them. Every
   iPhone with iOS 26 can.
 - *Time.* In a pinch from the country to zoom 6 and back out and drags over the storm, the screen's turns were 16.67 ms apart, the middle one and the
