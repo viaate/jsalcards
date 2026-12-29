@@ -71,8 +71,8 @@ export const supportCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Leave before you delete the app. If the app is already gone, ask the friend who made the group to remove you. If nobody does, your place is deleted after 60 days.',
     ]),
     section('A name in your group is not all right', [
-      'Nobody can type a name for the group to see. Each one is two words from our own list.',
-      'If a name or a person bothers you, touch and hold that row in the app and report it. That makes an email to us, and we can remove the person. The friend who made the group can do that too.',
+      'People type their own names. Our server checks each one for bad words, but it can miss one. If it turns down a good name, use a nickname.',
+      'If a name or a person bothers you, touch and hold that row in the app and report it. That makes an email to us, and we can change the name or remove the person. The friend who made the group can remove them too.',
     ]),
     section('What the iPhone app keeps', [
       'The app has no accounts, no ads and no tracking. Your schools, your recent searches, your picks and your settings stay on your iPhone, unless you turn on alerts or play with friends.',

@@ -55,6 +55,21 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
     expect(builds([FIRST, blind], [LATER, closed])).toEqual([null, null]);
   });
 
+  it('takes no chance yet as no change, and the first one after it as one', () => {
+    const none = { ...OPEN, chance: '' };
+    const blind = { ...OPEN, chance: null };
+    const next = { ...OPEN, chance: '2026-12-05' };
+    const LATE = '2026-12-01T12:10:00.000Z';
+    // A chance, none yet, then the next one: one change, at the end.
+    expect(builds([FIRST, OPEN], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
+    // The same chance again after none, as a file read late gives it: no change.
+    expect(builds([FIRST, OPEN], [LATER, none], [LAST, OPEN])).toEqual([null, null, null]);
+    // Seen first with none, even through a build that cannot say.
+    expect(builds([FIRST, none], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
+    expect(builds([FIRST, none], [LATER, blind], [LAST, next])).toEqual([null, null, LATE]);
+    expect(builds([FIRST, blind], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
+  });
+
   it('counts what changed, dates nothing it has no record of, and refuses a record it cannot read', () => {
     const first = new PageChanges(null, FIRST);
     for (const id of ['1', '2', '3']) first.see(id, `/${id}/`, OPEN);

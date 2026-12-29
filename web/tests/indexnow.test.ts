@@ -13,6 +13,8 @@ const AT = new Date('2026-12-01T12:00:00Z');
 const NONE_YET = { schema_version: 1, day: '2026-11-30', sent: 9_000, other: 3_000, urls: [] };
 const ON_DEFAULT = {
   GITHUB_ACTIONS: 'true',
+  GITHUB_REPOSITORY: 'viaate/jsalcards',
+  GITHUB_RUN_ATTEMPT: '1',
   GITHUB_EVENT_NAME: 'workflow_run',
   GITHUB_REF: 'refs/heads/main',
   DEFAULT_BRANCH: 'main',
@@ -147,6 +149,24 @@ describe('the one request (scripts/indexnow.mjs)', () => {
     for (const event of ['pull_request', 'pull_request_target']) {
       expect(refusal({ ...ON_DEFAULT, GITHUB_EVENT_NAME: event })).not.toBeNull();
     }
+  });
+
+  it('is never sent a second time by a run started again, nor from a copy of the repository', async () => {
+    const send = vi.fn(() => Promise.resolve(new Response(null, { status: 200 })));
+    for (const env of [
+      { ...ON_DEFAULT, GITHUB_RUN_ATTEMPT: '2' },
+      { ...ON_DEFAULT, GITHUB_RUN_ATTEMPT: undefined },
+      { ...ON_DEFAULT, GITHUB_REPOSITORY: 'someone/jsalcards' },
+      { ...ON_DEFAULT, GITHUB_REPOSITORY: undefined },
+    ]) {
+      expect(await tell(folder(), false, env, send, on)).toContain('sent nothing');
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(await tell(folder(), false, ON_DEFAULT, send, on)).toContain('sent 1 addresses');
+    // The workflow that sends is this repository's own, by the name its other workflows know.
+    expect(
+      readFileSync(path.join(ROOT, '..', '.github', 'workflows', 'social-post.yml'), 'utf8'),
+    ).toContain(`github.repository == '${ON_DEFAULT.GITHUB_REPOSITORY}'`);
   });
 
   /** A folder with this pick. */

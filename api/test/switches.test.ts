@@ -23,7 +23,7 @@ const phone = {
   },
   card: { on: false, start_token: null },
 };
-const group = { zone: 'America/New_York', name: 523, color: 2 };
+const group = { zone: 'America/New_York', name: 'Zoë', color: 2 };
 
 it('ships with both off', () => {
   const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');

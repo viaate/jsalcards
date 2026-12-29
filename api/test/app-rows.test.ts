@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, it } from 'node:test';
+import { MAX_ADMIN_TERMS } from '../src/usernames/check.ts';
 import { startApi, type Api } from './harness.ts';
 
 const NOW = Date.parse('2027-01-11T17:00:00-05:00');
@@ -37,8 +38,8 @@ before(async () => {
     299,
   );
   await api.sql(
-    `${n} INSERT INTO friend_members SELECT 'm' || i, 'g' || (i / 10), 'r' || (i % 10), i % 10, 0,
-       '2027-01-11', 'open', 0, 1, 1, 1, 1, '2027-01-04', i FROM n`,
+    `${n} INSERT INTO friend_members SELECT 'm' || i, 'g' || (i / 10), 'r' || (i % 10), 'Name ' || (i % 10),
+       'name' || (i % 10), 0, '2027-01-11', 'open', 0, 1, 1, 1, 1, '2027-01-04', i FROM n`,
     2988,
   );
   // Three people whose keys the test holds, each in a group of ten.
@@ -47,6 +48,12 @@ before(async () => {
       'UPDATE friend_members SET key_hash = ?1 WHERE key_hash = ?2',
       hash(key(i)),
       `m${k}`,
+    );
+  // As many words of the admin's as there can be: each name that is judged reads them all.
+  for (const kind of ['substring', 'token', 'allow', 'raw'])
+    await api.sql(
+      `${n} INSERT INTO moderation_terms (term, kind, added_at) SELECT '${kind}' || i, '${kind}', 0 FROM n`,
+      MAX_ADMIN_TERMS - 1,
     );
   await api.sql("INSERT INTO counters (name, value) VALUES ('phones', 4999), ('friends', 2989)");
 });
@@ -154,19 +161,19 @@ it('stays within a few rows a request with 5,000 phones and 3,000 friends', asyn
   await cost('PUT friends, nothing new', [15, 0], 'PUT', `${F}/me`, { token: a, send: pick });
   await cost('POST look', [16, 1], 'POST', `${F}/look`, { token: a, send: { day: DAY } });
   const { code } = await cost('POST code', [20, 4], 'POST', `${F}/code`, { token: a });
-  await cost('POST friends', [12, 10], 'POST', F, {
+  await cost('POST friends', [212, 10], 'POST', F, {
     token: d,
-    send: { zone: 'America/New_York', name: 1, color: 1 },
+    send: { zone: 'America/New_York', name: 'Zoë', color: 1 },
     status: 201,
   });
   await cost('POST join, wrong code', [3, 2], 'POST', `${F}/join`, {
     token: key(8),
-    send: { code: '222222222222', name: 1, color: 1 },
+    send: { code: '222222222222', name: 'Zoë', color: 1 },
     status: 404,
   });
   await cost('POST join, full', [20, 0], 'POST', `${F}/join`, {
     token: key(8),
-    send: { code, name: 99, color: 1 },
+    send: { code, name: 'Zoë', color: 1 },
     status: 409,
   });
   await cost('DELETE me', [25, 2], 'DELETE', `${F}/me`, { token: b, status: 204 });
@@ -177,9 +184,24 @@ it('stays within a few rows a request with 5,000 phones and 3,000 friends', asyn
   await api.sql("UPDATE friend_groups SET keeper = 'r2' WHERE id = 'g3'");
   await cost('DELETE member', [28, 6], 'DELETE', `${F}/members/r4`, { token: c });
   const open = (await cost('POST code again', [20, 4], 'POST', `${F}/code`, { token: c })).code;
-  await cost('POST join', [65, 7], 'POST', `${F}/join`, {
+  await cost('POST join', [265, 7], 'POST', `${F}/join`, {
     token: key(8),
-    send: { code: open, name: 99, color: 1 },
+    send: { code: open, name: 'Zoë', color: 1 },
+  });
+  await cost('PUT name', [220, 6], 'PUT', `${F}/name`, { token: key(8), send: { name: 'Sam' } });
+  await cost('PUT name, the same', [15, 0], 'PUT', `${F}/name`, {
+    token: key(8),
+    send: { name: 'Sam' },
+  });
+  await cost('PUT name, taken', [230, 2], 'PUT', `${F}/name`, {
+    token: key(8),
+    send: { name: 'Name 2' },
+    status: 409,
+  });
+  await cost('PUT name, refused', [220, 2], 'PUT', `${F}/name`, {
+    token: key(8),
+    send: { name: 'Snowlight' },
+    status: 400,
   });
   await cost('GET friends, unknown key', [1, 0], 'GET', F, { token: key(7), status: 404 });
   await cost('the daily run', [35_000, 20], 'POST', '/test/daily', { at: NOW + DAY_MS });

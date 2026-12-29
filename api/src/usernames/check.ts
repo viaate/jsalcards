@@ -45,6 +45,12 @@
  * same readings and the same stretched rule (staaaff, supportt, moddd), except
  * for the few real words that collide (mood, teem).
  *
+ * A name typed for a group of friends to see (shownName, shownNameBlocked; src/friends.ts) has a
+ * form of its own (2-20 of letters, with accents too, digits, spaces and a few marks) and goes
+ * through the same lists and readings, its spaces and marks read as underscores, and through a few
+ * more (shownReadings, vowelLeftOut) for what capitals and marks can hide. A list of its own
+ * (SHOWN_BLOCKLIST), which no username is held to, adds titles and misspelled slurs.
+ *
  * CPU budget (the free Workers plan gives 10 ms per request): the file's lists
  * compile into an Aho-Corasick automaton and a trie over letter runs once per
  * isolate, and the Worker does that at startup (prepareBlocklist in
@@ -59,7 +65,7 @@
  * (usernames.test.ts measures them, cold and with the most admin terms).
  */
 
-import { BLOCKLIST } from './blocklist.ts';
+import { BLOCKLIST, SHOWN_BLOCKLIST } from './blocklist.ts';
 
 export const MIN_USERNAME = 3;
 export const MAX_USERNAME = 20;
@@ -1038,6 +1044,7 @@ function warmUp(): void {
     if (round % 6 === 0)
       extra = { substring: terms(), token: terms(), allow: terms(), raw: ['1312'] };
     for (const name of WARM_UP) checkUsername(name, { adminName: 'warm_up', extra });
+    shownNameBlocked(shownName('Zoë Ili-Ann 07') as ShownName, extra);
   }
   extraByKey.clear();
 }
@@ -1131,6 +1138,8 @@ function see(text: string): Seen {
 interface Layer {
   readonly lists: Compiled;
   readonly allowOnly?: boolean;
+  /** Its tokens are not looked for where ph is read as f (Phu C. is no word with an f). */
+  readonly phAsTyped?: boolean;
 }
 
 /** The substring and allowlist matches in each reading of the name, from every layer. */
@@ -1194,8 +1203,8 @@ function blockedIn(seen: Seen, hits: readonly Hit[][], layers: readonly Layer[])
   };
   for (const reading of seen.readings) {
     if (reading.reservedOnly) continue;
-    for (const { lists, allowOnly } of layers) {
-      if (allowOnly === true) continue;
+    for (const { lists, allowOnly, phAsTyped } of layers) {
+      if (allowOnly === true || (phAsTyped === true && reading.leadOnly)) continue;
       const hit = tokenMatch(reading, lists.token, BAD, (u, f, l) => allowed(u, f, l, reading));
       if (hit !== null) return hit;
     }
@@ -1230,6 +1239,226 @@ export function checkUsername(name: string, options: CheckOptions = {}): Verdict
     return { problem: 'username_reserved' };
   const term = blockedIn(seen, hits, layers);
   return term === null ? null : { problem: 'username_blocked', term };
+}
+
+/** What is wrong with a name typed for a group of friends to see (src/friends.ts). */
+export type ShownProblem = 'name_length' | 'name_chars' | 'name_blocked';
+
+export interface ShownName {
+  /** As it is kept and shown. */
+  readonly name: string;
+  /** The same in small letters without accents, its spaces and marks where they were. */
+  readonly plain: string;
+  /** What two names are compared by (sameAs). */
+  readonly key: string;
+}
+
+export const MIN_SHOWN = 2;
+export const MAX_SHOWN = 20;
+export const MAX_SHOWN_DIGITS = 4;
+/** More than this is no name, and is not looked at. */
+const MAX_TYPED = 100;
+
+/** Letters that Unicode does not take apart into a plain one and an accent. */
+const STROKED: Readonly<Record<string, string>> = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i' };
+
+/**
+ * A web or email address (the marks but the dot read as spaces): a dot and a common ending ("J.Page" and "J. Ly" are
+ * people), "dot" said for it, or one of the words only an address has.
+ */
+const ENDINGS =
+  'ai|app|be|bio|biz|ca|cc|chat|club|co|edu|ee|fun|games?|gg|gov|info|io|link|live|lol|ly|me|net|online|org|page|shop|site|store|to|top|tv|uk|us|vip|win|world|xyz';
+const ADDRESS = new RegExp(
+  `(?:[a-z0-9]{2}\\.| dot )(?:${ENDINGS})\\b|\\bt\\.me\\b|(?:\\. ?|dot ?)(?:gg|io|net|org|tv|xyz)\\b` +
+    '|(?:\\b|dot)c[o0]m\\b|\\bwww(?!w)|\\bhttps?\\b|gmail|hotmail|icloud',
+);
+/**
+ * "Add me on ...": a chat app, "add me" and its kin as whole parts or in one word at a part's start, or a name on snap.
+ * The digits beside letters are read as letters for it too.
+ */
+const CONTACT =
+  /discord|facebook|instagram|insta(?:_|$)|(?:^|_)insta(?![ln])|snapchat|telegram|tik_?tok|whats_?app|(?:^|_)(?:addme|dmme|followme|textme|(?:hit_me_up|hmu|ig|kik|on_snap|snap_[^_]+|(?:add|dm|follow|message|msg|pm|snap|text|txt)_?me)(?:_|$))/;
+
+/**
+ * A name typed for a group of friends to see, tidied, or what is wrong with its form. Letters (with
+ * accents too), digits, and between them a space or one of - ' . _ (the curly ' an iPhone types is
+ * a straight one); at least 2 letters and at most 4 digits. Only a letter that is one of a-z with
+ * its accent off counts, since the lists can read no other.
+ */
+export function shownName(typed: string): ShownName | ShownProblem {
+  if (typed.length > MAX_TYPED) return 'name_length';
+  const name = typed
+    .normalize('NFC')
+    .replace(/[\u2018\u2019\u02bb\u02bc]/g, "'")
+    .replace(/[ \t\r\n\u00a0]+/g, ' ')
+    .replace(/^[-'._ ]+|[-'._ ]+$/g, '');
+  if (name === '') return 'name_length';
+  let plain = '';
+  for (const c of name) {
+    const small = c.toLowerCase();
+    plain += STROKED[small] ?? small.normalize('NFD').replace(/[\u0300-\u036f]+/g, '');
+  }
+  if (plain.length !== name.length || !/^[a-z0-9]+(?:(?: ?[-'._] ?| )[a-z0-9]+)*$/.test(plain))
+    return 'name_chars';
+  if (name.length < MIN_SHOWN || name.length > MAX_SHOWN) return 'name_length';
+  if (plain.replace(/[^a-z]/g, '').length < 2 || plain.replace(/\D/g, '').length > MAX_SHOWN_DIGITS)
+    return 'name_chars';
+  return { name, plain, key: sameAs(plain) };
+}
+
+/**
+ * What two shown names are compared by: usernameSkeleton's rule, but a 2, which looks like no letter, stays a 2, and
+ * an l or 1 beside an i is a letter of its own, since Mia and Mila, or Kyle and Kylie, are two people.
+ */
+function sameAs(plain: string): string {
+  const letters = [...plain].map((c) => (c === '1' ? c : (LEET[c] ?? c))).join('');
+  const alone = letters.replace(/[^a-z12]/g, '').replace(/1*l1*/g, 'l');
+  return alone.replace(/([^2])\1+/g, '$1').replace(/[l1]/g, 'i');
+}
+
+/** Letters between two consonants, where a vowel should stand (shxt) or a v stands for a u. */
+const X_OR_2 = /(?<=[b-df-hj-np-tvwxz])[x2](?=[b-df-hj-np-tvwxz])/g;
+const V_FOR_U = /(?<=[b-df-hj-np-tvwxz])v(?=[b-df-hj-np-tvwxz])/g;
+/** A mark inside a word (sh.t), but not one of initials (J.P.). */
+const MARK_INSIDE = /(?<=[a-z]{2})[-'._](?=[a-z])|(?<=[a-z])[-'._](?=[a-z]{2})/g;
+
+/**
+ * A shown name (small letters) as the lists read it, in every way the eye takes it: as typed; with a capital I as
+ * the l it looks like beside small letters (a username has no capitals); and then with the letters people
+ * put for others: z for s, v for u, vv for w, qq for gg, 6 for b, and cc for ck at the end.
+ */
+function shownReadings({ name, plain }: ShownName): string[] {
+  const small = /[a-z]/.test(name);
+  const asL = [...plain].map((c, i) => (small && name[i] === 'I' ? 'l' : c)).join('');
+  const meant = asL
+    .replace(/vv/g, 'w')
+    .replace(V_FOR_U, 'u')
+    .replace(/z/g, 's')
+    .replace(/qq/g, 'gg')
+    .replace(/6(?=[a-z])|(?<=[a-z])6/g, 'b')
+    .replace(/(?<=[aeiou])cc(?![a-z])/g, 'ck');
+  return [...new Set([plain, asL, meant])];
+}
+
+/** A word of the list with a vowel left out: its only one, or the first of several when 4 letters or more stay. */
+function withoutVowel(term: string): string[] {
+  const vowels = term.replace(/[^aeiou]/g, '').length;
+  const rest = term.replace(/^([^aeiou]+)[aeiou]+(?=.)/, '$1');
+  return vowels > 0 && rest !== term && rest.length >= (vowels === 1 ? 3 : 4) ? [rest] : [];
+}
+
+/**
+ * What only a shown name is held to: the file's whole-token words once more with an s or z after them, SHOWN_BLOCKLIST,
+ * and the file's words with a vowel left out.
+ */
+interface ShownLists {
+  readonly plurals: Compiled;
+  readonly titles: Compiled;
+  readonly misspelled: Compiled;
+  readonly bare: ReadonlySet<string>;
+  /** The start of a part that is one of `bare` and all consonants. */
+  readonly bareStart: RegExp;
+}
+
+let shownLists: ShownLists | null = null;
+
+/** Compiled once, by the Worker at startup (prepareBlocklist). */
+function forShown(): ShownLists {
+  if (shownLists !== null) return shownLists;
+  const { substring, token } = BLOCKLIST;
+  const long = token.filter((term) => term.length > 4);
+  const bare = [...substring, ...long].flatMap(withoutVowel);
+  const consonants = bare.filter((word) => !/[aeiouy]/.test(word));
+  const { titles, misspelled, allow } = SHOWN_BLOCKLIST;
+  const withS = (words: readonly string[]): string[] => words.flatMap((w) => [w, `${w}s`]);
+  shownLists = {
+    plurals: compileLists({
+      substring: [],
+      token: token.flatMap((term) => [`${term}s`, `${term}z`]),
+      allow: [],
+    }),
+    titles: compileLists({ substring: [], token: withS(titles), allow }),
+    misspelled: compileLists({
+      substring: misspelled.substring,
+      token: withS(misspelled.token),
+      allow,
+      noReverse: misspelled.substring,
+    }),
+    bare: new Set(bare),
+    bareStart: new RegExp(`^(?:${consonants.join('|')})`),
+  };
+  return shownLists;
+}
+
+/**
+ * A listed word without its vowel, also with a mark, an x or a 2 in the vowel's place: as a part of the name or a
+ * few parts together, and at the start of a longer one when it is all consonants (D.Chen is no such word). An
+ * allowed word lets through what it is the whole of.
+ */
+function vowelLeftOut(reading: string, allowed: readonly string[]): boolean {
+  const { bare, bareStart } = forShown();
+  const parts = reading
+    .replace(X_OR_2, '')
+    .replace(MARK_INSIDE, '')
+    .split(/[-'._ ]+/);
+  return parts.some((part, i) => {
+    let joined = '';
+    return (
+      (bareStart.test(part) && !allowed.includes(part)) ||
+      parts.slice(i).some((next) => bare.has((joined += next)) && !allowed.includes(joined))
+    );
+  });
+}
+
+/**
+ * A shown name in small letters with a break before each capital that starts a word of its own: CoachDan is Coach Dan.
+ * One after two letters or fewer does not (McCoach is a last name).
+ */
+function atCapitals({ name, plain }: ShownName): string {
+  const capital = (c: string): boolean => c !== c.toLowerCase();
+  return plain.replace(/(?<=[a-z0-9]{3})(?=[a-z])/g, (_, at: number) =>
+    capital(name[at]!) && !capital(name[at - 1]!) ? '_' : '',
+  );
+}
+
+/**
+ * Whether a shown name is refused: a listed or reserved word in any reading a username gets (a space
+ * or a mark is the part break an underscore is there, so a word split over parts is read joined
+ * too) or a shown name gets besides (shownReadings), a title or a misspelled slur of the list only
+ * shown names are held to (SHOWN_BLOCKLIST), a web address, or a way to be written to. The two
+ * rules about accounts are not asked here: the admin's login name, which is a common first name, and
+ * player_<number>.
+ */
+export function shownNameBlocked(shown: ShownName, extra: ExtraTerms = {}): boolean {
+  if (ADDRESS.test(shown.plain.replace(/[-'_ ]+/g, ' '))) return true;
+  const text = shown.plain.replace(/[-'._ ]+/g, '_');
+  if (
+    CONTACT.test(text) ||
+    CONTACT.test(text.replace(/(?<=[a-z])\d|\d(?=[a-z])/g, (d) => LEET[d] ?? d))
+  )
+    return true;
+  const lists = file();
+  const { plurals, titles, misspelled } = forShown();
+  const admins = compiledExtra(extra);
+  const apart = atCapitals(shown);
+  if (apart !== shown.plain) {
+    const seen = see(apart.replace(/[-'._ ]+/g, '_'));
+    const layers = [{ lists: titles }, { lists: admins, allowOnly: true }];
+    if (blockedIn(seen, hitsIn(seen, layers), layers) !== null) return true;
+  }
+  const layers: Layer[] = [
+    { lists: lists.lists },
+    { lists: plurals },
+    { lists: titles },
+    { lists: misspelled, phAsTyped: true },
+    { lists: admins },
+  ];
+  return shownReadings(shown).some((reading) => {
+    if (vowelLeftOut(reading, extra.allow ?? [])) return true;
+    const seen = see(reading.replace(/[-'._ ]+/g, '_'));
+    const hits = hitsIn(seen, layers);
+    return reservedIn(seen, hits, lists, null) || blockedIn(seen, hits, layers) !== null;
+  });
 }
 
 /**

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
-import { checkUsername } from '../src/usernames/check.ts';
+import { shownName, shownNameBlocked } from '../src/usernames/check.ts';
 import { startApi, type Api } from './harness.ts';
 import { signupOn } from './signup.ts';
 
@@ -87,19 +87,16 @@ describe('the made-up names', () => {
     for (const word of both) assert.match(word, /^[A-Z][a-z]{2,8}$/);
   });
 
-  it('pass the site’s word filter in every pair, together and apart', () => {
-    let pairs = 0;
+  it('are good names in every pair, as they stand, and no two of them compare as the same', () => {
+    const keys = new Set<string>();
     for (const first of lists.first)
       for (const second of lists.second) {
-        for (const name of [
-          `${first}_${second}`,
-          `${first}${second}`,
-          `${second}_${first}`,
-          `${second}${first}`,
-        ])
-          assert.equal(checkUsername(name), null, name);
-        pairs++;
+        const shown = shownName(`${first} ${second}`);
+        assert.ok(typeof shown !== 'string', `${first} ${second}`);
+        assert.equal(shown.name, `${first} ${second}`);
+        assert.equal(shownNameBlocked(shown), false, shown.name);
+        keys.add(shown.key);
       }
-    assert.equal(pairs, 1600);
+    assert.equal(keys.size, 1600);
   });
 });

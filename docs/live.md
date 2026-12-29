@@ -2080,6 +2080,16 @@ The tile is `icon.svg` drawn at 1024 px and shrunk; a rounded tile has its corne
 
 **On a share card** the mark at the foot is the one-color logo, drawn as five flat shapes from `web/src/ui/share-card-art.ts` (a test draws those shapes and `mark.svg` and compares the two pictures), in the card's type color; the card's artwork is the same picture large, the crystal's arms in the icon's own units from the same file ("The picture", below).
 
+## The picture of a link
+
+When somebody texts a link to the map, the phone shows a picture, a title and the site's address. They are the same for every link to the map, a school's too (`?school=ID`), and on every day, so they say no chance, no number and no closing, and ask a question instead:
+
+- **The picture**, `web/public/share-card.v2.png`: the app icon seen wider, its snowflake over its snowy hill, with "Snow day?" in the snow. 2400 by 1260 pixels and 98 KB; WhatsApp leaves out a picture over 300 KB. `npm run build:share-card` (`web/scripts/build-share-card.mjs`) makes it from `icon.svg` and the site's own Geist file, and `node scripts/build-share-card.mjs --check` exits 1 when the committed picture is another one (the e2e runs it, since it needs a browser).
+- **The title**, "Snowlight: see if school is closed", and the words in the picture are in `web/src/copy-front-links.ts`, which only the build reads, so the page's first script carries neither. The description is `copy.share.description`.
+- **Where it is named:** `web/index.html` (`og:title`, `og:description`, `og:image`, `twitter:card`), and `/about/` and the lists of schools, each under its own title ([school-pages.md](school-pages.md)).
+
+An app keeps the picture it fetched for a link, so a new picture gets a new name (`v3` next), and an old one stays in `web/public/`: messages already sent point at it. That is why `share-card.v1.png` (a map of the Northeast, the site's first one) is still there, though no page names it. The service worker keeps neither (`PRECACHE_GLOBS` in `web/src/pwa/config.ts`): only other apps ask for them. `web/tests/share-card.test.ts` holds all of this.
+
 ## The share cards
 
 Owner decision, Nov 9: the school panel's Share gives a picture of the school's day, made to post, as well as the link (`web/src/ui/DetailPanel.svelte`).

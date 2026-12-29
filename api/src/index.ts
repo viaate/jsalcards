@@ -90,10 +90,13 @@ const routes: [method: string, pattern: RegExp, handler: Handler][] = [
   ['GET', /^\/v1\/friends$/, friends.getGroup],
   ['POST', /^\/v1\/friends\/join$/, friends.join],
   ['PUT', /^\/v1\/friends\/me$/, friends.putPick],
+  ['PUT', /^\/v1\/friends\/name$/, friends.putName],
   ['DELETE', /^\/v1\/friends\/me$/, friends.leave],
   ['POST', /^\/v1\/friends\/look$/, friends.look],
   ['POST', /^\/v1\/friends\/code$/, friends.newCode],
   ['DELETE', /^\/v1\/friends\/members\/([^/]+)$/, friends.removeMember],
+  ['GET', /^\/v1\/admin\/friends\/([^/]+)$/, friends.adminLook],
+  ['PUT', /^\/v1\/admin\/friends\/([^/]+)\/name$/, friends.adminRename],
   ['DELETE', /^\/v1\/admin\/friends\/([^/]+)$/, friends.adminDelete],
 ];
 

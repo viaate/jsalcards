@@ -3852,7 +3852,8 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   And two numbers of the night came after that run (600 of a city for 250, zoom 6.5 for 5.5), measured the same way on Linux, whose pictures are within 0.6 of 255 of
   the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances, so those pictures stay. One city closing, from the first school to 969, never
   gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
-  site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. No Mac has built or drawn these two.
+  site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. Macs build these two and draw the
+  app's own pictures of the map with them (run 52491853254 of `side/dots-proof`, iOS 26 and 27); the numbers here are Linux's alone.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.

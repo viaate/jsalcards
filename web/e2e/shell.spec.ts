@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Browser, BrowserContext, Page, Request, Route } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -31,6 +31,7 @@ import {
   US_STATES_FILE,
 } from '../src/map/basemap/us-geo';
 import { FLIGHTS_SWITCH } from '../tools/flights-switch';
+import { test } from './streets';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 
@@ -2147,6 +2148,11 @@ test.describe('build outputs', () => {
     expect(gzipped(US_LINES_FILE)).toBeLessThanOrEqual(60 * 1024);
     expect(gzipped(US_STATES_FILE)).toBeLessThanOrEqual(48 * 1024);
     expect(gzipped(US_NAMES_FILE)).toBeLessThanOrEqual(12 * 1024);
+  });
+
+  test("the picture of the site's link is the one its script draws", () => {
+    // Here, not in the unit tests: the script needs a browser (scripts/build-share-card.mjs).
+    execFileSync(process.execPath, ['scripts/build-share-card.mjs', '--check'], { cwd: WEB });
   });
 
   test('the still and the WebGL map fit the same Web Mercator bounds', () => {

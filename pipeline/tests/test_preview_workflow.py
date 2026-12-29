@@ -677,7 +677,7 @@ def test_the_directory_artifact_holds_the_uploaded_sites_directory_files(
 def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool) -> Path:
     """A built site in `tmp_path/web` with `pages` school pages for a directory of `schools`.
 
-    With the pages come the sitemap, llms.txt and the site's 404.html.
+    With the pages come the sitemap, llms.txt, the site's 404.html and /about/.
     """
     web = tmp_path / "web"
     (web / "dist" / "data" / "schools").mkdir(parents=True)
@@ -703,6 +703,8 @@ def _site(tmp_path: Path, *, lock: bool, schools: int, pages: int, private: bool
         (web / "dist" / "sitemap.xml").write_text("<sitemapindex/>", encoding="utf-8")
         (web / "dist" / "llms.txt").write_text("# Snowlight", encoding="utf-8")
         (web / "dist" / "404.html").write_text("<h1></h1>", encoding="utf-8")
+        (web / "dist" / "about").mkdir()
+        (web / "dist" / "about" / "index.html").write_text("<h1></h1>", encoding="utf-8")
     return web
 
 

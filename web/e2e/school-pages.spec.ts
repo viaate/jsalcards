@@ -32,6 +32,7 @@ import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
 import { copy } from '../src/copy';
+import { aboutCopy } from '../src/copy-about';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { nearCopy, pagesCopy } from '../src/copy-pages';
 import { chanceFormat } from '../src/copy-chance';
@@ -223,11 +224,12 @@ test.describe('the open site', () => {
     await expect(
       page.getByRole('link', { name: 'Open Shawnee Mission East High on the live map' }),
     ).toHaveAttribute('href', '/?school=201164001574');
-    // A school in a district with no storm in the forecast: the live map for its chance.
+    // A school in a district with no school day in the file: when a chance shows, whatever the day.
     await page.goto(`${site}${STAR}`);
     await expect(page.locator('main')).toContainText(
-      'The chance of a snow day is on the live map.',
+      /[Cc]hances? of no school (?:are back|shows up here)|Snow day chances are back/u,
     );
+    await expect(page.locator('main')).not.toContainText(pagesCopy.chanceMissing);
     await expect(page.locator('p.for')).toHaveCount(0);
     await expect(page.locator('main')).toContainText(`No closing, delay or remote day posted for`);
     await context.close();
@@ -355,6 +357,38 @@ test.describe('the open site', () => {
     expect(await list.text()).toContain(
       `Shawnee Mission East High | Prairie Village | 9–12 | Public | https://snowlightmap.com${EAST}\n`,
     );
+  });
+
+  test('the menu leads to /about/, which says what the site is with no script and fits a small phone', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 320, height: 568 },
+    });
+    const page = await context.newPage();
+    await page.goto(`${site}/`);
+    await page.getByRole('button', { name: copy.menu.label, exact: true }).click();
+    const row = page.locator('aside.menu').getByRole('link', { name: frontLinksCopy.about });
+    await expect(row).toHaveAttribute('href', '/about/');
+    await row.click();
+    await expect(page).toHaveURL(`${site}/about/`);
+    await expect(page.locator('h1')).toHaveText(aboutCopy.heading);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await context.close();
+
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const still = await plain.newPage();
+    await still.goto(`${site}/schools/`);
+    await still.locator('footer').getByRole('link', { name: copy.nav.about, exact: true }).click();
+    await expect(still).toHaveURL(`${site}/about/`);
+    await expect(still.locator('main')).toContainText(aboutCopy.what);
+    for (const line of [...aboutCopy.closings.lines, ...aboutCopy.chance.lines]) {
+      await expect(still.locator('main')).toContainText(line);
+    }
+    await still.locator('main').getByRole('link', { name: pagesCopy.schoolsByState }).click();
+    await expect(still).toHaveURL(`${site}/schools/`);
+    await plain.close();
   });
 
   test("a school's guessed address: the 404 page says how to find it, and with a script opens the school in the map", async ({
@@ -545,6 +579,7 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
   request,
 }) => {
   for (const address of [
+    '/about/',
     '/schools/',
     EAST,
     '/sitemap.xml',

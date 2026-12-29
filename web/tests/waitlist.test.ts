@@ -90,7 +90,7 @@ describe('keepBlocks', () => {
     // The site's own share preview since go-live, never the waitlist's.
     expect(off).not.toContain('%waitlist.art.social%');
     expect(off).toContain(
-      '<meta property="og:image" content="https://snowlightmap.com/share-card.v1.png" />',
+      '<meta property="og:image" content="https://snowlightmap.com/share-card.v2.png" />',
     );
     expect(off).toContain('<meta name="twitter:card" content="summary_large_image" />');
     // The code screen went at go-live: the site opens with no code.

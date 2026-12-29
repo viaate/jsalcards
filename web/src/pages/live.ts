@@ -71,9 +71,9 @@ function under(heading: Element): Element[] {
 
 /**
  * Puts `block` under the heading `heading`, as render.ts blockSection writes it (its lines,
- * then "Updated" and its time, then `after`; or the words pointing to the live map alone), made
- * as elements whose text comes from the copy modules. The heading stays; a part built from the
- * same file, which `block` still is, is left as is.
+ * then "Updated" and its time, then `after` under a chance; or the words pointing to the live map
+ * alone), made as elements whose text comes from the copy modules. The heading stays; a part built
+ * from the same file, which `block` still is, is left as is.
  */
 function replace(
   main: Element,
@@ -109,7 +109,7 @@ function replace(
     at.className = 'at';
     at.append(pagesFormat.updatedLead(), ' ', time);
     parts.push(list, at);
-    if (after !== null) {
+    if (after !== null && block.waits !== true) {
       const sentence = doc.createElement('p');
       sentence.className = 'for';
       sentence.textContent = after;
@@ -139,8 +139,9 @@ function answer(main: Element, status: Block | null): void {
 /**
  * The page's status and chance worked out again from `files` at `now`. Nothing changes unless
  * both files are for the page's directory (the school's time zone and its decided days come from
- * them). A line that cannot be said now (a file more than 90 minutes old, a day under way) gives
- * way to the words pointing to the live map, as at the build.
+ * them). A line that cannot be said now (a file more than 90 minutes old) gives way to the words
+ * pointing to the live map, as at the build; one that holds no school day ahead, to when the next
+ * chance shows.
  */
 export function refresh(
   doc: Document,

@@ -1,0 +1,101 @@
+/**
+ * /about/, the plain page that says what Snowlight is (its words: copy-about.ts), in the frame of
+ * the lists (render.ts): for a person who wonders, and for a search engine or an AI tool asked what
+ * "Snowlight Map" is. Its JSON-LD names the site as an organization, with its other name and its own
+ * accounts. It loads no script.
+ *
+ * It is apart from render.ts, which the school pages' live refresh bundles: that carries none of it.
+ */
+
+import { aboutCopy, aboutFormat } from '../copy-about.ts';
+import { copy } from '../copy.ts';
+import { legalLinksCopy } from '../copy-legal-links.ts';
+import { pagesCopy } from '../copy-pages.ts';
+import { shortKey } from './changes.ts';
+import { escapeHtml, isoOf, page, row, rowList } from './render.ts';
+import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
+
+/** The site's own accounts: the service, the name there, and its address. */
+export const ACCOUNTS = [
+  { service: 'Instagram', name: '@snowlightmap', url: 'https://www.instagram.com/snowlightmap/' },
+  { service: 'TikTok', name: '@snowlightmap', url: 'https://www.tiktok.com/@snowlightmap' },
+  { service: 'X', name: '@SnowlightMap', url: 'https://x.com/SnowlightMap' },
+] as const;
+
+/** The site's mark, a square of 512 pixels (public/icons/). */
+export const LOGO_PATH = '/icons/icon-512.v2.png';
+
+/** What the page counts: the directory's schools, and its states (DC as one). */
+export interface AboutCounts {
+  readonly schools: number;
+  readonly states: number;
+}
+
+/** What of the page counts as a change of it (changes.ts): every word on it, its count too. */
+export function aboutKey({ schools, states }: AboutCounts): string {
+  return shortKey([aboutCopy, aboutFormat.schools(schools, states), ACCOUNTS]);
+}
+
+/** The page; `modified` is when it last really changed (changes.ts), or null where unknown. */
+export function aboutPage(counts: AboutCounts, modified: Date | null, css: string): string {
+  const { closings, chance, find, accounts } = aboutCopy;
+  const words = (lines: readonly string[]): string =>
+    lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+  const heading = (text: string): string => `<h2>${escapeHtml(text)}</h2>`;
+  const site = `${SITE}/`;
+  const us = { '@id': `${site}#organization` };
+  return page(
+    {
+      path: ABOUT_PATH,
+      title: aboutFormat.title(),
+      description: aboutCopy.description,
+      crumbs: [],
+      here: aboutCopy.heading,
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@graph': [
+          {
+            '@type': 'AboutPage',
+            url: `${SITE}${ABOUT_PATH}`,
+            ...(modified === null ? {} : { dateModified: isoOf(modified) }),
+            publisher: us,
+            about: us,
+          },
+          {
+            '@type': 'Organization',
+            ...us,
+            name: copy.appName,
+            alternateName: aboutCopy.mapName,
+            url: site,
+            logo: `${SITE}${LOGO_PATH}`,
+            sameAs: ACCOUNTS.map(({ url }) => url),
+          },
+        ],
+      },
+      body: [
+        `<h1>${escapeHtml(aboutCopy.heading)}</h1>`,
+        words([aboutCopy.what, aboutFormat.schools(counts.schools, counts.states)]),
+        heading(closings.heading),
+        words(closings.lines),
+        heading(chance.heading),
+        words(chance.lines),
+        rowList([row('/?how', legalLinksCopy.how, null, '')], true),
+        heading(find.heading),
+        words(find.lines),
+        rowList(
+          [
+            row('/', pagesCopy.liveMap, null, ''),
+            row(INDEX_PATH, pagesCopy.schoolsByState, null, ''),
+          ],
+          true,
+        ),
+        heading(accounts.heading),
+        rowList(
+          ACCOUNTS.map(({ service, name, url }) => row(url, service, name, '')),
+          true,
+        ),
+      ].join(''),
+    },
+    css,
+  );
+}

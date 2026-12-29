@@ -14,14 +14,15 @@ CREATE TABLE friend_groups (
 );
 
 -- One person in one group: the SHA-256 of the key their phone made, a short ref the others know
--- them by, a made-up name (its number in src/friend-names.json), their newest pick (day and side;
--- looked: they saw the others' picks for that day) and the counts their phone keeps. A person not
--- seen for 60 days is deleted.
+-- them by, the name the others see (name_key: that name in the form two are compared by,
+-- src/usernames/check.ts shownName), their newest pick (day and side; looked: they saw the others'
+-- picks for that day) and the counts their phone keeps. A person not seen for 60 days is deleted.
 CREATE TABLE friend_members (
   key_hash TEXT PRIMARY KEY,
   group_id TEXT NOT NULL REFERENCES friend_groups (id) ON DELETE CASCADE,
   ref TEXT NOT NULL,
-  name INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  name_key TEXT NOT NULL,
   color INTEGER NOT NULL,
   day TEXT,
   side TEXT,
@@ -32,7 +33,7 @@ CREATE TABLE friend_members (
   flakes INTEGER,
   seen_on TEXT NOT NULL,
   joined_at INTEGER NOT NULL,
-  UNIQUE (group_id, name),
+  UNIQUE (group_id, name_key),
   UNIQUE (group_id, ref)
 );
 

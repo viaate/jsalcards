@@ -256,13 +256,13 @@ function forecast(noSchool: number | null, delay = 0, why: unknown = null): unkn
 
 /**
  * A predictions file made at `at` for `days` (two consecutive days): Shawnee Mission's chances
- * as given, with the why given for each day (none by default), Kansas City 33 with no storm on
- * either day; both on Central time.
+ * as given (null for a day that is no school day in the file), with the why given for each day
+ * (none by default), Kansas City 33 with no school day; both on Central time.
  */
 export function predictions(
   at: string,
   days: readonly [string, string],
-  shawneeMission: readonly [number, number, number, number],
+  shawneeMission: readonly [number | null, number, number | null, number],
   whys: readonly [unknown, unknown] = [null, null],
 ): unknown {
   const [a, b, c, d] = shawneeMission;

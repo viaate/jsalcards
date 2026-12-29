@@ -1,4 +1,4 @@
-name: The whole app on real Macs
+name: iOS app
 
 # The iPhone app (ios/), built on GitHub's standard hosted Macs: the core tests on Apple's
 # Foundation, then an unsigned build for the simulator from a project that XcodeGen makes
@@ -24,12 +24,15 @@ name: The whole app on real Macs
 # runs those core tests. That image is
 # still marked a preview, so those two jobs may fail without failing the run, and what
 # they did is read from their logs.
-#
-# A try, on one branch only: the app's own jobs as they are, on the code as it is. It ends well whatever it finds: what it found is in each
-# job's log.
 on:
   push:
-    branches: [side/dots-proof]
+    paths:
+      - ios/**
+      - .github/workflows/ios-app.yml
+  pull_request:
+    paths:
+      - ios/**
+      - .github/workflows/ios-app.yml
 
 permissions:
   contents: read
@@ -52,7 +55,6 @@ jobs:
     # pictures were cut off after 20 with nothing wrong in them (run 52059127966). The tours have
     # limits of their own inside it.
     runs-on: macos-26
-    continue-on-error: true
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -81,7 +83,6 @@ jobs:
           xcbeautify --version || true
           df -h /
       - name: Core tests on macOS, in a half-hour zone with clock changes
-        continue-on-error: true
         env:
           TZ: America/St_Johns
           SNOWLIGHT_EXPECT_ZONE: America/St_Johns
@@ -121,7 +122,6 @@ jobs:
           path: ios/out/full/
           if-no-files-found: ignore
           retention-days: 7
-
   map:
     name: map (macos-26, Xcode 26.6)
     # The map's pictures (M3), on the same image and Xcode as the app job: a Debug build
@@ -130,7 +130,6 @@ jobs:
     # The limit was 30, of which run 51740269524 used 15; the iPad's step may take 12 more.
     # At 42, run 52059127966 needed 39 and had not come to its last checks' end.
     runs-on: macos-26
-    continue-on-error: true
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -212,7 +211,6 @@ jobs:
     # The limit is the four groups' own, 92 minutes, and what comes before them, some 2, with room
     # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
     runs-on: macos-26
-    continue-on-error: true
     timeout-minutes: 97
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -389,7 +387,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Core tests on macOS, in a half-hour zone with clock changes
-        continue-on-error: true
         # Here and not in the job above, which has no time to spare: this one is done some 15 minutes sooner.
         # Last, and after a tour that failed too: the two have nothing to do with each other.
         if: ${{ !cancelled() }}
@@ -397,47 +394,3 @@ jobs:
           TZ: America/St_Johns
           SNOWLIGHT_EXPECT_ZONE: America/St_Johns
         run: swift test --package-path ios/SnowlightCore
-
-  proof:
-    name: the joined screens, ${{ matrix.what }}
-    # Every tab and the friends' and alerts' screens on a small iPhone, in the open iPhone Duo's room and on the closed Duo (proof/all); and
-    # alerts turned on by hand in the form of the app that has them, against a server on this Mac (proof/alerts); and the two forms of the
-    # app that no other job builds by themselves (proof/forms).
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - what: phones
-            on: macos-26
-            xcode: /Applications/Xcode_26.6.app/Contents/Developer
-            run: bash proof/all/run.sh phones
-          - what: duo
-            on: xcode-27
-            run: bash proof/all/run.sh duo
-          - what: alerts
-            on: macos-26
-            xcode: /Applications/Xcode_26.6.app/Contents/Developer
-            run: bash proof/alerts/run.sh turn
-          - what: forms
-            on: macos-26
-            xcode: /Applications/Xcode_26.6.app/Contents/Developer
-            run: bash proof/forms/run.sh
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-        continue-on-error: true
-        with:
-          persist-credentials: false
-      - if: matrix.xcode != ''
-        run: echo "DEVELOPER_DIR=${{ matrix.xcode }}" >> "$GITHUB_ENV"
-      - continue-on-error: true
-        timeout-minutes: 105
-        run: ${{ matrix.run }}
-      - if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: joined-screens-${{ matrix.what }}
-          path: out
-          retention-days: 7

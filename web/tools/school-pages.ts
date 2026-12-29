@@ -1,10 +1,10 @@
 /**
  * The school pages (docs/school-pages.md): on the open site, one plain HTML page for each school
- * on the map, each district, each state and each state's private schools, and the list of states
- * at /schools/, with the plain-text lists by name and by NCES id, the sitemaps, robots.txt,
- * /llms.txt and the site's 404.html (src/pages/build.ts makes them). They
- * are written in the same build as the site, after it, from the directory staged in public/data/
- * (npm run stage) and the live files fetched just before it (scripts/fetch-live.mjs, into
+ * on the map, each district, each state and each state's private schools, the list of states
+ * at /schools/, and /about/, which says what the site is, with the plain-text lists by name and by
+ * NCES id, the sitemaps, robots.txt, /llms.txt and the site's 404.html (src/pages/build.ts makes
+ * them). They are written in the same build as the site, after it, from the directory staged in
+ * public/data/ (npm run stage) and the live files fetched just before it (scripts/fetch-live.mjs, into
  * .live/, or the folder SNOWLIGHT_PAGES_LIVE names): closings, predictions and the standing file
  * the predictions file names, which the school panel reads for its why.
  *
@@ -13,8 +13,8 @@
  * build then keeps public/robots.txt as it is and writes no page, list, sitemap, llms.txt or
  * 404.html.
  *
- * The pages live under schools/, districts/, sitemaps/ and pages/ (their style sheet), away from
- * assets/: the service worker neither precaches nor routes them, and its navigation fallback
+ * The pages live under about/, schools/, districts/, sitemaps/ and pages/ (their style sheet),
+ * away from assets/: the service worker neither precaches nor routes them, and its navigation fallback
  * answers the root alone, so a visit to a school's address always gets the school's page.
  *
  * The pages are made with the school panel's own modules (src/data/school-day.ts and the rest),
@@ -68,6 +68,7 @@ export function siteOpen(input: SiteOpenInput): boolean {
 
 /** What a locked build never writes, and an open one always does (robots.txt aside). */
 export const PAGE_PATHS: readonly string[] = [
+  'about',
   'schools',
   'districts',
   'sitemaps',

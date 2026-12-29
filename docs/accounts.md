@@ -333,9 +333,9 @@ GitHub Actions sends.
   90 days is deleted.
 
 **Friends** (`api/src/friends.ts`, `0008_friends.sql`): groups of up to 10 people for the game Call
-it, joined with a 12-letter code. A person is a made-up name (two words from
-`api/src/friend-names.json`), a color, their newest pick and four counts. The phone makes its own
-key and the server keeps only its SHA-256. A school is never sent.
+it, joined with a 12-letter code. A person is a name (A name in a group, below), a color, their
+newest pick and four counts. The phone makes its own key and the server keeps only its SHA-256. A
+school is never sent.
 
 - A pick is for tomorrow and is taken from 3:30 PM to 9 PM in the group's time zone, by the
   server's clock. Another person's pick leaves the server only after you looked (which holds you to
@@ -353,12 +353,20 @@ key and the server keeps only its SHA-256. A school is never sent.
   every minute all the time, 90,000).
 - Limits for one address: 20 new groups an hour, 60 people joining an hour, 20 wrong codes in 15
   minutes, and about 2,400 changes of picks and counts a UTC day (one in eight is counted, so that
-  counting costs little). 20 new codes a day for one person. 3,000 people in all.
+  counting costs little). 20 new codes and 10 changes of their name a day for one person. 3,000
+  people in all.
 - Someone who leaves is deleted at once, a group with its last person. A person not seen for 60
   days is deleted, and every group on June 30 (a run missed that day is made up on the next).
-- **A report** names someone by their ref, six letters and numbers. As the admin,
-  `DELETE /v1/admin/friends/<ref>` removes that person, and with the body `{"group":true}` their
-  whole group. The admin log keeps the ref and how many people the group had, nothing else.
+- **A report** names someone by their ref, six letters and numbers. The admin page has no part for
+  this; with the admin's token:
+  - `GET /v1/admin/friends/<ref>` gives that person's name and the names of the others in the group,
+    each with its ref (no picks);
+  - `PUT /v1/admin/friends/<ref>/name`, with no body, puts a free made-up name in place of a bad one.
+    The person stays, sees it the next time the app asks, and can't change it again for 24 hours;
+  - `DELETE /v1/admin/friends/<ref>` removes that person, and with the body `{"group":true}` their
+    whole group.
+
+  The admin log keeps the ref and how many people the group had, never a name.
 
 **What people are told**: the app's privacy policy (`?app-privacy`, `web/src/copy-app-privacy.ts`) says
 what both parts keep, for how long and who carries it; the site's (`?privacy`, `web/src/copy-legal.ts`)
@@ -366,6 +374,49 @@ says it in short, and Support (`?support`, `web/src/copy-support.ts`) says how t
 written to be true before a switch goes on and after. `web/src/app/tests/support.test.ts` holds their
 numbers to this code and fails when a table gets a new column: say it there first. No switch goes on
 before these pages are live.
+
+### A name in a group
+
+People type the name the others see. The app starts the field with a made-up one (two words from
+`api/src/friend-names.json`, which it has a copy of), so nobody has to type. The server decides what
+may stand there: `shownName` and `shownNameBlocked` in `api/src/usernames/check.ts`, called by
+`api/src/friends.ts` when a group is made (`POST /v1/friends`), joined (`POST /v1/friends/join`) and
+when a name is changed (`PUT /v1/friends/name` with `{"name":"..."}`, which answers with the group).
+
+The name is made tidy first, and only that form is kept and sent back: accents joined to their
+letters, the curly apostrophe of a phone's keyboard made straight, each run of spaces one space, and
+no space or mark at the ends. Then it is judged, in this order:
+
+| Answer | When |
+|---|---|
+| 400 `name_length` | nothing is left, or it is not 2 to 20 characters |
+| 400 `name_chars` | anything but letters a to z (with or without an accent), digits, and between them a space or one of `- ' . _`; fewer than 2 letters; more than 4 digits, so that no phone number fits. No emoji and no other alphabet: the word list can't read them. No ß, æ, œ or þ either, which stand for two letters |
+| 400 `name_blocked` | a word of the blocklist, a word of the admin's (Moderation) or a reserved one, in any spelling a username is searched for and also split over the parts of the name, and in the ones only a shown name has: a capital I for an l; z for s, v for u, vv for w, qq for gg, 6 for b, cc for ck; a word with its vowel left out or with a mark, a space, an x or a 2 in its place, and an s or z after a whole word (these two for the blocklist's own words only). A word of the list only these names are held to (below). A web or email address (a dot and a common ending, "dot" said for it, `www`, `http`, `com` or a mail service); a way to be written to ("add me", "text me" and their kin, also in one word, "on snap", "snap" with one more word after it, or the name of a chat app) |
+| 409 `name_taken` | somebody in the group has it, compared without case, accents, spaces, marks and doubled letters, with digits read as the letters they look like, and i, l and 1 as one letter: Will and WiIl are one name, Mia and Mila two, and of the few that differ in nothing else (Kari, Karl) a group can have one. With `free`: up to 3 made-up names nobody there has |
+
+- A body whose `name` is no text is `bad_group`, `bad_join` or `bad_name`. When someone joins, the
+  code and the group are looked at before the word list, so nobody is asked for another name for a
+  link that is over.
+- A refused name is not stored, logged or sent back, and the answer never says which word it was.
+- 30 names blocked or taken in 15 minutes from one address, over all three calls, and it has to wait
+  (`slow_down`), so nobody can feel out the list.
+- Real names are refused when the list has a word in them (Dickerson, Yamashita, Montenegro), as for
+  usernames, and so are a few initials and codes that read as a word without its vowel. A word added
+  to the allowed words in Moderation lets one through from the next request on. `api/test/shown-names.json` has the common names that pass and the ones known not to.
+- Two kinds of words are refused here and not in a username (`SHOWN_BLOCKLIST` in `blocklist.ts`), since
+  people may have one as a username already. Titles of somebody in charge: teacher, coach, principal,
+  superintendent, counselor, nurse, police, officer, sheriff, school board, district office and a few more,
+  as a word of their own ("Coach Mike", "C0ach Mike", "CoachMike"; not "coachmike"). Dean alone is a first
+  name and passes, "The Dean" and "Dean of Students" do not. And the slurs and strongest swear words with two
+  neighboring letters swapped or one left out, where that is no name: Niger, Nigeria and the names of
+  their people pass.
+- The admin's login name and `player_<number>` are not kept free here: those two rules are about
+  accounts.
+- A word added in Moderation later does not touch the names already in groups: each stands until its
+  person changes it, the admin does, or it is deleted with the group.
+- The check takes less than 0.2 ms, and 1 to 4 ms for the first one of a fresh Worker with all 200 of
+  the admin's words (`usernames.test.ts` holds it under 5 ms of the free plan's 10). Every name that is
+  judged reads the admin's words, 200 rows at most.
 
 ### The invite page
 

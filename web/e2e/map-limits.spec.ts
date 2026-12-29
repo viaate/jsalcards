@@ -14,7 +14,7 @@
  * WebGL here runs on SwiftShader (software). Each test sets its own viewports,
  * so they run once, under the desktop project.
  */
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test';
 import sharp from 'sharp';
 
@@ -22,6 +22,7 @@ import { mercatorXFromLng, mercatorYFromLat } from '../src/map/glow/mercator';
 import { VIEW_LIMITS } from '../src/state/url';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { US_BOUNDS } from '../src/map/basemap/us-geo';
+import { test } from './streets';
 
 interface Viewport {
   name: string;

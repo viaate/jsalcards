@@ -22,6 +22,8 @@
  *   pipeline publishes neither yet.
  *
  * Runs once, under the desktop project; tests set their own viewports.
+ * The street tiles are the tests' own (streets.ts), so none of this needs the
+ * network but the test of the later days' rings, which reads real towns' names.
  * WebGL here is SwiftShader, whose frames are slow, and a page's first flight
  * into streets holds the page for seconds (FIRST_FLIGHT_MS). A test that
  * waits on the map or on a timer waits in real time, with the date fixed
@@ -42,7 +44,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { devices, expect, test } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import type { Browser, BrowserContext, Locator, Page, Route } from '@playwright/test';
 import sharp from 'sharp';
 import { build, preview } from 'vite';
@@ -62,6 +64,7 @@ import { OPEN_SETTLE_ZOOM } from '../src/map/basemap/flight';
 import { COPIED_MS } from '../src/ui/share';
 
 import { smallFields } from './fields';
+import { test } from './streets';
 import { fontsReady } from './waits';
 
 const WEB = fileURLToPath(new URL('..', import.meta.url));
@@ -621,10 +624,15 @@ test.describe('with no data shipped', () => {
       await expect(menu.locator('.value:not(:empty)')).toHaveCount(0);
       expect(await menu.textContent()).not.toMatch(/not enough|no data/iu);
       await expectMenuGrid(menu, viewport.width >= 720 ? 40 : 44, where);
-      // Last, the page's own two links (index.html), in rows like About's.
+      // Last, the page's own links (index.html), in rows like About's.
       const links = menu.locator('#links a');
-      await expect(links).toHaveText([frontLinksCopy.schools, frontLinksCopy.how]);
+      await expect(links).toHaveText([
+        frontLinksCopy.schools,
+        frontLinksCopy.how,
+        frontLinksCopy.about,
+      ]);
       await expect(links.first()).toHaveAttribute('href', '/schools/');
+      await expect(links.last()).toHaveAttribute('href', '/about/');
       const about = await menu.getByRole('button', { name: copy.nav.about }).boundingBox();
       if (about === null) throw new Error('no box');
       for (const [n, link] of (await links.all()).entries()) {
@@ -684,7 +692,9 @@ test.describe('with no data shipped', () => {
       await button.click();
       await expect(menu).toBeVisible();
       await expect(menu.locator('h2')).toHaveText([copy.menu.today, copy.menu.kinds]);
-      await page.mouse.click(viewport.width - 60, viewport.height - 150);
+      // On the map, clear of the menu: on a phone it ends about 140 px from the foot of the screen.
+      const below = panel.y + panel.height + 16;
+      await page.mouse.click(viewport.width - 60, Math.max(viewport.height - 150, below));
       await expect(menu).toHaveCount(0);
 
       await page.waitForTimeout(500);
@@ -9588,8 +9598,11 @@ test.describe('with data staged', () => {
 
   test('closings for later days show as quiet rings up close, never further out, yielding to every label, with their key line and panel lines', async ({
     browser,
+    streets,
   }) => {
     test.setTimeout(420_000);
+    // The names the rings give way to are the real map's, Olathe's among them.
+    await streets.fromOutside();
     // SYNTHETIC: every district and the private school on Kansas City's clock, as above.
     const zoned = JSON.parse(syntheticPredictions()) as {
       days: string[];

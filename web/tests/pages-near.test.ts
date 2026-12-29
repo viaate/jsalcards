@@ -1380,7 +1380,9 @@ describe('titles and first sentences answer the question', () => {
   it('answers nothing without the live files, nor from old ones', () => {
     for (const change of [{ closings: null }, { builtAt: new Date('2026-12-01T13:31:00Z') }]) {
       for (const [file, html] of small({ [TODAY]: [{ school: 0, status: 0 }] }, change)) {
-        expect(answerIn(html), file).toBeNull();
+        // /about/ says what the site is, the same whatever the live files hold.
+        if (file === 'about/index.html') expect(html).toBe(storm.get(file));
+        else expect(answerIn(html), file).toBeNull();
       }
     }
   });
