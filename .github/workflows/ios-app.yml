@@ -10,9 +10,6 @@ name: The whole app on real Macs
 # Logic lives in the ios/tools scripts so this file changes rarely: every change to it
 # also runs the normal CI.
 #
-# A try, on one branch only: the app's own jobs as they are, on the code of the light with no word of the try in it, and beside
-# them the light alone at the website's own places. It ends well whatever it finds: what it found is in each job's log.
-#
 # There are five jobs. The first is the one that counts for the app's own screens: the
 # Xcode pinned by its path, on the settled image. The map job takes the map's pictures
 # (M3), from a Debug build alone, and reads their colors; in M3 part 1 its list starts
@@ -27,9 +24,13 @@ name: The whole app on real Macs
 # runs those core tests. That image is
 # still marked a preview, so those two jobs may fail without failing the run, and what
 # they did is read from their logs.
+#
+# A try, on one branch only: the app's own jobs as they are, on the code as it is. It ends well whatever it finds: what it found is in each
+# job's log.
 on:
   push:
     branches: [side/dots-proof]
+
 permissions:
   contents: read
 
@@ -50,8 +51,8 @@ jobs:
     # wrong. At 40 one did: the joined app's build took 14 minutes on a slow machine, not 8, and its
     # pictures were cut off after 20 with nothing wrong in them (run 52059127966). The tours have
     # limits of their own inside it.
-    continue-on-error: true
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -120,6 +121,7 @@ jobs:
           path: ios/out/full/
           if-no-files-found: ignore
           retention-days: 7
+
   map:
     name: map (macos-26, Xcode 26.6)
     # The map's pictures (M3), on the same image and Xcode as the app job: a Debug build
@@ -127,8 +129,8 @@ jobs:
     # list and the iPad's. Also a standard runner, free for this public repository.
     # The limit was 30, of which run 51740269524 used 15; the iPad's step may take 12 more.
     # At 42, run 52059127966 needed 39 and had not come to its last checks' end.
-    continue-on-error: true
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -200,27 +202,108 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash ios/tools/widget-check.sh
 
-  proof:
-    name: the light, iOS 27
-    # The app with the try's own ways into it (proof/light/try.patch): the light at the website's own places and zooms, films, frame
-    # times, turns, and the app's painter on this Mac's own graphics.
-    runs-on: xcode-27
-    timeout-minutes: 100
+  ui:
+    name: ui (macos-26, Xcode 26.6)
+    # The on-screen words, read by the UI tests (M1 6.3; M3 6.2), on the same image and
+    # Xcode as the app job: the packages resolved once into a folder of this job's own,
+    # then four groups, the second and third on one simulator, built for testing unsigned once by
+    # the first. The number of tests the groups ran together is held to
+    # ios/tools/ui-test-count.txt. Also a standard runner, free for this public repository.
+    # The limit is the four groups' own, 72 minutes, and what comes before them, some 2, with room
+    # for a slow machine, so that a group that hangs is ended by its own limit and the log says which.
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 77
     env:
-      XCODEGEN_VERSION: "2.46.0"
-      XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      SIM_OS_PREFIX: "iOS 26."
+      SIM_DEVICE: "iPhone 17 Pro"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: What this machine has
+        run: |
+          set -euo pipefail
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            echo "::error::The pinned Xcode is gone from this image. Bump DEVELOPER_DIR in this workflow (ios/README.md says how)."
+            ls /Applications | grep -i xcode || true
+            exit 1
+          fi
+          sw_vers
+          uname -m
+          xcodebuild -version
+          swift --version
+          date +%Z
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -i iphone || true
+          xcrun simctl help launch || true
+          xcbeautify --version || true
+          df -h /
+      - name: XcodeGen, pinned and checked
+        run: bash ios/tools/get-xcodegen.sh
+      - name: Generate the project
+        run: |
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate --spec ios/project.yml
+      - name: Resolve the packages
+        timeout-minutes: 10
+        run: |
+          xcodebuild -resolvePackageDependencies -project ios/Snowlight.xcodeproj -scheme Snowlight -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm"
+      - name: The on-screen words of My School, read by a UI test
+        # It builds the tests too: 13:17 on a slow machine (run 51257986225), 14:57 in run 52059127966.
+        timeout-minutes: 24
+        run: bash ios/tools/ui-test.sh my-school
+      - name: The on-screen words of the map, read by a UI test
+        # It took 13:05 in run 51741921312, before the test of a tab with no school.
+        timeout-minutes: 18
+        run: bash ios/tools/ui-test.sh map
+      - name: Taps on the map and drags of the panels, by UI tests
+        # After a map group that failed too: one run then tells of every fault.
+        if: ${{ success() || failure() }}
+        timeout-minutes: 15
+        run: bash ios/tools/ui-test.sh taps
+      - name: Seven screens on an iPad held each way, by UI tests
+        # After a group that failed too, as the one before it.
+        if: ${{ success() || failure() }}
+        timeout-minutes: 15
+        run: bash ios/tools/ui-test.sh ipad
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-shots-ipad
+          path: ios/out/ui/ipad/
+          if-no-files-found: warn
+          retention-days: 14
+
+  proof:
+    name: the row and the bar, iOS ${{ matrix.system }}
+    # The app with the try's own ways into it (proof/bar/try.patch).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: 26
+            on: macos-26
+            xcode: /Applications/Xcode_26.6.app/Contents/Developer
+          - system: 27
+            on: xcode-27
+            xcode: ""
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
         continue-on-error: true
         with:
           persist-credentials: false
+      - if: matrix.xcode != ''
+        run: echo "DEVELOPER_DIR=${{ matrix.xcode }}" >> "$GITHUB_ENV"
       - continue-on-error: true
         timeout-minutes: 85
-        run: git apply proof/light/try.patch && bash proof/dots/run.sh || true
+        run: git apply proof/bar/try.patch && bash proof/bar/run.sh ${{ matrix.system }}
       - if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: dots-proof
+          name: bar-proof-${{ matrix.system }}
           path: out
           retention-days: 7

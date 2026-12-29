@@ -1,0 +1,155 @@
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
+index 3ff0611be..0f586f9ff 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
+@@ -137,7 +137,7 @@ private struct MapCardGap<Content: View>: View {
+             // Said here, it would bring back what a part that is out of sight has hidden.
+             .accessibilityHidden(true, isEnabled: isUnder || isAway)
+             // And handed on: a button that comes into the page under an open card is found all the same, but for one that knows.
+-            .environment(\.partIsAway, isUnder || isAway)
++            .environment(\.partIsAway, BarTry.isOldRow ? isAway : isUnder || isAway)
+     }
+ }
+ 
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
+index d9a63fed8..c4f32fdbd 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
+@@ -561,6 +561,9 @@ private struct RestingPanel<Content: View>: View {
+         guard endsAtBar else {
+             return 0
+         }
++        if let bar = BarTry.bar {
++            return bar[0] + bar[1]
++        }
+         if #available(iOS 27, *) {
+             return 0
+         }
+@@ -575,7 +578,7 @@ private struct RestingPanel<Content: View>: View {
+                 startPoint: UnitPoint.top,
+                 endPoint: UnitPoint.bottom
+             )
+-            .frame(height: overBar > 0 ? overBar : min(16, insets.bottom))
++            .frame(height: BarTry.bar?[1] ?? (overBar > 0 ? overBar : min(16, insets.bottom)))
+             Color.token(.sheet)
+         }
+         .frame(height: insets.bottom + overBar)
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift b/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
+index 6421408e5..d1d70a9e1 100644
+--- a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
+@@ -168,6 +168,7 @@ public struct RootView: View {
+         // of the shell. A release build holds none of it.
+         #if DEBUG
+         window.modifier(TourStage(appearance: appearance, outside: outside, selection: $selection, stand: maps.stand)).modifier(ReadsWindowDots())
++            .background { BarTryEar().frame(width: 0, height: 0).accessibilityHidden(true) }
+         #else
+         window.modifier(ReadsWindowDots())
+         #endif
+diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
+new file mode 100644
+index 000000000..b6c32487b
+--- /dev/null
++++ b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
+@@ -0,0 +1,101 @@
++// A try, on one branch only: how the page ends over the tab bar (-try.bar <over>,<fade>), the row under an open card as it was (-try.row old),
++// and what VoiceOver is handed, written to the test's folder.
++
++#if DEBUG
++
++import SwiftUI
++import UIKit
++
++@MainActor enum BarTry {
++    /// How far over the bar's top edge the page is gone, and over how many points before that it fades. "-16,16" is as it was.
++    static let bar: [CGFloat]? = {
++        let said = UserDefaults.standard.string(forKey: "try.bar")?.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }
++        return said?.count == 2 ? said : nil
++    }()
++    static let isOldRow: Bool = UserDefaults.standard.string(forKey: "try.row") == "old"
++}
++
++struct BarTryEar: UIViewRepresentable {
++    func makeUIView(context: Context) -> BarTryView {
++        BarTryView()
++    }
++
++    func updateUIView(_ view: BarTryView, context: Context) {}
++}
++
++/// Writes what the window hands VoiceOver, over and over; and does what VoiceOver's double tap does to the element a file names.
++final class BarTryView: UIView {
++    private var teller: Task<Void, Never>?
++
++    override func didMoveToWindow() {
++        super.didMoveToWindow()
++        teller?.cancel()
++        guard window != nil, let out = ProcessInfo.processInfo.environment["SPEAK_OUT"] else {
++            return
++        }
++        teller = Task { @MainActor [weak self] in
++            while !Task.isCancelled {
++                self?.look(out)
++                try? await Task.sleep(nanoseconds: 700_000_000)
++            }
++        }
++    }
++
++    private func look(_ out: String) {
++        guard let window = window else {
++            return
++        }
++        var found: [NSObject] = []
++        BarTryView.list(window, 0, &found)
++        let go = out + ".go"
++        if let wanted = try? String(contentsOfFile: go, encoding: .utf8) {
++            try? FileManager.default.removeItem(atPath: go)
++            let one = found.first { ($0.accessibilityLabel ?? "").hasPrefix(wanted) && $0.accessibilityTraits.contains(.button) }
++            let said: String = one.map { $0.accessibilityActivate() ? "activated" : "refused" } ?? "not there"
++            try? said.write(toFile: out + ".done", atomically: true, encoding: .utf8)
++            return
++        }
++        let lines: [String] = found.map { one in
++            let button = one.accessibilityTraits.contains(.button) ? "button" : "-"
++            return [button, one.accessibilityLabel ?? "", String(describing: one.accessibilityFrame)].joined(separator: "\t")
++        }
++        try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
++    }
++
++    private static func list(_ one: NSObject, _ depth: Int, _ found: inout [NSObject]) {
++        guard depth < 80, found.count < 500, !one.accessibilityElementsHidden else {
++            return
++        }
++        if let view = one as? UIView, view.isHidden || view.alpha < 0.01 {
++            return
++        }
++        if one.isAccessibilityElement {
++            found.append(one)
++            return
++        }
++        if let children = one.accessibilityElements, !children.isEmpty {
++            for child in children {
++                if let next = child as? NSObject {
++                    list(next, depth + 1, &found)
++                }
++            }
++            return
++        }
++        let count: Int = one.accessibilityElementCount()
++        if count > 0 && count != NSNotFound {
++            for at in 0..<count {
++                if let next = one.accessibilityElement(at: at) as? NSObject {
++                    list(next, depth + 1, &found)
++                }
++            }
++            return
++        }
++        if let view = one as? UIView {
++            for child in view.subviews {
++                list(child, depth + 1, &found)
++            }
++        }
++    }
++}
++
++#endif

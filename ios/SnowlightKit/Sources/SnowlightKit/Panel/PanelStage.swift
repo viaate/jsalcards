@@ -519,7 +519,7 @@ private struct RestingPanel<Content: View>: View {
                         .padding(.top, CGFloat(Bands.length(Band.contentTop)))
                         .padding(.leading, insets.leading + CGFloat(place.margin))
                         .padding(.trailing, trailing)
-                        .padding(.bottom, insets.bottom + foot)
+                        .padding(.bottom, insets.bottom + max(foot, overBar))
                 }
                 // The panel and all it holds go as one: else a line that is laid out anew on the way is at its end before the rest.
                 .geometryGroup()
@@ -554,7 +554,20 @@ private struct RestingPanel<Content: View>: View {
         }
     }
 
-    /// The panel's ground again under the tab bar, over the page, which fades into it in the first points.
+    /// How far over the tab bar's top edge the page begins to fade: at that edge it is gone, and all of the bar has one ground. iOS 26
+    /// gives its whole glass the tone of whatever lies behind any of it: a black card under the bar's first points turned it gray, with white tabs.
+    /// iOS 27's does not, and the page fades behind it.
+    private var overBar: CGFloat {
+        guard endsAtBar else {
+            return 0
+        }
+        if #available(iOS 27, *) {
+            return 0
+        }
+        return CGFloat(MapSheetPlace.fade)
+    }
+
+    /// The panel's ground again under the tab bar, over the page, which fades into it.
     private var underBar: some View {
         VStack(spacing: 0) {
             LinearGradient(
@@ -562,10 +575,10 @@ private struct RestingPanel<Content: View>: View {
                 startPoint: UnitPoint.top,
                 endPoint: UnitPoint.bottom
             )
-            .frame(height: min(16, insets.bottom))
+            .frame(height: overBar > 0 ? overBar : min(16, insets.bottom))
             Color.token(.sheet)
         }
-        .frame(height: insets.bottom)
+        .frame(height: insets.bottom + overBar)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

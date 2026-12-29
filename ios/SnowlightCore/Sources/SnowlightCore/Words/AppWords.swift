@@ -524,8 +524,12 @@ enum AppWords {
     static let updateToSee = ShownText("Update Snowlight to see this.")
     /// Pending: a card in a bubble that iOS has not told which one it is.
     static let tapToSee = ShownText("Tap to see this.")
-    /// Pending: under the picture, for a phone without the app, whose picture stays as it was sent.
-    static let latestAt = ShownText("Latest at snowlightmap.com")
+    /// Pending: the button on the picture, for a phone without the app. It is drawn: what a tap does is up to Messages.
+    static let tapToSeeLive = ShownText("Tap to see it live")
+    /// Pending: before the time that picture was made: "as of Mon 9:20 PM".
+    static let asOf = ShownText("as of")
+    /// Pending: the last line under it, and the last of what VoiceOver reads.
+    static let getForUpdates = ShownText("Get Snowlight for updates")
     /// Pending: the app's place in Messages' own list of apps, where no school is picked.
     static let howToText = ShownText("Open a school in Snowlight, then tap “Text a live update”.")
 

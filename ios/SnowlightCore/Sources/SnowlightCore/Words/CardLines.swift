@@ -39,33 +39,73 @@ enum CardLines {
         return ShownText(AppWords.noSchool.drawnString + " " + (day == .today ? AppWords.today : AppWords.tomorrow).drawnString)
     }
 
-    /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tuesday"; the site's own
+    /// What is true of a day, for somebody with no more than these words: "41% chance of no school Tue"; the site's own
     /// form for a status of a dated day, "Delayed start Tue, Jan 12", which holds no hour a start could be read from; and
-    /// "No closing or delay on file · Tue, Jan 12", also where a chance is still to come.
-    static func said(_ kind: CardWord.Kind, on day: String) -> ShownText {
+    /// "No closing on file · Tue, Jan 12", also where a chance is still to come. For VoiceOver the days are in full, and a chance has
+    /// its date too: who hears it does not see the one on the picture.
+    static func said(_ kind: CardWord.Kind, on day: String, isSpoken: Bool = false) -> ShownText {
+        let date = [isSpoken ? try? AppFormat.dayLine(day) : try? SiteFormat.day(day)].compactMap { $0 }
+        func after(_ words: ShownText, _ last: [ShownText]) -> ShownText {
+            return ShownText(([words] + last).map { $0.drawnString }.joined(separator: AppWords.space.drawnString))
+        }
         switch kind {
         case .chance(let value):
-            guard let number = try? SiteFormat.chanceNumber(value), let meaning = try? SiteFormat.chanceOn(day) else {
-                return AppWords.nothingPosted
+            guard let number = try? SiteFormat.chanceNumber(value), let weekday = try? SiteFormat.weekday(day) else {
+                return AppWords.noClosingOnFile
             }
-            return chance(number, AppWords.percent, meaning)
+            return after(chance(number, AppWords.percent, SiteWords.chanceNoSchool), isSpoken ? date : [short(weekday: weekday)])
         case .posted(let row):
-            let status = SiteWords.statusLine(row.status).on
-            return (try? SiteFormat.day(day)).map { ShownText(status.drawnString + " " + $0.drawnString) } ?? status
+            return after(SiteWords.statusLine(row.status).on, date)
         case .nothing, .waiting:
-            let line = nothing(on: day)
-            return SiteFormat.dotted([line] + [try? SiteFormat.day(day)].compactMap { $0 }) ?? line
+            let line = isNoSchoolWeekend(day) ? AppWords.noSchool : AppWords.noClosingOnFile
+            return isSpoken ? after(line, date) : SiteFormat.dotted([line] + date) ?? line
         }
     }
 
-    /// When a text to somebody else is of, on the school's clock, named where the sender's reads otherwise: "As of 5:02 PM", or
-    /// "Posted 5:42 AM" for a status that says when.
-    static func when(_ made: Int64, posted: Int64?, school: String?, viewer: String?, now: Int64) -> ShownText? {
-        if let at = posted {
-            return (try? ShareLines.clockSaid(at, school: school, viewer: viewer, now: now)).map { ShownText(SiteWords.detailPosted.drawnString + " " + $0) }
-        }
-        return (try? ShareLines.asOf(made, school: school, viewer: viewer, now: now)).map { ShownText($0) }
+    /// "Mon".
+    private static func short(weekday: ShownText) -> ShownText {
+        return ShownText(String(weekday.drawnString.prefix(3)))
     }
+
+    /// When what a text says of a day was so, on the school's clock, named where the sender's reads otherwise: "as of 5:42 AM" of
+    /// the morning of that day itself. The text stays in the chat, so of any other day the time has its weekday, "as of Mon 9:20 PM",
+    /// in full for VoiceOver; and where that would not say which week, the date stands there alone.
+    static func asOf(_ made: Int64, for day: String, school: String?, viewer: String?, isSpoken: Bool = false) -> ShownText? {
+        let own = school.flatMap { isTimeZone($0) ? $0 : nil }
+        guard let clock = own ?? viewer, let that = localDay(made, clock), let time = try? SiteFormat.time(made, zone: clock),
+              let zone = try? ChanceWords.zoneAfter(made, ChanceZones(school: clock, viewer: own == nil ? nil : viewer)),
+              let from = siteDayStart(that), let to = siteDayStart(day), let weekday = try? SiteFormat.weekday(that) else {
+            return nil
+        }
+        let said = time.drawnString + zone
+        var parts = [AppWords.asOf.drawnString]
+        if abs(to - from) >= 6 * dayMs {
+            parts.append(isSpoken ? (try? AppFormat.dayLine(that))?.drawnString ?? said : date(that).drawnString)
+        } else {
+            parts += that == day ? [said] : [(isSpoken ? weekday : short(weekday: weekday)).drawnString, said]
+        }
+        return ShownText(parts.joined(separator: AppWords.space.drawnString))
+    }
+
+    /// "Tue, Jan 12".
+    static func date(_ day: String) -> ShownText {
+        return (try? SiteFormat.day(day)) ?? AppWords.over
+    }
+
+    /// The line under the picture: "Maple Street School: Delayed start Tue, Jan 12 as of Mon 9:20 PM". From somebody the phone does not
+    /// know Messages may show the words alone, in a narrow bubble, and there it cuts them short after three lines: where the
+    /// name is so long that the time would be lost, it stands last.
+    static func told(_ school: ShownText?, _ said: ShownText, _ time: ShownText?) -> ShownText {
+        let what = ShownText([said, time].compactMap { $0?.drawnString }.joined(separator: AppWords.space.drawnString))
+        let whole = titled(school, what)
+        guard let name = school, whole.drawnString.count > mostInNarrow else {
+            return whole
+        }
+        return SiteFormat.dotted([what, name]) ?? whole
+    }
+
+    /// The letters three lines of that narrow bubble hold for sure: up to 28 in one, less the word that goes to the next.
+    private static let mostInNarrow = 72
 
     /// "41% chance of no school Tuesday", for VoiceOver, which reads the sign as "percent".
     static func chance(_ number: ShownText, _ percent: ShownText, _ meaning: ShownText) -> ShownText {

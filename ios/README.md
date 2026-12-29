@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1197 today: 1196 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1202 today: 1201 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3202,13 +3202,28 @@ way, and the figures turn with it; for a closing the number goes first, the ligh
 there; back when it is taken back; not at all with Reduce Motion. A move that has begun ends before the next. A card put away half
 way begins anew at what is true when it comes back.
 
-**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture of the card as it was sent, with "As of
-5:02 PM" at its foot, and two lines under it: "Maple Street School: 41% chance of no school Tuesday" and "As of 5:02 PM. Latest
-at snowlightmap.com". A posted status says "Maple Street School: Delayed start Tue, Jan 12" and "Posted 5:42 AM.", so the hour it
-was posted never reads as the hour school starts. A phone may show these lines and not the picture, so they say all of it by
-themselves, and the list of chats says the same. The picture stays as it is. By Apple's
-account, an iPhone without the app shows that and offers the app at a tap, and a Mac opens the message's address, which
-is the site's page of the school.
+**On a phone without the app** (`Text/CardMessage.swift`) the message is a picture and two lines under it, and none of it ever
+changes. So it says when it was so, close to the word, and that a tap shows it live. The picture (`Text/SentCardView.swift`,
+`State/SentPlan.swift`, `Screens/SentCard.swift`) is the medium widget's: the big word in the sky beside the snowflake, "Tue, Jan 12"
+over it and "as of Mon 9:20 PM" under it, and in the snow one button, "Tap to see it live". Under the picture stand "Maple Street
+School: Delayed start Tue, Jan 12 as of Mon 9:20 PM" and "Get Snowlight for updates". A phone may show these lines and not the
+picture, as Messages does of somebody it does not know, so the first says all of it by itself, and the list of chats says the same;
+a name so long that the status or its time would be cut off there stands after them.
+
+- **The time** is when the file that says it was made, on the school's clock: "as of 5:49 AM" on the day itself, with its weekday of any other,
+  the date alone from six days on. No hour a late start begins at stands there, and no "tomorrow": the picture could not take them back.
+- **The shape.** Messages draws the picture 280 points wide and lets the whole bubble be 293 high, words and all; what is over is cut
+  off above and below (measured in the simulator's Messages, iOS 26.5 and 27.2, on an iPhone of the usual size and on no other). Four
+  lines of words leave 204, so the picture is 280 by 184, and larger text on the phone cuts only sky and snow, up to the largest of the
+  usual sizes; there a name of two lines takes the button. At the accessibility sizes the words nearly fill the bubble and the picture
+  is a strip over them. Apple's page says that Messages cuts 6 points off at each side; it cut none there, and no word or button stands
+  so near. The picture before was 240 by 284 and lost the snowflake's top and the date. Messages lays the app's icon on the top left
+  corner, so the name begins beside it; the picture has the icon too, a little smaller, for a phone that lays none there.
+- **The button is drawn, not real.** A tap anywhere on a message is Messages' own. By Apple's account an iPhone without the app shows
+  the app's name under the message, and a tap on that name leads to the app in the App Store; no page of Apple's says that a tap on the
+  picture does too, and it was not seen. On a Mac a click opens the message's address, the site's page of the school with the day's news.
+  Systems older than iOS 10 get the picture and that address as two messages. Of a text that goes out as SMS Apple says only that this
+  layout supports it, and of an Android nothing. Before the app is in the App Store there is nothing for a tap to lead to.
 
 **Where the button is.** Only in the form with the extension in it, on a phone that can send messages, for a school whose
 day is told (`Text/ThisApp.swift` looks for `SnowlightCard.appex` inside the app). In the form without it there is no
@@ -3223,7 +3238,7 @@ keeps under 100 points high the hill would have letters too small to read, so th
 keeps those words in the bubble, and over the chat says "Update Snowlight to see this." The tap asks iOS
 for the card over the chat (`requestPresentationStyle`), where it does name the message, and the card tells the tapped
 bubble, which is live from then on until the chat is left. Messages lays the app's icon and name on the bubble itself,
-so the card leaves them out there and draws them only over the chat and in the still picture.
+so the card leaves them out there and draws them only over the chat.
 
 **A tap iOS leaves unanswered.** Whether iOS opens the app from a bubble is iOS's to say. Where the app has not come two
 seconds after the tap, the card opens over the chat instead, live, so a tap always does something.
@@ -3233,10 +3248,11 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 
 | File | What it does |
 |---|---|
-| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardLight.swift`, `State/CardPlan.swift`, `Screens/LiveCard.swift`, `Screens/CardHill.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`, `CardHillTests`) |
+| `Files/CardLink.swift`, `State/CardMemory.swift`, `State/CardLight.swift`, `State/CardPlan.swift`, `State/SentPlan.swift`, `Screens/LiveCard.swift`, `Screens/CardHill.swift`, `Screens/SentCard.swift`, `Screens/LiveText.swift`, `Words/CardLines.swift` | all of it that is a rule, on Linux too (`LiveCardTests`, `CardHillTests`) |
 | `Hill/HillDrawing.swift` | the snow hill itself, one drawing for the widget and the card |
 | `Text/LiveCardView.swift` | the card, 240 points broad and 262 high, the same in a light and a dark chat. It keeps one height through all it says and gets higher with the phone's text; from the accessibility sizes on, what is one line in the snow stands in two. Messages keeps the height a bubble once had: where the text was made larger since, the card takes the largest size it has room for there (`CardPlan`) |
 | `Text/TextUpdate.swift`, `Text/CardMessage.swift`, `Text/ThisApp.swift` | the button and iOS's sheet, the message, whether the extension is there |
+| `Text/SentCardView.swift` | the picture for a phone without the app, 280 by 184 points |
 | `Card/CardViewController.swift`, `CardStore.swift`, `CardReads.swift`, `Pictures.swift` | the extension: its view in the bubble, one card, the reads of each school with a card, the drawings |
 | `Card/Opens.plist` | the app's own address, for the tap; and the one key of `App/Info.plist`, whose place it takes |
 
@@ -3261,7 +3277,13 @@ has no entitlement and asks for no permission. A tap opens its own school in the
 - **The app taken off the phone.** The same chat, opened after Snowlight was deleted, shows the last picture Messages kept
   of each bubble, still, with "Get Snowlight" under the one that was received.
 
-Not seen in any run of these words: the message on a phone that never had the app, and the button's own sheet, since the
+- **The message for a phone without the app** (iOS 26.5 and 27.2, every status, a school name of two lines, dark, six text sizes). In the
+  chat of the one who sent it the picture stands whole over its lines, with nothing cut off up to the largest usual text size; there the
+  drawn icon's tip shows over Messages' own, and for a name of two lines, whose words then take five, the button is cut. The simulator
+  gives the phone that got it no picture: it calls the sender unknown and shows the lines alone, with the app's icon, and after the app is
+  deleted without it. A tap there did nothing, and no "Get Snowlight" link stood under these.
+
+Not seen in any run of these words: the picture on a phone that got it, what a tap does there, and the button's own sheet, since the
 simulator cannot send a message from an app. Only two iPhones can show whether iOS hands a bubble its message there:
 developers have written to Apple that live layouts stay empty on real iPhones since iOS 17. The build for the App Store has
 the card all the same, so that TestFlight can show it on two. Until they have shown it, a build for review is sent with
@@ -3735,9 +3757,12 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
 
 - *No number of it is typed by hand.* `tools/export-glow.mjs` takes them out of the site's code, into `State/GlowNumbers.swift` for the
   sums and `Map/Glow/numbers.msl` for the shaders. The sums are the site's, held to its answers at every zoom by the golden family
-  `map-glow` (`GlowTests`). The shaders are written again after the site's, and no script can say that two of them draw the same: the
-  tool holds the sha256 of the site's, so that a change there fails `tools/map-check.sh` until someone has looked. It also
-  holds the structs of the shaders to those of the core, field by field.
+  `map-glow` (`GlowTests`), and so is what the core hands each shader. The shaders are written again after the site's, and no script can
+  say that two of them draw the same: the tool holds the sha256 of the site's and of every line they take from elsewhere (`WATCHED`),
+  so that a change there fails `tools/map-check.sh` until someone has looked. It also holds the structs of the shaders to those of
+  the core, field by field. Tried on Dec 29, 2026 with 42 faults planted one at a time, 31 in the site's code and the tool's files and 11 in
+  the app's own sums: nine of the first and seven of the others got past, which the last lines of `WATCHED` and
+  `testTheShadersAreHandedTheSitesNumbers` were then written for, and now none does.
 - *When in a frame.* The engine draws the map in one pass, and inside a pass no other can be opened. But it asks such a layer
   twice: before that pass (`preDraw`), when its command buffer is there with nothing open on it, and inside (`draw`). So the light is
   gathered and spread in passes of the engine's own buffer at the first call and laid on the map at the second. One buffer, so the
@@ -3768,7 +3793,7 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
   What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
-  looks, on the same made-up lights (runs 52341236510, 52357418885 and 52372897708 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
+  looks, on the same made-up lights (runs 52341236510, 52357418885, 52372897708 and 52412633733 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
   map, all of it and how wide the brighter half of it is, as the site has it and as the app has it:
 
   | | zoom 2.3 | 3 | 4 | 5 | 6 | 7 | 9 |
@@ -3776,27 +3801,32 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   | a storm by night, light | 2401, 2469 | 7153, 7294 | 30003, 30497 | 50369, 50699 | 51639, 51752 | 49060, 49457 | 29295, 28314 |
   | wide, points | 48, 49 | 83, 84 | 170, 173 | 254, 255 | 256, 256 | 231, 231 | 166, 164 |
   | a town by night, light | 579, 574 | 1799, 1797 | 9214, 9215 | 6590, 6528 | 5605, 5598 | 6983, 6968 | 17998, 17409 |
-  | a storm by day, light | 941, 982 | 2900, 2985 | 13246, 13735 | 24959, 25599 | 18040, 19296 | 7477, 8050 | 4837, 4930 |
+  | a storm by day, light | 941, 982 | 2900, 2985 | 13246, 13735 | 24959, 25539 | 18040, 18625 | 7477, 7570 | 4837, 4930 |
 
   From zoom 3 to 9 the two pictures by night are 1 to 3.4 of 255 apart where there is light (the circles were 35 to 60; at 2.3 the site's camera
-  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the 7 or 8 of
-  100 more at zoom 6 and 7 are the marks of schools alone. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
+  stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
+  has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.
 - *Time.* In a pinch from the country to zoom 6 and back out and drags over the storm, the screen's turns were 16.67 ms apart, the middle one and the
-  95th of 100, with the light, with the circles and with neither. The graphics took 0.15 to 0.18 ms a frame for 6,251 lights and 0.14 to 0.19 for
-  23,379 chances (95 of 100 under 0.45), the circles 0.06 to 0.09, a map with no light the same. The main thread took 1.8 to 2.5 ms a frame (95
-  of 100 under 7.6) against 1.4 to 1.8 (under 6.4). Chances with posted schools among them are two lights in one frame: 0.27 to 0.36 ms, and
-  2.5 to 3.5 on the main thread (95 of 100 under 8 to 19). New lights cost the main thread once: 4 ms for a storm, 13 for the chances, to name the
+  95th of 100, with the light, with the circles and with neither. The graphics took 0.15 to 0.20 ms a frame for 6,251 lights and 0.14 to 0.21 for
+  23,379 chances (95 of 100 under 0.47), the circles 0.06 to 0.10, a map with no light the same. The main thread took 1.8 to 2.6 ms a frame (95
+  of 100 under 8.4) against 1.4 to 2.0 (under 6.7). Chances with posted schools among them are two lights in one frame: 0.27 to 0.36 ms, and
+  2.4 to 3.5 on the main thread (95 of 100 under 8 to 19). New lights cost the main thread once: 4 ms for a storm, 13 for the chances, to name the
   lit schools to the plain dots' layer; the packing is off it. The programs take 0.6 to 2.8 s the first time. At rest no frame was drawn.
   The app's memory was within 2 MB of the circles' for a storm and 13 to 27 MB under it for the chances; the light's pictures, some 20 MB by
   their size, are the graphics' own and may not be in that count.
+- *What it may cost a phone.* The simulator's graphics times above are too small to be the whole of it. The app's painter alone, run on the same
+  runner's own graphics (a Mac's, shared by virtual machines) at an iPhone 17 Pro's 1206 by 2622 with another camera in every frame, took
+  3.9 to 4.9 ms a frame, the middle one (95 of 100 under 5.2 to 7.3, one of 31), against 0.4 with no light (run 52412633733). At 60 frames
+  a second a frame has 16.7 ms, and at 120, which a moving map asks for, 8.3 for the light and the map together: a phone about as fast as
+  that has room for it at 60 and little at 120. Laying the light a frame already has, as at rest, gathers nothing.
 - *Turned* to the other look and back, put behind another app and back, in a smaller window and back (as a phone that folds), told to give its
   pictures back, set to the circles and back, and with its programs refused: each time the right picture, the last with the circles.
 - *Not proven*: no real iPhone has shown it. The simulator draws 60 frames a second at most and on a computer's graphics, so 120 a second under a
-  finger on a ProMotion iPhone, the warmth and the battery are open, and so is an old iPhone; so is the reading back inside the engine's own pass,
+  finger on a ProMotion iPhone (the first thing to feel for, by the times just above), the warmth and the battery are open, and so is an old iPhone; so is the reading back inside the engine's own pass,
   which only the painter alone has shown.
 
 **The circles, where there is no light.** They are the engine's own, two layers of each style (`lights-halo`, `lights-dot`),

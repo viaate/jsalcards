@@ -1,10 +1,10 @@
-// The live update's card, as the bubble in Messages holds it and as the picture that is sent with it shows it: the snow hill
+// The live update's card, as the bubble in Messages holds it and as it stands over the chat: the snow hill
 // of the Home Screen's widget (Hill/HillDrawing.swift), a little higher, with the school's name over it. The snowflake is lit as far
 // as the chance; a posted closing makes it whole under a blue sky. What it says stands in the snow.
 //
 // Messages lays the app's icon on the top left corner of every bubble an app fills, over what the app drew there. So
-// the card leaves that corner to it and sets the name beside it. The picture has the icon drawn in the same place, a
-// hair smaller, for whatever shows it without Messages' own.
+// the card leaves that corner to it and sets the name beside it. Over the chat it has the icon drawn in the same place, a
+// hair smaller, since Messages lays none on it there.
 //
 // The card keeps one height through all it says, for the text size the phone is set to: Messages asks for its size
 // once, when the chat opens, and a bubble must not jump as its words change. Messages also keeps the height a bubble once
@@ -18,8 +18,8 @@
 // It looks the same in a light and in a dark chat: the sky says what is so. VoiceOver reads the card as one element, in one line of
 // SnowlightCore's (`LiveCard.spoken`).
 //
-// The app draws it for the picture it sends (Text/CardMessage.swift) and the app's part in Messages for the bubble
-// (ios/Card, which compiles this same file). Every word is the model's.
+// The app's part in Messages (ios/Card) draws it, and compiles this same file. What a phone without the app gets is another
+// picture (Text/SentCardView.swift). Every word is the model's.
 
 import SnowlightCore
 import SwiftUI
@@ -27,27 +27,26 @@ import UIKit
 
 struct LiveCardView: View {
     let card: LiveCard
-    /// Whether it stands where Messages lays no icon on it, and draws the icon itself: the picture that is sent with the
-    /// message, and the card opened over the chat.
-    var isPicture = false
+    /// Whether it stands where Messages lays no icon on it, and draws the icon itself: the card opened over the chat.
+    var hasIcon = false
 
     /// How much larger than usual the phone's text is, times a hundred, since iOS rounds what it gives.
     @ScaledMetric(relativeTo: .subheadline) var setting: CGFloat = 100
 
     var body: some View {
         GeometryReader { room in
-            let plan = CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100, hasRows: card.hill.isTwoRows)
+            let plan = CardPlan(width: Double(room.size.width), height: Double(room.size.height), grown: Double(setting) / 100)
             if CardPlan.isLow(Double(room.size.height)) {
                 LowCard(hill: card.hill)
                     .overlay(alignment: .topLeading) {
-                        if isPicture {
+                        if hasIcon {
                             icon(1)
                         }
                     }
             } else {
                 CardFace(hill: card.hill, plan: plan)
                     .overlay(alignment: .topLeading) {
-                        if isPicture {
+                        if hasIcon {
                             icon(CGFloat(plan.iconShare))
                         }
                     }
@@ -69,9 +68,9 @@ struct LiveCardView: View {
     }
 
     /// The size it asks for in a room this wide, with text this much larger than usual; never none.
-    static func size(in width: CGFloat, grown: CGFloat, hasRows: Bool = false) -> CGSize {
+    static func size(in width: CGFloat, grown: CGFloat) -> CGSize {
         let own: Double = CardPlan.width(in: Double(width), grown: Double(grown))
-        return CGSize(width: CGFloat(own), height: CGFloat(CardPlan.height(width: own, grown: Double(grown), hasRows: hasRows)).rounded(.up))
+        return CGSize(width: CGFloat(own), height: CGFloat(CardPlan.height(width: own, grown: Double(grown))).rounded(.up))
     }
 }
 
@@ -388,8 +387,7 @@ private struct CardText {
             // All of it is as broad as its size, so what one point of it needs says how large it can be.
             let digits: CGFloat = CardText.width(word, usual, isBold: true, tracking: tight) / usual - 0.03
             let whole: CGFloat = digits + 0.02 + CardText.width(sign, usual, isBold: true) * 0.46 / usual
-            // The picture that is sent has two rows and the day here all the same: it is the only place that says which day it is.
-            let beside: ShownText? = plan.hasRows && !hill.isTwoRows ? nil : hill.day
+            let beside: ShownText? = plan.hasRows ? nil : hill.day
             var size: CGFloat = min(usual, (edge - side) / whole)
             if let day = beside {
                 let full: CGFloat = CGFloat(plan.daySize)
