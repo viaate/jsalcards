@@ -307,7 +307,7 @@ final class GlowPainter {
         let now: Double = self.now
         let pulses: Bool = self.pulses && now < stillFrom
         for plate in plates {
-            let frame = GlowFrame(view, look: plate.look(look), calm: plate.sheet.calm)
+            let frame = GlowFrame(view, look: plate.look(look), calm: plate.sheet.calm, hides: plate.sheet.hides)
             if frame.hasLight, pulses || plate.held != view || plate.heldLook != look {
                 let canvas: GlowCanvas = canvases[plate.sheet.kind] ?? GlowCanvas()
                 canvases[plate.sheet.kind] = canvas

@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1213 today: 1212 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1219 today: 1218 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3804,10 +3804,18 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
      was on the first pictures of the whole app: pale from six lit places on, squares of some 30 kilometers (`GlowCompany`).
   6. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
-     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above; by night they are
-     left as they were, or a few low ones would shine like high ones. The first try gave every
+     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above. The first try gave every
      step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
      What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
+     *By night few of them* were all held at the one faint brightness of a school alone until Dec 29, 2026, so that only their colors told the steps. The low ones were darker
+     than the state lines, and the high ones, whose color is the palest of the three, were gray: a pale color shown dim is a gray one. Now each shines as much stronger as its
+     step says (`GlowFewness.steps`: 10, 30 and 85 of 100 of what one of few closings gets), and for so few each step has a light and a most of its own (`GlowLook.few`, the two
+     lower ones a little more close in, where each is a point among the gray dots of all schools): the low ones in the chances' teal and not in the key's slate, the high ones
+     always under a closed school's. What is posted over so few hides more of them than of many, and keeps its colors (`GlowFrame.hiding`); under a storm that is posted, few
+     chances are as faint as they were. *However many there are*, the high step's light is as deep a teal as the middle one's where it is dim and turns into its own pale color
+     as it gets bright (`GlowFrame.deep`, and `toned` in `glow.msl`). Thousands had the same gray patch where the chance is highest. Over the whole country it is now also up to
+     1.4 times brighter there, by zoom 6.5 as bright as it was; the low and the middle ones of thousands are as they were. A group far from thousands shines no more than it
+     did: what a step gets at most is one number for the whole map.
   How far a light is one of few is counted where the lights are packed, off the main thread, and goes beside them to the shaders: 16 bytes a light and one struct more
   (`GlowFew`). `GlowFewTests` holds the rules, and that from 1 to 1,000 lights and from zoom 2 to 9 nothing jumps.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
@@ -3825,17 +3833,26 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
   has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
+- *Tomorrow's chances by night, measured* (Dec 29, 2026, made-up places, the same shaders on Linux; no Mac has built it yet). How bright the middle of a place is, of 255, for
+  the low, the middle and the high step. One school alone at zoom 2.3: 38, 62 and 75 before, 48, 59 and 70 now, a closed school there 76. 115 schools at zoom 2.3: 38, 70 and 89
+  before, 55, 96 and 156 now, closed ones 191; at zoom 4: 39, 72 and 89 before, 54, 90 and 144 now, closed ones 180; at zoom 6 the middle and the high step 124 and 155 before,
+  107 and 148 now, closed ones 178. How gray a high one is, its weakest color as a share of its strongest, where it is dim: 0.36 before, 0.21 now, the middle step's 0.19. The
+  order is right in groups of 12, 60, 115 and 300, for low beside high, for one high or middle one among low ones, at zoom 2.3 to 6.5; only one low school among many high ones
+  is drowned in their light at zoom 2.3 (135 against 133) and told from them from zoom 3 on (119 against 133). While zooming, what is lit changes by 4.1 of 255 at most in a
+  twentieth of a zoom level; with one school more by 8.0 while fewer than 20 are lit, and by 0.6 past 40. Of 2,000 and 23,379 chances the high ones where they are dim are what
+  changed, by 23 and 19 of 255 at most. Closings (6 to 6,251, night and day) and chances by day (40 to 23,379) differ in no number from what they were, in eight views each from
+  zoom 2.3 to 9. Half of the places posted over few chances changed by less than 2 or 3 of 255, and none by more than 16; without the hiding it was 11 and 20.
 - *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of
-  `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances not one number of
+  `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances (their nights are others since, see above) not one number of
   the picture differs from the light as it was, by night and by day, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
   3.8 to 4.3 ms a frame, the middle one, a storm 3.9 to 4.2 and a map with no light 0.5. With closings coming in one by one,
   from the first to the 45th, what was lit already changed by 6.4 of 255 at most by night and 7.8 by day, over all of it, and in a hundred steps
   to 1,000 by 8.9 and 18.5, both where 15 lights become 18. The old light had the same slivers and stairs at two pixels a point as at three.
-  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by night and by
-  day, and 40 to 1,000 by night, differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
+  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by
+  day differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
   dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
   And two numbers of the night came after that run (600 of a city for 250, zoom 6.5 for 5.5), measured the same way on Linux, whose pictures are within 0.6 of 255 of
-  the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances, so those pictures stay. One city closing, from the first school to 969, never
+  the Mac's where there is light. The strength they change is nought for every light of the storm, of the 2,000 and of the chances as they were then, so those pictures stay. One city closing, from the first school to 969, never
   gives less than 93 of 100 of the most light it gave before (it was 61); a line along a coast loses a fifth between 1,000 lights and 1,800, slowly, on the way to the
   site's own light. In steps of 0.04 of a zoom from 2.3 to 7 the lights of 1 to 1,000 change by 11 of 255 at most, over all of them. No Mac has built or drawn these two.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every

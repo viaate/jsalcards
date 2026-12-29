@@ -8,7 +8,8 @@ import Foundation
 // hovers about the first flat step, which cuts it into slivers and crumbs. So each light is told how far it is one of few, by
 // how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night one of few
 // shines stronger, the more so the fewer are close by; by day it is a small round dot, one size and one strength in its group, and
-// gives no flat light. Tomorrow's chances are told the same for the day; by night they stay as they are, a low one below a high one.
+// gives no flat light. Tomorrow's chances are told the same; by night each shines as much stronger as its step says, a low one far
+// less than a high one, and none as much as a closed school.
 //
 // Where thousands are lit nothing of this is left: `few` is nought there, not small, and the picture is the site's to the last
 // bit. Closer in, where one school's light is big enough to be seen, it gives way to the site's own again.
@@ -37,6 +38,8 @@ enum GlowFewness {
     /// dots lie side by side and are strong together.
     static let tones = (group: 0.8, crowd: 0.55)
     static let crowd = (from: 60.0, all: 600.0)
+    /// How much of the night's strength each step of tomorrow's chances has, the lowest first.
+    static let steps: [Float] = [0.1, 0.3, 0.85]
 
     /// How far one of few (1) and not of a storm (0); how much of the night's strength it gets (0 to 1); how far one of a group
     /// (0 to 1), told by the places round it and not by the schools, so that a town closed alone is as strong as a school closed
@@ -188,6 +191,43 @@ extension GlowFrame {
             kept: SIMD4(Float(GlowFrame.kept.all), Float(GlowFrame.kept.none), 0, 0),
             ground: SIMD4(SIMD3<Float>(look.ground.display), 1)
         )
+    }
+
+    /// Where few chances are lit each step has a light and a most of its own, so that the three are told from each other at one glance
+    /// and the brightest stays under a closed school. To zoom 6.5 wholly: there each school's own point is seen, and the highest
+    /// step's was as bright as a closed school's.
+    private static let chancesByNight: GlowNumbers.Stops = [(6.5, 1), (8, 0)]
+    /// The two lower steps are held low far out, where the schools of a town lie on each other and many low ones would add up to a high
+    /// one. Closer in each is a point of its own among the gray dots of all schools, and has to stand out of them.
+    private static let pointsByNight: GlowNumbers.Stops = [(4.5, 0), (6, 1)]
+    /// How much brighter the highest step is where its light is dim, on a map with thousands of chances.
+    private static let dimmest = 0.4
+
+    /// The light of a color, and the brightest it gets.
+    func light(of at: Int) -> SIMD4<Float> {
+        let share = calm * GlowCurves.at(GlowFrame.chancesByNight, view.zoom)
+        guard let few = look.few, share > 0 else {
+            return SIMD4(SIMD3<Float>(look.lights[at]), look.most[at])
+        }
+        let light = look.lights[at] + (few.lights[at] - look.lights[at]) * share
+        let most = Double(look.most[at])
+        let held = few.most[at] + (few.mostClose[at] - few.most[at]) * GlowCurves.at(GlowFrame.pointsByNight, view.zoom)
+        return SIMD4(SIMD3<Float>(light), Float(most + (held - most) * share))
+    }
+
+    /// The highest chance has the palest color, and a pale color shown dim is a gray one. So its light is the chances' own teal where
+    /// it is dim and its own pale one where it is bright, however many are lit. And where thousands share one faint brightness it
+    /// is brighter than the step below, which few have by their strength.
+    var deep: SIMD4<Float> {
+        guard let teal = look.deep else {
+            return .zero
+        }
+        return SIMD4(SIMD3<Float>(teal), Float(1 + GlowFrame.dimmest * (1 - calm) * GlowCurves.at(GlowFrame.fewByNight, view.zoom)))
+    }
+
+    /// Few chances shine brighter than many, so what is posted hides more of them, and keeps the colors it had over them.
+    var hiding: Float {
+        return look.isOver && !look.isFlat ? Float(0.4 * hides * GlowCurves.at(GlowFrame.fewByNight, view.zoom)) : 0
     }
 
     /// What the site's lift of one school's light is multiplied by: how high it goes on, and what keeps that one school as it is.
