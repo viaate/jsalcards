@@ -54,7 +54,7 @@
 # Every entry's address is checked again each school year before August 1, and
 # its evidence before it is a year old: the build report, and Preview's log as
 # warnings, list the entries whose evidence or address goes stale within 60 days.
-last_id: SN000263
+last_id: SN000269
 retired_ids:
 - SN000003  # no current page of its own gives its address
 - SN000007  # its diocese list gives no address and its own site refuses readers
@@ -1881,7 +1881,53 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01058038'
-- id: SN000118
+- id: SN000118  # the upper school's campus; its lower and middle schools are in Shaker Heights
+  name: UNIVERSITY SCHOOL
+  street: 2785 SOM CENTER RD
+  city: CHAGRIN FALLS
+  state: OH
+  zip: '44022'
+  county_fips: '39035'
+  county_name: Cuyahoga County
+  lat: 41.486005
+  lon: -81.438167
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.us.edu/explore/about-us
+  source: school-site
+  nces_ppin: '01064358'
+  evidence_url: https://www.us.edu
+  address_from: school-site
+  address_url: https://www.us.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2785 SOM CENTER RD, CHAGRIN FALLS, OH, 44022
+  checked_on: '2026-12-29'
+- id: SN000119
+  name: CUYAHOGA VALLEY CHRISTIAN ACADEMY
+  street: 4687 WYOGA LAKE RD
+  city: CUYAHOGA FALLS
+  state: OH
+  zip: '44224'
+  county_fips: '39153'
+  county_name: Summit County
+  lat: 41.197783
+  lon: -81.494368
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.cvcaroyals.org/experience-cvca/
+  source: pss-2019-20
+  nces_ppin: '01063933'
+  evidence_url: https://www.cvcaroyals.org
+  address_from: school-site
+  address_url: https://www.cvcaroyals.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4687 WYOGA LAKE RD, CUYAHOGA FALLS, OH, 44224
+  checked_on: '2026-12-29'
+- id: SN000120
   name: ELDER HIGH SCHOOL
   street: 3900 VINCENT AVE
   city: CINCINNATI
@@ -1904,7 +1950,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 3900 VINCENT AVE, CINCINNATI, OH, 45205
   checked_on: '2026-12-29'
-- id: SN000119
+- id: SN000121
   name: PADUA FRANCISCAN HIGH SCHOOL
   street: 6740 STATE RD
   city: PARMA
@@ -1929,7 +1975,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01059199'
-- id: SN000120  # its own site refuses readers; its diocese lists it as a high school
+- id: SN000122  # its own site refuses readers; its diocese lists it as a high school
   name: ST VINCENT-ST MARY HIGH SCHOOL
   street: 15 N MAPLE ST
   city: AKRON
@@ -1954,7 +2000,7 @@ schools:
   distinct_from:
   - '01058661'
   - '01058843'
-- id: SN000121
+- id: SN000123
   name: ARCHBISHOP ALTER HIGH SCHOOL
   street: 940 E DAVID RD
   city: KETTERING
@@ -1979,7 +2025,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01056063'
-- id: SN000122
+- id: SN000124
   name: HOLY NAME HIGH SCHOOL
   street: 6000 QUEENS HWY
   city: PARMA HEIGHTS
@@ -2002,7 +2048,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 6000 QUEENS HWY, PARMA HEIGHTS, OH, 44130
   checked_on: '2026-12-29'
-- id: SN000123
+- id: SN000125
   name: OPEN DOOR CHRISTIAN SCHOOLS
   street: 8287 W RIDGE RD
   city: ELYRIA
@@ -2025,7 +2071,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 8287 W RIDGE RD, ELYRIA, OH, 44035
   checked_on: '2026-12-29'
-- id: SN000124
+- id: SN000126
   name: MAUMEE VALLEY COUNTRY DAY SCHOOL
   street: 1715 S REYNOLDS RD
   city: TOLEDO
@@ -2048,7 +2094,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1715 S REYNOLDS RD, TOLEDO, OH, 43614
   checked_on: '2026-12-29'
-- id: SN000125
+- id: SN000127
   name: FAIRFIELD CHRISTIAN ACADEMY
   street: 1965 N COLUMBUS ST
   city: LANCASTER
@@ -2071,7 +2117,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1965 N COLUMBUS ST, LANCASTER, OH, 43130
   checked_on: '2026-12-29'
-- id: SN000126  # the middle and high school campus; its elementary campus is on Dixie Highway
+- id: SN000128  # the middle and high school campus; its preschool and elementary campus is on Dixie Highway
   name: CINCINNATI CHRISTIAN SCHOOLS
   street: 7474 MORRIS RD
   city: FAIRFIELD
@@ -2081,7 +2127,7 @@ schools:
   county_name: Butler County
   lat: 39.369652
   lon: -84.500223
-  grade_low: KG
+  grade_low: PK
   grade_high: '12'
   pss_grade_low: KG
   pss_grade_high: '12'
@@ -2094,7 +2140,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 7474 MORRIS RD, FAIRFIELD, OH, 45011
   checked_on: '2026-12-29'
-- id: SN000127
+- id: SN000129
   name: SAINT JOHN SCHOOL
   street: 7911 DEPOT RD
   city: ASHTABULA
@@ -2117,7 +2163,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 7911 DEPOT RD, ASHTABULA, OH, 44004
   checked_on: '2026-12-29'
-- id: SN000128  # its own site refuses readers; its diocese lists it as a high school
+- id: SN000130  # its own site refuses readers; its diocese lists it as a high school
   name: ELYRIA CATHOLIC HIGH SCHOOL
   street: 725 GULF RD
   city: ELYRIA
@@ -2139,7 +2185,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 725 GULF RD, ELYRIA, OH, 44035
   checked_on: '2026-12-29'
-- id: SN000129
+- id: SN000131
   name: ST CHARLES PREPARATORY SCHOOL
   street: 2010 E BROAD ST
   city: BEXLEY
@@ -2162,7 +2208,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2010 E BROAD ST, BEXLEY, OH, 43209
   checked_on: '2026-12-29'
-- id: SN000130
+- id: SN000132
   name: BISHOP READY HIGH SCHOOL
   street: 707 SALISBURY RD
   city: COLUMBUS
@@ -2185,7 +2231,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 707 SALISBURY RD, COLUMBUS, OH, 43204
   checked_on: '2026-12-29'
-- id: SN000131
+- id: SN000133
   name: DELAWARE CHRISTIAN SCHOOL
   street: 45 BELLE AVE
   city: DELAWARE
@@ -2208,7 +2254,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 45 BELLE AVE, DELAWARE, OH, 43015
   checked_on: '2026-12-29'
-- id: SN000132
+- id: SN000134
   name: JOHN F KENNEDY CATHOLIC SCHOOL UPPER CAMPUS
   street: 2550 CENTRAL PARKWAY AVE SE
   city: WARREN
@@ -2231,7 +2277,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2550 CENTRAL PARKWAY AVE SE, WARREN, OH, 44484
   checked_on: '2026-12-29'
-- id: SN000133
+- id: SN000135
   name: CARDINAL MOONEY HIGH SCHOOL
   street: 2545 ERIE ST
   city: YOUNGSTOWN
@@ -2254,7 +2300,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2545 ERIE ST, YOUNGSTOWN, OH, 44507
   checked_on: '2026-12-29'
-- id: SN000134
+- id: SN000136
   name: MARS HILL ACADEMY
   street: 4230 AERO DR
   city: MASON
@@ -2277,7 +2323,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 4230 AERO DR, MASON, OH, 45040
   checked_on: '2026-12-29'
-- id: SN000135
+- id: SN000137
   name: BOWLING GREEN CHRISTIAN ACADEMY
   street: 1165 HASKINS RD
   city: BOWLING GREEN
@@ -2300,7 +2346,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1165 HASKINS RD, BOWLING GREEN, OH, 43402
   checked_on: '2026-12-29'
-- id: SN000136  # its site gives the ZIP code of its post office box; the geocoder gives the street's
+- id: SN000138  # its site gives the ZIP code of its post office box; the geocoder gives the street's
   name: CRANBROOK SCHOOLS
   street: 39221 WOODWARD AVE
   city: BLOOMFIELD HILLS
@@ -2323,7 +2369,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 39221 WOODWARD AVE, BLOOMFIELD HILLS, MI, 48304
   checked_on: '2026-12-29'
-- id: SN000137
+- id: SN000139
   name: SPRINGFIELD CHRISTIAN ACADEMY
   street: 8585 DIXIE HWY
   city: CLARKSTON
@@ -2346,7 +2392,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 8585 DIXIE HWY, CLARKSTON, MI, 48348
   checked_on: '2026-12-29'
-- id: SN000138
+- id: SN000140
   name: SACRED HEART ACADEMY
   street: 1200 DAYTON ST SW
   city: GRAND RAPIDS
@@ -2369,7 +2415,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1200 DAYTON ST SW, GRAND RAPIDS, MI, 49504
   checked_on: '2026-12-29'
-- id: SN000139
+- id: SN000141
   name: AL-IKHLAS TRAINING ACADEMY
   street: 12555 MCDOUGALL ST
   city: DETROIT
@@ -2392,7 +2438,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 12555 MCDOUGALL ST, DETROIT, MI, 48212
   checked_on: '2026-12-29'
-- id: SN000140
+- id: SN000142
   name: MICHIGAN ISLAMIC ACADEMY
   street: 2301 PLYMOUTH RD
   city: ANN ARBOR
@@ -2415,7 +2461,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2301 PLYMOUTH RD, ANN ARBOR, MI, 48105
   checked_on: '2026-12-29'
-- id: SN000141
+- id: SN000143
   name: JACKSON CHRISTIAN MIDDLE/HIGH SCHOOL
   street: 4200 LOWE RD
   city: JACKSON
@@ -2440,7 +2486,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - 'A0507753'
-- id: SN000142
+- id: SN000144
   name: THE ETON ACADEMY
   street: 1755 E MELTON RD
   city: BIRMINGHAM
@@ -2463,7 +2509,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1755 E MELTON RD, BIRMINGHAM, MI, 48009
   checked_on: '2026-12-29'
-- id: SN000143
+- id: SN000145
   name: HILLSDALE ACADEMY
   street: 1 ACADEMY LN
   city: HILLSDALE
@@ -2486,7 +2532,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1 ACADEMY LN, HILLSDALE, MI, 49242
   checked_on: '2026-12-29'
-- id: SN000144
+- id: SN000146
   name: CALVARY CHRISTIAN SCHOOLS
   street: 5873 KENDRA RD
   city: FRUITPORT
@@ -2509,7 +2555,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5873 KENDRA RD, FRUITPORT, MI, 49415
   checked_on: '2026-12-29'
-- id: SN000145
+- id: SN000147
   name: WIXOM CHRISTIAN SCHOOL
   street: 620 N WIXOM RD
   city: WIXOM
@@ -2532,7 +2578,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 620 N WIXOM RD, WIXOM, MI, 48393
   checked_on: '2026-12-29'
-- id: SN000146
+- id: SN000148
   name: CALVARY CHRISTIAN ACADEMY
   street: 13500 PHILMONT AVE
   city: PHILADELPHIA
@@ -2555,7 +2601,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 13500 PHILMONT AVE, PHILADELPHIA, PA, 19116
   checked_on: '2026-12-29'
-- id: SN000147
+- id: SN000149
   name: LANCASTER MENNONITE SCHOOL
   street: 2176 LINCOLN HWY E
   city: LANCASTER
@@ -2578,7 +2624,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2176 LINCOLN HWY E, LANCASTER, PA, 17602
   checked_on: '2026-12-29'
-- id: SN000148
+- id: SN000150
   name: LANSDALE CATHOLIC HIGH SCHOOL
   street: 700 LANSDALE AVE
   city: LANSDALE
@@ -2601,7 +2647,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 700 LANSDALE AVE, LANSDALE, PA, 19446
   checked_on: '2026-12-29'
-- id: SN000149
+- id: SN000151
   name: THE BALDWIN SCHOOL
   street: 701 MONTGOMERY AVE
   city: BRYN MAWR
@@ -2624,7 +2670,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 701 MONTGOMERY AVE, BRYN MAWR, PA, 19010
   checked_on: '2026-12-29'
-- id: SN000150  # grades from its diocese's list
+- id: SN000152  # grades from its diocese's list
   name: HOLY REDEEMER HIGH SCHOOL
   street: 159 S PENNSYLVANIA AVE
   city: WILKES BARRE
@@ -2649,7 +2695,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01195347'
-- id: SN000151  # the upper campus; NCES lists the elementary one as City School at Fairmount
+- id: SN000153  # the upper campus; NCES lists the elementary one as City School at Fairmount
   name: THE CITY SCHOOL
   street: 910 N 6TH ST
   city: PHILADELPHIA
@@ -2676,7 +2722,7 @@ schools:
   - '420005800500'
   - 'A1903688'
   - 'A2302625'
-- id: SN000152
+- id: SN000154
   name: LINVILLE HILL CHRISTIAN SCHOOL
   street: 295 S KINZER RD
   city: PARADISE
@@ -2699,7 +2745,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 295 S KINZER RD, PARADISE, PA, 17562
   checked_on: '2026-12-29'
-- id: SN000153
+- id: SN000155
   name: GREENSBURG CENTRAL CATHOLIC HIGH SCHOOL
   street: 911 ARMORY DR
   city: GREENSBURG
@@ -2722,7 +2768,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 911 ARMORY DR, GREENSBURG, PA, 15601
   checked_on: '2026-12-29'
-- id: SN000154
+- id: SN000156
   name: CENTRE COUNTY CHRISTIAN ACADEMY
   street: 100 HERTZLER DR
   city: BELLEFONTE
@@ -2745,7 +2791,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 100 HERTZLER DR, BELLEFONTE, PA, 16823
   checked_on: '2026-12-29'
-- id: SN000155
+- id: SN000157
   name: LEMAN MANHATTAN PREPARATORY SCHOOL
   street: 41 BROAD ST
   city: NEW YORK
@@ -2777,7 +2823,7 @@ schools:
   - 'A0701711'
   - 'A1101727'
   - 'A2301706'
-- id: SN000156
+- id: SN000158
   name: AVENUES THE WORLD SCHOOL
   street: 259 10TH AVE
   city: NEW YORK
@@ -2800,7 +2846,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 259 10TH AVE, NEW YORK, NY, 10001
   checked_on: '2026-12-29'
-- id: SN000157
+- id: SN000159
   name: ETHICAL CULTURE FIELDSTON SCHOOL
   street: 33 CENTRAL PARK W
   city: NEW YORK
@@ -2823,7 +2869,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 33 CENTRAL PARK W, NEW YORK, NY, 10023
   checked_on: '2026-12-29'
-- id: SN000158
+- id: SN000160
   name: RIVERDALE COUNTRY SCHOOL
   street: 5250 FIELDSTON RD
   city: BRONX
@@ -2846,7 +2892,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5250 FIELDSTON RD, BRONX, NY, 10471
   checked_on: '2026-12-29'
-- id: SN000159  # grades from its diocese's list
+- id: SN000161  # grades from its diocese's list
   name: CANISIUS HIGH SCHOOL
   street: 1180 DELAWARE AVE
   city: BUFFALO
@@ -2871,7 +2917,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '00927216'
-- id: SN000160
+- id: SN000162
   name: FRIENDS ACADEMY
   street: 270 DUCK POND RD
   city: LOCUST VALLEY
@@ -2894,7 +2940,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 270 DUCK POND RD, LOCUST VALLEY, NY, 11560
   checked_on: '2026-12-29'
-- id: SN000161
+- id: SN000163
   name: TREVOR DAY SCHOOL
   street: 312 E 95TH ST
   city: NEW YORK
@@ -2921,7 +2967,7 @@ schools:
   - '360007703705'
   - 'A1502519'
   - 'A1903207'
-- id: SN000162
+- id: SN000164  # grades 6-8 are its St. Mary's Academy, on the same campus
   name: JOHN F KENNEDY CATHOLIC PREPARATORY SCHOOL
   street: 54 ROUTE 138
   city: SOMERS
@@ -2931,11 +2977,11 @@ schools:
   county_name: Westchester County
   lat: 41.302629
   lon: -73.687706
-  grade_low: '09'
+  grade_low: '06'
   grade_high: '12'
   pss_grade_low: '09'
   pss_grade_high: '12'
-  grades_url: https://kennedycatholic.org/academics/the-arts/
+  grades_url: https://kennedycatholic.org/st-marys-academy/
   source: pss-2019-20
   nces_ppin: '00920753'
   evidence_url: https://kennedycatholic.org/
@@ -2944,7 +2990,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 54 STATE RTE 138, SOMERS, NY, 10589
   checked_on: '2026-12-29'
-- id: SN000163  # also Elisabeth Irwin High School (PSS A1990553), its high school building on Charlton Street
+- id: SN000165  # also Elisabeth Irwin High School (PSS A1990553), its high school building on Charlton Street
   name: LITTLE RED SCHOOL HOUSE AND ELISABETH IRWIN HIGH SCHOOL
   street: 272 AVENUE OF THE AMERICAS
   city: NEW YORK
@@ -2967,7 +3013,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 272 AVE OF THE AMERICAS, NEW YORK, NY, 10014
   checked_on: '2026-12-29'
-- id: SN000164
+- id: SN000166
   name: BNOS MENACHEM
   street: 739 E NEW YORK AVE
   city: BROOKLYN
@@ -2990,7 +3036,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 739 E NEW YORK AVE, BROOKLYN, NY, 11203
   checked_on: '2026-12-29'
-- id: SN000165
+- id: SN000167
   name: CHRISTIAN BROTHERS ACADEMY
   street: 12 AIRLINE DR
   city: ALBANY
@@ -3013,7 +3059,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 12 AIRLINE DR, ALBANY, NY, 12205
   checked_on: '2026-12-29'
-- id: SN000166
+- id: SN000168
   name: NARDIN ACADEMY
   street: 135 CLEVELAND AVE
   city: BUFFALO
@@ -3036,7 +3082,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 135 CLEVELAND AVE, BUFFALO, NY, 14222
   checked_on: '2026-12-29'
-- id: SN000167
+- id: SN000169
   name: ST JEAN BAPTISTE HIGH SCHOOL
   street: 173 E 75TH ST
   city: NEW YORK
@@ -3063,7 +3109,7 @@ schools:
   - '00938283'
   - '00939072'
   - 'A1502611'
-- id: SN000168
+- id: SN000170
   name: NOTRE DAME HIGH SCHOOL
   street: 73 UNION ST
   city: BATAVIA
@@ -3086,7 +3132,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 73 UNION ST, BATAVIA, NY, 14020
   checked_on: '2026-12-29'
-- id: SN000169
+- id: SN000171
   name: THE QUAD PREPARATORY SCHOOL
   street: 25 PINE ST
   city: NEW YORK
@@ -3112,7 +3158,7 @@ schools:
   distinct_from:
   - 'A0701711'
   - 'A2301706'
-- id: SN000170
+- id: SN000172
   name: LOYOLA SCHOOL
   street: 980 PARK AVE
   city: NEW YORK
@@ -3139,7 +3185,7 @@ schools:
   - '00919963'
   - '01607319'
   - 'A0740102'
-- id: SN000171
+- id: SN000173
   name: NORTHWOOD SCHOOL
   street: 92 NORTHWOOD RD
   city: LAKE PLACID
@@ -3162,7 +3208,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 92 NORTHWOOD RD, LAKE PLACID, NY, 12946
   checked_on: '2026-12-29'
-- id: SN000172
+- id: SN000174
   name: MARIST HIGH SCHOOL
   street: 4200 W 115TH ST
   city: CHICAGO
@@ -3185,7 +3231,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 4200 W 115TH ST, CHICAGO, IL, 60655
   checked_on: '2026-12-29'
-- id: SN000173
+- id: SN000175
   name: CARMEL CATHOLIC HIGH SCHOOL
   street: 1 CARMEL PKWY
   city: MUNDELEIN
@@ -3208,7 +3254,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1 CARMEL PKWY, MUNDELEIN, IL, 60060
   checked_on: '2026-12-29'
-- id: SN000174
+- id: SN000176
   name: BENET ACADEMY
   street: 2200 MAPLE AVE
   city: LISLE
@@ -3231,7 +3277,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2200 MAPLE AVE, LISLE, IL, 60532
   checked_on: '2026-12-29'
-- id: SN000175
+- id: SN000177
   name: SAINT VIATOR HIGH SCHOOL
   street: 1213 E OAKTON ST
   city: ARLINGTON HEIGHTS
@@ -3254,7 +3300,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1213 E OAKTON ST, ARLINGTON HEIGHTS, IL, 60004
   checked_on: '2026-12-29'
-- id: SN000176
+- id: SN000178
   name: NOTRE DAME COLLEGE PREP
   street: 7655 W DEMPSTER ST
   city: NILES
@@ -3277,7 +3323,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 7655 W DEMPSTER ST, NILES, IL, 60714
   checked_on: '2026-12-29'
-- id: SN000177
+- id: SN000179
   name: WHEATON ACADEMY
   street: 900 PRINCE CROSSING RD
   city: WEST CHICAGO
@@ -3302,7 +3348,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01647817'
-- id: SN000178
+- id: SN000180
   name: MONTINI CATHOLIC HIGH SCHOOL
   street: 19W070 16TH ST
   city: LOMBARD
@@ -3325,7 +3371,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 19W070 16TH ST, LOMBARD, IL, 60148
   checked_on: '2026-12-29'
-- id: SN000179
+- id: SN000181
   name: QUINCY NOTRE DAME HIGH SCHOOL
   street: 1400 S 11TH ST
   city: QUINCY
@@ -3348,7 +3394,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1400 S 11TH ST, QUINCY, IL, 62301
   checked_on: '2026-12-29'
-- id: SN000180
+- id: SN000182
   name: METRO-EAST LUTHERAN HIGH SCHOOL
   street: 6305 CENTER GROVE RD
   city: EDWARDSVILLE
@@ -3371,7 +3417,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 6305 CENTER GROVE RD, EDWARDSVILLE, IL, 62025
   checked_on: '2026-12-29'
-- id: SN000181
+- id: SN000183
   name: CHRISTIAN ACADEMY OF INDIANA
   street: 1000 ACADEMY DR
   city: NEW ALBANY
@@ -3394,7 +3440,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1000 ACADEMY DR, NEW ALBANY, IN, 47150
   checked_on: '2026-12-29'
-- id: SN000182
+- id: SN000184
   name: BISHOP CHATARD HIGH SCHOOL
   street: 5885 CRITTENDEN AVE
   city: INDIANAPOLIS
@@ -3417,7 +3463,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5885 CRITTENDEN AVE, INDIANAPOLIS, IN, 46220
   checked_on: '2026-12-29'
-- id: SN000183  # its own pages name no grade span; its PSS grades stay
+- id: SN000185  # its own pages name no grade span; its PSS grades stay
   name: BISHOP NOLL INSTITUTE
   street: 1519 HOFFMAN ST
   city: HAMMOND
@@ -3439,7 +3485,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1519 HOFFMAN ST, HAMMOND, IN, 46327
   checked_on: '2026-12-29'
-- id: SN000184
+- id: SN000186
   name: LAKEWOOD PARK CHRISTIAN SCHOOL
   street: 5555 COUNTY ROAD 29
   city: AUBURN
@@ -3462,7 +3508,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5555 CO RD 29, AUBURN, IN, 46706
   checked_on: '2026-12-29'
-- id: SN000185  # grades from its archdiocese's list
+- id: SN000187  # grades from its archdiocese's list
   name: PIUS XI CATHOLIC HIGH SCHOOL
   street: 135 N 76TH ST
   city: MILWAUKEE
@@ -3487,7 +3533,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01507722'
-- id: SN000186  # grades from its archdiocese's list
+- id: SN000188  # grades from its archdiocese's list
   name: CATHOLIC MEMORIAL HIGH SCHOOL
   street: 601 E COLLEGE AVE
   city: WAUKESHA
@@ -3510,7 +3556,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 601 E COLLEGE AVE, WAUKESHA, WI, 53186
   checked_on: '2026-12-29'
-- id: SN000187
+- id: SN000189
   name: CENTRAL WISCONSIN CHRISTIAN SCHOOLS
   street: 301 FOX LAKE RD
   city: WAUPUN
@@ -3533,7 +3579,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 301 FOX LAKE RD, WAUPUN, WI, 53963
   checked_on: '2026-12-29'
-- id: SN000188  # its diocese lists grades 6-8 as a school of their own at the same address
+- id: SN000190  # its diocese lists grades 6-8 as a school of their own at the same address
   name: NEWMAN CATHOLIC HIGH SCHOOL
   street: 1130 W BRIDGE ST
   city: WAUSAU
@@ -3558,7 +3604,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '01509934'
-- id: SN000189
+- id: SN000191
   name: ST IGNATIUS CATHOLIC SCHOOL
   street: 220 DOTY ST
   city: KAUKAUNA
@@ -3581,7 +3627,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 220 DOTY ST, KAUKAUNA, WI, 54130
   checked_on: '2026-12-29'
-- id: SN000190
+- id: SN000192
   name: ST JOHN'S NORTHWESTERN ACADEMIES
   street: 1101 N GENESEE ST
   city: DELAFIELD
@@ -3604,7 +3650,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1101 N GENESEE ST, DELAFIELD, WI, 53018
   checked_on: '2026-12-29'
-- id: SN000191
+- id: SN000193
   name: HILL-MURRAY SCHOOL
   street: 2625 LARPENTEUR AVE E
   city: MAPLEWOOD
@@ -3627,7 +3673,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2625 LARPENTEUR AVE E, MAPLEWOOD, MN, 55109
   checked_on: '2026-12-29'
-- id: SN000192  # its own site refuses readers; its archdiocese's list gives preschool to 12
+- id: SN000194  # its own site refuses readers; its archdiocese's list gives preschool to 12
   name: SAINT AGNES SCHOOL
   street: 530 LAFOND AVE
   city: SAINT PAUL
@@ -3650,7 +3696,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 530 W LAFOND AVE, SAINT PAUL, MN, 55103
   checked_on: '2026-12-29'
-- id: SN000193
+- id: SN000195
   name: AL-AMAL SCHOOL
   street: 1401 GARDENA AVE NE
   city: FRIDLEY
@@ -3675,7 +3721,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - '00701254'
-- id: SN000194
+- id: SN000196
   name: LIBERTY CLASSICAL ACADEMY
   street: 3878 HIGHLAND AVE
   city: WHITE BEAR LAKE
@@ -3698,7 +3744,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 3878 HIGHLAND AVE, WHITE BEAR LAKE, MN, 55110
   checked_on: '2026-12-29'
-- id: SN000195
+- id: SN000197
   name: TRINITY SCHOOL AT RIVER RIDGE
   street: 601 RIVER RIDGE PKWY
   city: EAGAN
@@ -3721,7 +3767,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 601 RIVER RIDGE PKWY, EAGAN, MN, 55121
   checked_on: '2026-12-29'
-- id: SN000196
+- id: SN000198
   name: EAGLEBROOK SCHOOL
   street: 271 PINE NOOK RD
   city: DEERFIELD
@@ -3744,7 +3790,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 271 PINE NOOK RD, DEERFIELD, MA, 01342
   checked_on: '2026-12-29'
-- id: SN000197  # the upper campus; NCES lists the elementary one in Sharon
+- id: SN000199  # the upper campus; NCES lists the elementary one in Sharon
   name: AL-NOOR ACADEMY
   street: 20 CHURCH ST
   city: MANSFIELD
@@ -3767,7 +3813,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 20 CHURCH ST, MANSFIELD, MA, 02048
   checked_on: '2026-12-29'
-- id: SN000198
+- id: SN000200
   name: ST LUKE'S SCHOOL
   street: 377 N WILTON RD
   city: NEW CANAAN
@@ -3790,7 +3836,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 377 N WILTON RD, NEW CANAAN, CT, 06840
   checked_on: '2026-12-29'
-- id: SN000199
+- id: SN000201
   name: BI-CULTURAL HEBREW ACADEMY
   street: 2186 HIGH RIDGE RD
   city: STAMFORD
@@ -3813,7 +3859,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2186 HIGH RIDGE RD, STAMFORD, CT, 06903
   checked_on: '2026-12-29'
-- id: SN000200
+- id: SN000202
   name: PARAMUS CATHOLIC HIGH SCHOOL
   street: 425 PARAMUS RD
   city: PARAMUS
@@ -3838,7 +3884,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - 'A2102426'
-- id: SN000201
+- id: SN000203
   name: DWIGHT-ENGLEWOOD SCHOOL
   street: 315 E PALISADE AVE
   city: ENGLEWOOD
@@ -3861,7 +3907,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 315 E PALISADE AVE, ENGLEWOOD, NJ, 07631
   checked_on: '2026-12-29'
-- id: SN000202
+- id: SN000204
   name: RANNEY SCHOOL
   street: 235 HOPE RD
   city: TINTON FALLS
@@ -3884,7 +3930,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 235 HOPE RD, TINTON FALLS, NJ, 07724
   checked_on: '2026-12-29'
-- id: SN000203  # its own pages name no grade span; its diocese lists it as a high school
+- id: SN000205  # its own pages name no grade span; its diocese lists it as a high school
   name: CAMDEN CATHOLIC HIGH SCHOOL
   street: 300 CUTHBERT BLVD
   city: CHERRY HILL
@@ -3908,7 +3954,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - 'A1702399'
-- id: SN000204  # its own pages name no grade span; its diocese lists it as a high school
+- id: SN000206  # its own pages name no grade span; its diocese lists it as a high school
   name: HOLY SPIRIT HIGH SCHOOL
   street: 500 S NEW RD
   city: ABSECON
@@ -3930,7 +3976,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 500 S NEW RD, ABSECON, NJ, 08201
   checked_on: '2026-12-29'
-- id: SN000205
+- id: SN000207
   name: ROSELLE CATHOLIC HIGH SCHOOL
   street: 350 RARITAN RD
   city: ROSELLE
@@ -3953,7 +3999,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 350 RARITAN RD, ROSELLE, NJ, 07203
   checked_on: '2026-12-29'
-- id: SN000206
+- id: SN000208
   name: TORAH ACADEMY OF BERGEN COUNTY
   street: 1600 QUEEN ANNE RD
   city: TEANECK
@@ -3978,7 +4024,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - 'A1502397'
-- id: SN000207
+- id: SN000209
   name: MA'AYANOT YESHIVA HIGH SCHOOL FOR GIRLS
   street: 1650 PALISADE AVE
   city: TEANECK
@@ -4001,7 +4047,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1650 PALISADE AVE, TEANECK, NJ, 07666
   checked_on: '2026-12-29'
-- id: SN000208
+- id: SN000210
   name: NETHERLANDS REFORMED CHRISTIAN SCHOOL
   street: 164 JACKSONVILLE RD
   city: POMPTON PLAINS
@@ -4024,7 +4070,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 164 JACKSONVILLE RD, POMPTON PLAINS, NJ, 07444
   checked_on: '2026-12-29'
-- id: SN000209
+- id: SN000211
   name: NOTRE DAME REGIONAL HIGH SCHOOL
   street: 265 NOTRE DAME DR
   city: CAPE GIRARDEAU
@@ -4047,7 +4093,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 265 NOTRE DAME DR, CAPE GIRARDEAU, MO, 63701
   checked_on: '2026-12-29'
-- id: SN000210
+- id: SN000212
   name: COLUMBIA INDEPENDENT SCHOOL
   street: 1801 N STADIUM BLVD
   city: COLUMBIA
@@ -4070,7 +4116,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1801 N STADIUM BLVD, COLUMBIA, MO, 65202
   checked_on: '2026-12-29'
-- id: SN000211
+- id: SN000213
   name: FR TOLTON CATHOLIC HIGH SCHOOL
   street: 3351 E GANS RD
   city: COLUMBIA
@@ -4093,7 +4139,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 3351 E GANS RD, COLUMBIA, MO, 65201
   checked_on: '2026-12-29'
-- id: SN000212
+- id: SN000214
   name: DES MOINES CHRISTIAN SCHOOL
   street: 13007 DOUGLAS PKWY
   city: URBANDALE
@@ -4116,7 +4162,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 13007 DOUGLAS PKWY, URBANDALE, IA, 50323
   checked_on: '2026-12-29'
-- id: SN000213
+- id: SN000215
   name: WESTERN CHRISTIAN HIGH SCHOOL
   street: 925 5TH ST
   city: HULL
@@ -4139,7 +4185,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 925 5TH ST, HULL, IA, 51239
   checked_on: '2026-12-29'
-- id: SN000214
+- id: SN000216
   name: THE HEIGHTS SCHOOL
   street: 10400 SEVEN LOCKS RD
   city: POTOMAC
@@ -4162,7 +4208,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 10400 SEVEN LOCKS RD, POTOMAC, MD, 20854
   checked_on: '2026-12-29'
-- id: SN000215
+- id: SN000217
   name: ARUNDEL CHRISTIAN SCHOOL
   street: 7459 CANDLEWOOD RD
   city: HANOVER
@@ -4185,7 +4231,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 7459 CANDLEWOOD RD, HANOVER, MD, 21076
   checked_on: '2026-12-29'
-- id: SN000216  # Broadfording Christian Academy until 2025 or 2026
+- id: SN000218  # Broadfording Christian Academy until 2025 or 2026
   name: GLOBAL VISION CHRISTIAN SCHOOL BROADFORDING
   street: 13535 BROADFORDING CHURCH RD
   city: HAGERSTOWN
@@ -4208,7 +4254,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 13535 BROADFORDING CHURCH RD, HAGERSTOWN, MD, 21740
   checked_on: '2026-12-29'
-- id: SN000217
+- id: SN000219
   name: GREATER GRACE CHRISTIAN ACADEMY
   street: 6063 MORAVIA PARK DR
   city: BALTIMORE
@@ -4231,7 +4277,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 6063 MORAVIA PARK DR, BALTIMORE, MD, 21206
   checked_on: '2026-12-29'
-- id: SN000218  # its own site did not answer; its diocese's list gives K-12
+- id: SN000220  # its own site did not answer; its diocese's list gives K-12
   name: BROOKEWOOD SCHOOL
   street: 10401 ARMORY AVE
   city: KENSINGTON
@@ -4254,7 +4300,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 10401 ARMORY AVE, KENSINGTON, MD, 20895
   checked_on: '2026-12-29'
-- id: SN000219
+- id: SN000221
   name: GREENBRIER CHRISTIAN ACADEMY
   street: 311 KEMPSVILLE RD
   city: CHESAPEAKE
@@ -4277,7 +4323,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 311 KEMPSVILLE RD, CHESAPEAKE, VA, 23320
   checked_on: '2026-12-29'
-- id: SN000220
+- id: SN000222
   name: BASIS INDEPENDENT MCLEAN
   street: 8000 JONES BRANCH DR
   city: MCLEAN
@@ -4300,7 +4346,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 8000 JONES BRANCH DR, MCLEAN, VA, 22102
   checked_on: '2026-12-29'
-- id: SN000221
+- id: SN000223
   name: SETON SCHOOL
   street: 9314 MAPLE ST
   city: MANASSAS
@@ -4323,7 +4369,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 9314 MAPLE ST, MANASSAS, VA, 20110
   checked_on: '2026-12-29'
-- id: SN000222
+- id: SN000224
   name: CARLISLE SCHOOL
   street: 300 CARLISLE RD
   city: AXTON
@@ -4346,7 +4392,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 300 CARLISLE RD, AXTON, VA, 24054
   checked_on: '2026-12-29'
-- id: SN000223
+- id: SN000225
   name: MILLER SCHOOL OF ALBEMARLE
   street: 1000 SAMUEL MILLER LOOP
   city: CHARLOTTESVILLE
@@ -4369,7 +4415,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1000 SAMUEL MILLER LOOP, CHARLOTTESVILLE, VA, 22903
   checked_on: '2026-12-29'
-- id: SN000224
+- id: SN000226
   name: CHRISTIAN ACADEMY OF LOUISVILLE ENGLISH STATION CAMPUS
   street: 700 S ENGLISH STATION RD
   city: LOUISVILLE
@@ -4392,7 +4438,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 700 S ENGLISH STATION RD, LOUISVILLE, KY, 40245
   checked_on: '2026-12-29'
-- id: SN000225
+- id: SN000227
   name: LEGACY CHRISTIAN ACADEMY OF BOWLING GREEN
   street: 1807 CAVE MILL RD
   city: BOWLING GREEN
@@ -4402,7 +4448,7 @@ schools:
   county_name: Warren County
   lat: 36.942134
   lon: -86.435534
-  grade_low: KG
+  grade_low: PK
   grade_high: '12'
   pss_grade_low: KG
   pss_grade_high: '12'
@@ -4415,7 +4461,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1807 CAVE MILL RD, BOWLING GREEN, KY, 42104
   checked_on: '2026-12-29'
-- id: SN000226
+- id: SN000228
   name: PULASKI ACADEMY
   street: 12701 HINSON RD
   city: LITTLE ROCK
@@ -4438,7 +4484,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 12701 HINSON RD, LITTLE ROCK, AR, 72212
   checked_on: '2026-12-29'
-- id: SN000227
+- id: SN000229
   name: REGIS JESUIT HIGH SCHOOL
   street: 6400 S LEWISTON WAY
   city: AURORA
@@ -4461,7 +4507,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 6400 S LEWISTON WAY, AURORA, CO, 80016
   checked_on: '2026-12-29'
-- id: SN000228
+- id: SN000230
   name: COLORADO SPRINGS CHRISTIAN SCHOOLS
   street: 4855 MALLOW RD
   city: COLORADO SPRINGS
@@ -4484,7 +4530,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 4855 MALLOW RD, COLORADO SPRINGS, CO, 80907
   checked_on: '2026-12-29'
-- id: SN000229
+- id: SN000231
   name: LUTHERAN HIGH SCHOOL
   street: 11249 NEWLIN GULCH BLVD
   city: PARKER
@@ -4507,7 +4553,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 11249 NEWLIN GULCH BLVD, PARKER, CO, 80134
   checked_on: '2026-12-29'
-- id: SN000230  # its own site refuses readers; its diocese lists it as a high school
+- id: SN000232  # its own site refuses readers; its diocese lists it as a high school
   name: GONZAGA COLLEGE HIGH SCHOOL
   street: 19 I ST NW
   city: WASHINGTON
@@ -4529,7 +4575,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 19 I ST NW, WASHINGTON, DC, 20001
   checked_on: '2026-12-29'
-- id: SN000231
+- id: SN000233
   name: THE LAB SCHOOL OF WASHINGTON
   street: 4759 RESERVOIR RD NW
   city: WASHINGTON
@@ -4555,7 +4601,7 @@ schools:
   distinct_from:
   - '00252739'
   - 'A2100774'
-- id: SN000232
+- id: SN000234
   name: SALESIANUM SCHOOL
   street: 1801 N BROOM ST
   city: WILMINGTON
@@ -4578,7 +4624,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1801 N BROOM ST, WILMINGTON, DE, 19802
   checked_on: '2026-12-29'
-- id: SN000233
+- id: SN000235
   name: WILMINGTON CHRISTIAN SCHOOL
   street: 825 LOVEVILLE RD
   city: HOCKESSIN
@@ -4601,9 +4647,32 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 825 LOVEVILLE RD, HOCKESSIN, DE, 19707
   checked_on: '2026-12-29'
-- id: SN000234
+- id: SN000236
+  name: DELAWARE VALLEY CLASSICAL SCHOOL
+  street: 903 E BASIN RD
+  city: NEW CASTLE
+  state: DE
+  zip: '19720'
+  county_fips: '10003'
+  county_name: New Castle County
+  lat: 39.666613
+  lon: -75.580865
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.delawarevalleyclassicalschool.org/
+  source: pss-2019-20
+  nces_ppin: A1992043
+  evidence_url: https://www.delawarevalleyclassicalschool.org/
+  address_from: school-site
+  address_url: https://www.delawarevalleyclassicalschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 903 E BASIN RD, NEW CASTLE, DE, 19720
+  checked_on: '2026-12-29'
+- id: SN000237
   name: CHRIST PREPARATORY ACADEMY
-  street: 15700 W 87TH ST
+  street: 15700 W 87TH ST PKWY
   city: LENEXA
   state: KS
   zip: '66219'
@@ -4622,9 +4691,32 @@ schools:
   address_from: school-site
   address_url: https://www.christprep.com
   address_checked_on: '2026-12-29'
-  geocoded_address: 15700 W 87TH ST, LENEXA, KS, 66219
+  geocoded_address: 15700 W 87TH STREET PKWY, LENEXA, KS, 66219
   checked_on: '2026-12-29'
-- id: SN000235
+- id: SN000238
+  name: FLINT HILLS CHRISTIAN SCHOOL
+  street: 3905 GREEN VALLEY RD
+  city: MANHATTAN
+  state: KS
+  zip: '66502'
+  county_fips: '20149'
+  county_name: Pottawatomie County
+  lat: 39.201044
+  lon: -96.510546
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://flinthillschristianschool.com/
+  source: pss-2019-20
+  nces_ppin: A9300398
+  evidence_url: https://flinthillschristianschool.com/
+  address_from: school-site
+  address_url: https://flinthillschristianschool.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3905 GREEN VALLEY RD, MANHATTAN, KS, 66502
+  checked_on: '2026-12-29'
+- id: SN000239
   name: BERWICK ACADEMY
   street: 31 ACADEMY ST
   city: SOUTH BERWICK
@@ -4647,7 +4739,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 31 ACADEMY ST, SOUTH BERWICK, ME, 03908
   checked_on: '2026-12-29'
-- id: SN000236
+- id: SN000240
   name: HERITAGE CHRISTIAN SCHOOL
   street: 4310 DURSTON RD
   city: BOZEMAN
@@ -4670,7 +4762,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 4310 DURSTON RD, BOZEMAN, MT, 59718
   checked_on: '2026-12-29'
-- id: SN000237
+- id: SN000241
   name: BISHOP MCGUINNESS CATHOLIC HIGH SCHOOL
   street: 1725 NC HWY 66 S
   city: KERNERSVILLE
@@ -4693,7 +4785,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1725 STATE HWY 66, KERNERSVILLE, NC, 27284
   checked_on: '2026-12-29'
-- id: SN000238
+- id: SN000242
   name: ALAMANCE CHRISTIAN SCHOOL
   street: 1336 TOWNBRANCH RD
   city: GRAHAM
@@ -4716,7 +4808,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1336 TOWNBRANCH RD, GRAHAM, NC, 27253
   checked_on: '2026-12-29'
-- id: SN000239
+- id: SN000243
   name: RIDGECROFT SCHOOL
   street: 420 NC HIGHWAY 11 N
   city: AHOSKIE
@@ -4739,7 +4831,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 420 STATE HWY 11 N, AHOSKIE, NC, 27910
   checked_on: '2026-12-29'
-- id: SN000240
+- id: SN000244
   name: COVENANT CLASSICAL SCHOOL
   street: 3200 PATRICK HENRY DR NW
   city: CONCORD
@@ -4762,7 +4854,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 3200 PATRICK HENRY DR NW, CONCORD, NC, 28027
   checked_on: '2026-12-29'
-- id: SN000241
+- id: SN000245
   name: WOODLAWN SCHOOL
   street: 135 WOODLAWN SCHOOL LOOP
   city: MOORESVILLE
@@ -4785,7 +4877,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 135 WOODLAWN SCHOOL LOOP, MOORESVILLE, NC, 28115
   checked_on: '2026-12-29'
-- id: SN000242
+- id: SN000246
   name: LINCOLN CHRISTIAN SCHOOL
   street: 5801 S 84TH ST
   city: LINCOLN
@@ -4808,7 +4900,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5801 S 84TH ST, LINCOLN, NE, 68516
   checked_on: '2026-12-29'
-- id: SN000243
+- id: SN000247
   name: BREWSTER ACADEMY
   street: 80 ACADEMY DR
   city: WOLFEBORO
@@ -4831,7 +4923,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 80 ACADEMY DR, WOLFEBORO, NH, 03894
   checked_on: '2026-12-29'
-- id: SN000244
+- id: SN000248
   name: ST MICHAEL'S HIGH SCHOOL
   street: 100 SIRINGO RD
   city: SANTA FE
@@ -4854,7 +4946,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 100 SIRINGO RD, SANTA FE, NM, 87505
   checked_on: '2026-12-29'
-- id: SN000245
+- id: SN000249
   name: REJOICE CHRISTIAN SCHOOL
   street: 13407 E 106TH ST N
   city: OWASSO
@@ -4877,7 +4969,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 13407 E 106TH ST N, OWASSO, OK, 74055
   checked_on: '2026-12-29'
-- id: SN000246
+- id: SN000250
   name: HOLLAND HALL
   street: 5666 E 81ST ST
   city: TULSA
@@ -4900,7 +4992,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5666 E 81ST ST, TULSA, OK, 74137
   checked_on: '2026-12-29'
-- id: SN000247
+- id: SN000251
   name: SOUTHWEST COVENANT SCHOOLS
   street: 2300 S YUKON PKWY
   city: YUKON
@@ -4923,7 +5015,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2300 S YUKON PKWY, YUKON, OK, 73099
   checked_on: '2026-12-29'
-- id: SN000248
+- id: SN000252
   name: MINGO VALLEY CHRISTIAN SCHOOL
   street: 8304 S 107TH E AVE
   city: TULSA
@@ -4946,7 +5038,30 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 8304 S 107TH EAST AVE, TULSA, OK, 74133
   checked_on: '2026-12-29'
-- id: SN000249
+- id: SN000253
+  name: AUGUSTINE CHRISTIAN ACADEMY
+  street: 6310 E 30TH ST
+  city: TULSA
+  state: OK
+  zip: '74114'
+  county_fips: '40143'
+  county_name: Tulsa County
+  lat: 36.121058
+  lon: -95.905639
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.acatulsa.org
+  source: pss-2019-20
+  nces_ppin: A1903532
+  evidence_url: https://www.acatulsa.org
+  address_from: school-site
+  address_url: https://www.acatulsa.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6310 E 30TH ST, TULSA, OK, 74114
+  checked_on: '2026-12-29'
+- id: SN000254
   name: SALEM ACADEMY CHRISTIAN SCHOOLS
   street: 942 LANCASTER DR NE
   city: SALEM
@@ -4969,7 +5084,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 942 LANCASTER DR NE, SALEM, OR, 97301
   checked_on: '2026-12-29'
-- id: SN000250  # its own pages name no grade span for the high school alone; its PSS grades stay
+- id: SN000255  # its own pages name no grade span for the high school alone; its PSS grades stay
   name: WESTSIDE CHRISTIAN HIGH SCHOOL
   street: 8200 SW PFAFFLE ST
   city: TIGARD
@@ -4991,7 +5106,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 8200 SW PFAFFLE ST, TIGARD, OR, 97223
   checked_on: '2026-12-29'
-- id: SN000251
+- id: SN000256
   name: NORTHWEST ACADEMY
   street: 1130 SW MAIN ST
   city: PORTLAND
@@ -5014,7 +5129,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 1130 SW MAIN ST, PORTLAND, OR, 97205
   checked_on: '2026-12-29'
-- id: SN000252
+- id: SN000257
   name: UNIVERSITY SCHOOL OF NASHVILLE
   street: 2000 EDGEHILL AVE
   city: NASHVILLE
@@ -5037,7 +5152,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 2000 EDGEHILL AVE, NASHVILLE, TN, 37212
   checked_on: '2026-12-29'
-- id: SN000253
+- id: SN000258
   name: BATTLE GROUND ACADEMY
   street: 336 ERNEST RICE LN
   city: FRANKLIN
@@ -5060,7 +5175,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 336 ERNEST RICE LN, FRANKLIN, TN, 37069
   checked_on: '2026-12-29'
-- id: SN000254
+- id: SN000259
   name: PROVIDENCE CHRISTIAN ACADEMY
   street: 410 DEJARNETTE LN
   city: MURFREESBORO
@@ -5083,7 +5198,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 410 DEJARNETTE LN, MURFREESBORO, TN, 37130
   checked_on: '2026-12-29'
-- id: SN000255
+- id: SN000260
   name: FRIENDSHIP CHRISTIAN SCHOOL
   street: 5400 COLES FERRY PIKE
   city: LEBANON
@@ -5106,7 +5221,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 5400 COLES FERRY PIKE, LEBANON, TN, 37087
   checked_on: '2026-12-29'
-- id: SN000256
+- id: SN000261
   name: PAIDEIA ACADEMY
   street: 10825 YARNELL RD
   city: KNOXVILLE
@@ -5129,7 +5244,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 10825 YARNELL RD, KNOXVILLE, TN, 37932
   checked_on: '2026-12-29'
-- id: SN000257
+- id: SN000262
   name: THE PUTNEY SCHOOL
   street: 418 HOUGHTON BROOK RD
   city: PUTNEY
@@ -5152,7 +5267,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 418 HOUGHTON BROOK RD, PUTNEY, VT, 05346
   checked_on: '2026-12-29'
-- id: SN000258
+- id: SN000263
   name: CEDAR PARK CHRISTIAN SCHOOLS
   street: 16300 112TH AVE NE
   city: BOTHELL
@@ -5175,7 +5290,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 16300 112TH AVE NE, BOTHELL, WA, 98011
   checked_on: '2026-12-29'
-- id: SN000259
+- id: SN000264
   name: BELLEVUE CHRISTIAN SCHOOL
   street: 1701 98TH AVE NE
   city: CLYDE HILL
@@ -5201,7 +5316,7 @@ schools:
   distinct_from:
   - '01460996'
   - 'A0503634'
-- id: SN000260
+- id: SN000265
   name: THE OVERLAKE SCHOOL
   street: 20301 NE 108TH ST
   city: REDMOND
@@ -5224,7 +5339,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 20301 NE 108TH ST, REDMOND, WA, 98053
   checked_on: '2026-12-29'
-- id: SN000261
+- id: SN000266
   name: CEDAR TREE CLASSICAL CHRISTIAN SCHOOL
   street: 20601 NE 29TH AVE
   city: RIDGEFIELD
@@ -5247,7 +5362,7 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 20601 NE 29TH AVE, RIDGEFIELD, WA, 98642
   checked_on: '2026-12-29'
-- id: SN000262
+- id: SN000267
   name: CHARLESTON CATHOLIC HIGH SCHOOL
   street: 1033 VIRGINIA ST E
   city: CHARLESTON
@@ -5272,7 +5387,7 @@ schools:
   checked_on: '2026-12-29'
   distinct_from:
   - 'A1102364'
-- id: SN000263
+- id: SN000268
   name: TEAYS VALLEY CHRISTIAN SCHOOL
   street: 6562 TEAYS VALLEY RD
   city: SCOTT DEPOT
@@ -5295,3 +5410,28 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 6562 TEAYS VALLEY RD, SCOTT DEPOT, WV, 25560
   checked_on: '2026-12-29'
+- id: SN000269
+  name: NOTRE DAME HIGH SCHOOL
+  street: 127 E PIKE ST
+  city: CLARKSBURG
+  state: WV
+  zip: '26301'
+  county_fips: '54033'
+  county_name: Harrison County
+  lat: 39.279686
+  lon: -80.333287
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://notredamewv.org/
+  source: pss-2019-20
+  nces_ppin: '01489596'
+  evidence_url: https://notredamewv.org/
+  address_from: school-site
+  address_url: https://notredamewv.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 127 E PIKE ST, CLARKSBURG, WV, 26301
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01489585'
