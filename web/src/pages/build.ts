@@ -25,6 +25,7 @@
 
 import { shortDistrictName } from '../app/chance.ts';
 import type { DistrictNaming, Names } from '../app/chance.ts';
+import { format } from '../copy-format.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import { parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
@@ -36,7 +37,7 @@ import { STATES } from '../search/states.ts';
 import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
-import type { DirectoryStamp } from '../types/generated/index.ts';
+import type { DirectoryStamp, LocalDate } from '../types/generated/index.ts';
 import { aboutKey, aboutPage } from './about.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
@@ -44,10 +45,10 @@ import { PageChanges, shortKey } from './changes.ts';
 import type { ChangedPage, ChangesFile } from './changes.ts';
 import { chanceBlock, liveContext, reasonOf } from './lines.ts';
 import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
-import type { ChanceUnit, LiveInputs } from './lines.ts';
+import type { Block, ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
-import { districtBlock, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
+import { districtBlock, postedByDay, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
 import type { ListedUnit, StatePlace, UnitPosts } from './posted.ts';
 import {
   districtPage,
@@ -487,6 +488,13 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     (i) => parts[i] ?? [],
   );
   const changes = new PageChanges(raw.seen, raw.builtAt);
+  /** A status's own today; every one is of the closings file's one time. */
+  const todays = new Map<string, LocalDate>();
+  const todayOf = ({ at, timeZone }: Block): LocalDate => {
+    const today = todays.get(timeZone) ?? format.localDay(at, timeZone);
+    todays.set(timeZone, today);
+    return today;
+  };
   const schools: SchoolEntry[] = base.map((school, i) => {
     const extra = (parts[i] ?? []).slice(0, taken[i] ?? 0);
     const { status, chance } = school;
@@ -503,6 +511,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           status: status?.key ?? null,
           chance: chance?.key ?? null,
           facts: factsKey([facts, extra]),
+          ...(status === null ? {} : { posted: { rows: status.key, today: todayOf(status) } }),
         },
         chance?.chance,
       ),
@@ -560,6 +569,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     const extra = districtTaken[i] === 0 ? [] : [`NCES ${district.id}`];
     const { id, name, path, past, chance, status, memberPosts, towns, counties } = district;
     const own = district.members.map((school) => [school.path, school.name, school.city]);
+    const posts = districtPosts.get(district.index) ?? null;
     return {
       ...district,
       extra,
@@ -571,6 +581,17 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           status: status === null ? null : shortKey([status.key, membersKey(memberPosts)]),
           chance: chance?.key ?? null,
           facts: factsKey([name, path, past, own, extra, towns, counties]),
+          ...(posts === null
+            ? {}
+            : {
+                posted: {
+                  rows: postedByDay(
+                    posts,
+                    [...memberPosts].map(([i, own]) => [records[i]?.id, own]),
+                  ),
+                  today: posts.today,
+                },
+              }),
         },
         chance?.chance,
       ),

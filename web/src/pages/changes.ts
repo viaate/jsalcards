@@ -17,7 +17,22 @@
  * reads it. A part that a build cannot say (its live file not read, or for the facts the past
  * winters' files) is kept as it was seen last and is no change. A page seen for the first time, or by a build that has no record to compare
  * with, has no known time, and gets no lastmod until something of it changes.
+ *
+ * A posted day that is only over, with nothing else new, is a change as any other, but told apart
+ * ('over'): thousands of pages lose the day's closings at midnight, and the search engines are to
+ * hear of the new morning's first (tools/indexnow.ts). For that the record keeps each page's posted
+ * rows by day, beside `pages` and not in it: an earlier build reads `pages` as ever and passes over
+ * the rest. After a record without them such a page's change is a status, as it was then.
  */
+import type { LocalDate } from '../types/generated/index.ts';
+
+/** What is posted on a page, day by day, and the day it is there. */
+export interface PostedKey {
+  /** A key for each day's rows, its day first ("2026-12-01:…"), with a space between; '' for none. */
+  readonly rows: string;
+  /** Its own today, at the time of the file they are from. */
+  readonly today: LocalDate;
+}
 
 /** What a page says that counts, each part made short; null for one this build cannot say. */
 export interface PageKeys {
@@ -25,6 +40,8 @@ export interface PageKeys {
   /** The day of its chance; '' while it says when the next one shows. */
   readonly chance: string | null;
   readonly facts: string | null;
+  /** The status by day; left out where a day that is over is not told apart. */
+  readonly posted?: PostedKey;
 }
 
 /** What a page is remembered by: its keys, and when it last changed in seconds, 0 where unknown. */
@@ -39,6 +56,8 @@ type Seen = readonly [
 export interface ChangesFile {
   readonly schema_version: 1;
   readonly pages: Readonly<Record<string, Seen>>;
+  /** Each page's posted rows by day (PostedKey), of the pages with any. */
+  readonly posted?: Readonly<Record<string, string>>;
 }
 
 function isSeen(value: unknown): value is Seen {
@@ -57,10 +76,32 @@ function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
   return file.pages;
 }
 
-/** A page this build found changed, and what of it did: a status before a chance before a fact. */
+/** The posted rows a record keeps, or none: an earlier build's has none. */
+function postedOf(value: unknown): Readonly<Record<string, unknown>> {
+  const { posted } = value as { readonly posted?: unknown };
+  return typeof posted === 'object' && posted !== null ? { ...posted } : {};
+}
+
+/** Whether all that is new since `before` is that a day of it, or more, is over. */
+function onlyOver(before: unknown, { rows, today }: PostedKey): boolean {
+  if (typeof before !== 'string') return false;
+  const was = before.split(' ').filter((row) => row !== '');
+  const is = rows.split(' ').filter((row) => row !== '');
+  const gone = was.filter((row) => !is.includes(row));
+  return (
+    gone.length > 0 &&
+    gone.every((row) => row.slice(0, today.length) < today) &&
+    is.every((row) => was.includes(row))
+  );
+}
+
+/**
+ * A page this build found changed, and what of it did: a status before a chance before a fact, and
+ * 'over' where a posted day that is over is all of it.
+ */
 export interface ChangedPage {
   readonly path: string;
-  readonly why: 'status' | 'chance' | 'facts';
+  readonly why: 'status' | 'chance' | 'facts' | 'over';
   /** Its chance of no school now, 0 to 1, or null for none. */
   readonly chance: number | null;
 }
@@ -69,6 +110,8 @@ export interface ChangedPage {
 export class PageChanges {
   readonly #before: Readonly<Record<string, unknown>> | null;
   readonly #after: Record<string, Seen> = {};
+  readonly #postedBefore: Readonly<Record<string, unknown>>;
+  readonly #posted: Record<string, string> = {};
   readonly #now: number;
   /** The pages this build found changed. */
   readonly changed: ChangedPage[] = [];
@@ -78,6 +121,7 @@ export class PageChanges {
   /** `before` is what the last build's `file` gave, as read; `builtAt`, when this build ran. */
   constructor(before: unknown, builtAt: Date) {
     this.#before = recordOf(before);
+    this.#postedBefore = this.#before === null ? {} : postedOf(before);
     this.#now = Math.floor(builtAt.getTime() / 1000);
   }
 
@@ -95,13 +139,22 @@ export class PageChanges {
     const facts = keys.facts ?? before?.[2] ?? null;
     const differs = (was: string | null | undefined, is: string | null): boolean =>
       typeof was === 'string' && is !== was;
-    const why = differs(before?.[0], status)
-      ? 'status'
-      : differs(before?.[1], chance)
-        ? 'chance'
-        : differs(before?.[2], facts)
-          ? 'facts'
-          : null;
+    // As the status itself, the rows are kept through a build that cannot say.
+    const rows = this.#postedBefore[id];
+    const posted = keys.status === null ? rows : keys.posted?.rows;
+    if (typeof posted === 'string' && posted !== '') this.#posted[id] = posted;
+    const moved = differs(before?.[0], status);
+    const over = moved && keys.posted !== undefined && onlyOver(rows, keys.posted);
+    const why =
+      moved && !over
+        ? 'status'
+        : differs(before?.[1], chance)
+          ? 'chance'
+          : differs(before?.[2], facts)
+            ? 'facts'
+            : over
+              ? 'over'
+              : null;
     const at = why === null ? (before?.[3] ?? 0) : this.#now;
     this.#after[id] = [status, chance, facts, at];
     if (why !== null) this.changed.push({ path, why, chance: now });
@@ -111,7 +164,7 @@ export class PageChanges {
 
   /** What this build saw, for the next. */
   file(): ChangesFile {
-    return { schema_version: 1, pages: this.#after };
+    return { schema_version: 1, pages: this.#after, posted: this.#posted };
   }
 }
 

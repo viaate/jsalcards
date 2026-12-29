@@ -269,9 +269,12 @@ first found the page saying something new:
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
 run to run in the Actions cache, under `page-changes-<hash of its content>`, so a build that saw
-nothing new keeps nothing new. A live file that a build could not read changes nothing. A page seen for
-the first time, and every page when the record is lost, has no lastmod until something of it
-changes; `/schools/` and the map never have one. The `Updated` times on the page are the
+nothing new keeps nothing new. Beside the pages it keeps the posted rows of each page that has any,
+by day, which tell a closing that is over from one taken back ("Telling search engines", below). A
+build from before Dec 29, 2026 passes over them and keeps none; after such a record a closing that
+is over is told as a status once, and nothing is told again. A live file that a build could not read
+changes nothing. A page seen for the first time, and every page when the record is lost, has no
+lastmod until something of it changes; `/schools/` and the map never have one. The `Updated` times on the page are the
 files' own, as before.
 
 ## Telling search engines
@@ -285,8 +288,13 @@ has the site; a new key needs both changed.
 While it is on, the build picks the addresses that changed since the last one
 (`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
 day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
-new day leaves room for a storm's closings. The pick and the day's count are kept with the record
-above before anything is sent; with no record of today, today counts as used. So the first build
+new day leaves room for a storm's closings. A school's or a district's page whose posted day is
+only over, with nothing else new, does not count as a status there: such pages come after the new
+closings and before the chances, at most 1,000 a day of those 3,000. Midnight in the east is 05:00
+UTC, and after a storm day thousands of them would otherwise use up the UTC day's 10,000 before the
+new morning's closings are posted. A closing taken back while its day goes on is a status, and so is
+every change of a state's list, of which there are few. The page's lastmod moves in every case. The
+pick and the day's count are kept with the record above before anything is sent; with no record of today, today counts as used. So the first build
 after the switch is turned on sends nothing, and sending starts with the first build of the next UTC
 day, with only what changed since the build before it. After the deploy,
 `scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,

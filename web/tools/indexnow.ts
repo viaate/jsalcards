@@ -21,6 +21,12 @@ export const DAY_MOST = 10_000;
  * few hours, over 100,000 pages, and must never use up what a storm's closings need.
  */
 export const DAY_MOST_OTHER = 3_000;
+/**
+ * The most of those for pages whose posted day is only over. A storm day ends at local midnight,
+ * early in the UTC day the new morning's closings are counted on: its thousands of pages must use
+ * up neither those closings' room nor that of the day's chances.
+ */
+export const DAY_MOST_OVER = 1_000;
 
 /** Beside what the last build saw of each page (SEEN_FILE), the day's count and this build's pick. */
 export const SENT_FILE = 'indexnow.json';
@@ -45,7 +51,7 @@ export function indexNowSettings(file: string): IndexNowSettings {
 /** A page the build found changed (src/pages/changes.ts ChangedPage). */
 export interface Changed {
   readonly path: string;
-  readonly why: 'status' | 'chance' | 'facts';
+  readonly why: 'status' | 'chance' | 'facts' | 'over';
   /** Its chance of no school, 0 to 1, or null for none. */
   readonly chance: number | null;
 }
@@ -56,8 +62,10 @@ export interface SentRecord {
   /** The UTC day the counts are of. */
   readonly day: string;
   readonly sent: number;
-  /** How many of `sent` were not about a status. */
+  /** How many of `sent` were not about a status, those that were only over among them. */
   readonly other: number;
+  /** How many of `other` were only over; a record from before it was counted has none. */
+  readonly over?: number;
   readonly urls: readonly string[];
 }
 
@@ -69,20 +77,26 @@ function isCount(value: unknown): value is number {
 function countedOn(
   day: string,
   before: unknown,
-): { readonly sent: number; readonly other: number } | null {
+): { readonly sent: number; readonly other: number; readonly over: number } | null {
   if (typeof before !== 'object' || before === null) return null;
   const record = before as Partial<SentRecord>;
   if (record.schema_version !== 1 || typeof record.day !== 'string') return null;
   if (!isCount(record.sent) || !isCount(record.other)) return null;
-  return record.day === day ? { sent: record.sent, other: record.other } : { sent: 0, other: 0 };
+  if (record.day !== day) return { sent: 0, other: 0, over: 0 };
+  return {
+    sent: record.sent,
+    other: record.other,
+    over: isCount(record.over) ? record.over : 0,
+  };
 }
 
-const ORDER = { status: 0, chance: 1, facts: 2 } as const;
+const ORDER = { status: 0, over: 1, chance: 2, facts: 3 } as const;
 
 /**
- * The addresses to send for this build: what a status changed first, then the highest chances,
- * then the rest, within what is left of the day. `before` is the last build's record. With none,
- * nothing says how much of today was sent, so today counts as used and sending starts tomorrow.
+ * The addresses to send for this build: what a status changed first, then what was only over, then
+ * the highest chances, then the rest, within what is left of the day. `before` is the last build's
+ * record. With none, nothing says how much of today was sent, so today counts as used and sending
+ * starts tomorrow.
  */
 export function pickAddresses(
   changed: readonly Changed[],
@@ -90,7 +104,11 @@ export function pickAddresses(
   builtAt: Date,
 ): SentRecord {
   const day = builtAt.toISOString().slice(0, 10);
-  const { sent, other } = countedOn(day, before) ?? { sent: DAY_MOST, other: DAY_MOST_OTHER };
+  const { sent, other, over } = countedOn(day, before) ?? {
+    sent: DAY_MOST,
+    other: DAY_MOST_OTHER,
+    over: DAY_MOST_OVER,
+  };
   const sorted = [...changed].sort(
     (a, b) =>
       ORDER[a.why] - ORDER[b.why] ||
@@ -98,15 +116,20 @@ export function pickAddresses(
       (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
   );
   const status = sorted.filter(({ why }) => why === 'status').slice(0, DAY_MOST - sent);
-  const rest = sorted
-    .filter(({ why }) => why !== 'status')
-    .slice(0, Math.max(0, Math.min(DAY_MOST_OTHER - other, DAY_MOST - sent - status.length)));
+  const ended = sorted
+    .filter(({ why }) => why === 'over')
+    .slice(0, Math.max(0, DAY_MOST_OVER - over));
+  const rest = [...ended, ...sorted.filter(({ why }) => why === 'chance' || why === 'facts')].slice(
+    0,
+    Math.max(0, Math.min(DAY_MOST_OTHER - other, DAY_MOST - sent - status.length)),
+  );
   const picked = [...status, ...rest];
   return {
     schema_version: 1,
     day,
     sent: sent + picked.length,
     other: other + rest.length,
+    over: over + rest.filter(({ why }) => why === 'over').length,
     urls: picked.map(({ path }) => `${INDEXNOW_SITE}${path}`),
   };
 }

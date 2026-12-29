@@ -148,6 +148,27 @@ export function saidOf({ day, status, count, of, detail, reason }: Posted): obje
   return { day, status, count, of, detail, reason };
 }
 
+/**
+ * What of a district's posts its page says, by day (changes.ts PostedKey): each day's own posts, and
+ * where only some of its schools have one, each school's (`members`, by its id). A day's key is the
+ * same whatever is posted for another.
+ */
+export function postedByDay(
+  unit: UnitPosts,
+  members: readonly (readonly [id: string | undefined, posts: UnitPosts])[],
+): string {
+  return [...new Set(unit.posts.map(({ day }) => day))]
+    .map((day) => {
+      const of = ({ posts }: UnitPosts): Posted[] => posts.filter((post) => post.day === day);
+      const said = of(unit);
+      const own = said.some(({ count, of: all }) => count < all)
+        ? members.map(([id, posts]) => [id, of(posts).map(saidOf)])
+        : [];
+      return `${day}:${shortKey([said.map(saidOf), own])}`;
+    })
+    .join(' ');
+}
+
 /** Whether a calendar day is a Saturday or a Sunday. */
 function weekend(day: LocalDate): boolean {
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();

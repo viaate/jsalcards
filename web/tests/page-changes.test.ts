@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PageChanges, shortKey } from '../src/pages/changes';
-import type { PageKeys } from '../src/pages/changes';
+import type { ChangesFile, PageKeys } from '../src/pages/changes';
 
 const FIRST = new Date('2026-12-01T12:00:00.400Z');
 const LATER = new Date('2026-12-01T12:05:00.900Z');
@@ -107,6 +107,86 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
       { path: '/1/', why: 'status', chance: 0.4 },
       { path: '/2/', why: 'chance', chance: 0.1 },
     ]);
+  });
+
+  describe('a closing whose day is only over', () => {
+    const MON = '2026-12-07:0:::0:0';
+    const TUE = '2026-12-08:0:::0:0';
+    const posted = (today: string, ...rows: readonly string[]): PageKeys => ({
+      ...OPEN,
+      status: shortKey(rows),
+      posted: { rows: rows.join(' '), today },
+    });
+    /** One build after another of one page: what each found changed, and the last record. */
+    function whys(
+      seen: readonly PageKeys[],
+      from: unknown = null,
+    ): { whys: (string | null)[]; record: unknown } {
+      let record = from;
+      const found = seen.map((keys) => {
+        const changes = new PageChanges(record, LATER);
+        const modified = changes.see('1', '/1/', keys);
+        const why = changes.changed[0]?.why ?? null;
+        // Whatever it is called, it moves the page's lastmod.
+        if (why !== null) expect(modified?.toISOString()).toBe('2026-12-01T12:05:00.000Z');
+        record = JSON.parse(JSON.stringify(changes.file()));
+        return why;
+      });
+      return { whys: found, record };
+    }
+    const monday = '2026-12-07';
+    const tuesday = '2026-12-08';
+
+    it('is told apart from one posted, changed or taken back', () => {
+      for (const [was, is, why] of [
+        [posted(monday, MON), posted(tuesday), 'over'],
+        // Monday and Tuesday, of which Monday ends.
+        [posted(monday, MON, TUE), posted(tuesday, TUE), 'over'],
+        // Taken back during its day, or before it.
+        [posted(monday, MON), posted(monday), 'status'],
+        [posted(monday, MON, TUE), posted(monday, MON), 'status'],
+        [posted(monday, MON, TUE), posted(tuesday), 'status'],
+        // Over, with a new one or a changed one beside it.
+        [posted(monday, MON), posted(tuesday, TUE), 'status'],
+        [posted(monday, MON, TUE), posted(tuesday, '2026-12-08:1:120::0:0'), 'status'],
+        [posted(monday), posted(monday, MON), 'status'],
+        // Something else of the page changed with it.
+        [posted(monday, MON), { ...posted(tuesday), chance: '2026-12-09' }, 'chance'],
+        [posted(monday, MON), { ...posted(tuesday), facts: 'b' }, 'facts'],
+      ] as const) {
+        expect(whys([was, is]).whys, JSON.stringify([was, is])).toEqual([null, why]);
+      }
+    });
+
+    it('is still told apart after builds that could not read the closings', () => {
+      const blind = { ...OPEN, status: null };
+      expect(whys([posted(monday, MON), blind, blind, posted(tuesday)]).whys).toEqual([
+        null,
+        null,
+        null,
+        'over',
+      ]);
+    });
+
+    it('is a status after a record that kept no days, which tells nothing again', () => {
+      const { record } = whys([posted(monday, MON)]);
+      const older = { schema_version: 1, pages: (record as ChangesFile).pages };
+      expect(whys([posted(monday, MON), posted(tuesday)], older).whys).toEqual([null, 'over']);
+      expect(whys([posted(tuesday)], older).whys).toEqual(['status']);
+      for (const bad of [null, 'x', [], { 1: 5 }]) {
+        expect(whys([posted(tuesday)], { ...older, posted: bad }).whys).toEqual(['status']);
+      }
+    });
+
+    it('is kept beside the pages, whose own rows are as every build before read them', () => {
+      const { record } = whys([posted(monday, MON)]);
+      expect(record).toEqual({
+        schema_version: 1,
+        pages: { 1: [shortKey([MON]), '2026-12-02', 'a', 0] },
+        posted: { 1: MON },
+      });
+      expect(whys([posted(tuesday)], record).record).toMatchObject({ posted: {} });
+    });
   });
 
   it('gives the same words the same key, and other words another', () => {
