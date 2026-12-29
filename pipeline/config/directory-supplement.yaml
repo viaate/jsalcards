@@ -54,7 +54,7 @@
 # Every entry's address is checked again each school year before August 1, and
 # its evidence before it is a year old: the build report, and Preview's log as
 # warnings, list the entries whose evidence or address goes stale within 60 days.
-last_id: SN000116
+last_id: SN000269
 retired_ids:
 - SN000003  # no current page of its own gives its address
 - SN000007  # its diocese list gives no address and its own site refuses readers
@@ -1857,3 +1857,3581 @@ schools:
   address_checked_on: '2026-10-14'
   geocoded_address: 7019 N CHERRY ST, GLADSTONE, MO, 64118
   checked_on: '2026-10-14'
+- id: SN000117  # its own site refuses readers; its diocese lists it, without grades, so its PSS grades stay
+  name: SAINT IGNATIUS HIGH SCHOOL
+  street: 1911 W 30TH ST
+  city: CLEVELAND
+  state: OH
+  zip: '44113'
+  county_fips: '39035'
+  county_name: Cuyahoga County
+  lat: 41.482498
+  lon: -81.707049
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  source: pss-2021-22
+  nces_ppin: '01058027'
+  evidence_url: https://www.dioceseofcleveland.org/find-a-school
+  address_from: diocese-list
+  address_url: https://www.dioceseofcleveland.org/find-a-school
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1911 W 30TH ST, CLEVELAND, OH, 44113
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01058038'
+- id: SN000118  # the upper school's campus; its lower and middle schools are in Shaker Heights
+  name: UNIVERSITY SCHOOL
+  street: 2785 SOM CENTER RD
+  city: CHAGRIN FALLS
+  state: OH
+  zip: '44022'
+  county_fips: '39035'
+  county_name: Cuyahoga County
+  lat: 41.486005
+  lon: -81.438167
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.us.edu/explore/about-us
+  source: school-site
+  nces_ppin: '01064358'
+  evidence_url: https://www.us.edu
+  address_from: school-site
+  address_url: https://www.us.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2785 SOM CENTER RD, CHAGRIN FALLS, OH, 44022
+  checked_on: '2026-12-29'
+- id: SN000119
+  name: CUYAHOGA VALLEY CHRISTIAN ACADEMY
+  street: 4687 WYOGA LAKE RD
+  city: CUYAHOGA FALLS
+  state: OH
+  zip: '44224'
+  county_fips: '39153'
+  county_name: Summit County
+  lat: 41.197783
+  lon: -81.494368
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.cvcaroyals.org/experience-cvca/
+  source: pss-2019-20
+  nces_ppin: '01063933'
+  evidence_url: https://www.cvcaroyals.org
+  address_from: school-site
+  address_url: https://www.cvcaroyals.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4687 WYOGA LAKE RD, CUYAHOGA FALLS, OH, 44224
+  checked_on: '2026-12-29'
+- id: SN000120
+  name: ELDER HIGH SCHOOL
+  street: 3900 VINCENT AVE
+  city: CINCINNATI
+  state: OH
+  zip: '45205'
+  county_fips: '39061'
+  county_name: Hamilton County
+  lat: 39.112041
+  lon: -84.578965
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.elderhs.org/admissions/apply
+  source: school-site
+  nces_ppin: '01056755'
+  evidence_url: https://www.elderhs.org
+  address_from: school-site
+  address_url: https://www.elderhs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3900 VINCENT AVE, CINCINNATI, OH, 45205
+  checked_on: '2026-12-29'
+- id: SN000121
+  name: PADUA FRANCISCAN HIGH SCHOOL
+  street: 6740 STATE RD
+  city: PARMA
+  state: OH
+  zip: '44134'
+  county_fips: '39035'
+  county_name: Cuyahoga County
+  lat: 41.381417
+  lon: -81.712094
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.paduafranciscan.com/admissions/apply-to-padua/application-process
+  source: school-site
+  nces_ppin: '01059213'
+  evidence_url: https://www.paduafranciscan.com
+  address_from: school-site
+  address_url: https://www.paduafranciscan.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6740 STATE RD, PARMA, OH, 44134
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01059199'
+- id: SN000122  # its own site refuses readers; its diocese lists it as a high school
+  name: ST VINCENT-ST MARY HIGH SCHOOL
+  street: 15 N MAPLE ST
+  city: AKRON
+  state: OH
+  zip: '44303'
+  county_fips: '39153'
+  county_name: Summit County
+  lat: 41.088157
+  lon: -81.523226
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: pss-2021-22
+  nces_ppin: '01058639'
+  evidence_url: https://www.dioceseofcleveland.org/find-a-school
+  address_from: diocese-list
+  address_url: https://www.dioceseofcleveland.org/find-a-school
+  address_checked_on: '2026-12-29'
+  geocoded_address: 15 N MAPLE ST, AKRON, OH, 44303
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01058661'
+  - '01058843'
+- id: SN000123
+  name: ARCHBISHOP ALTER HIGH SCHOOL
+  street: 940 E DAVID RD
+  city: KETTERING
+  state: OH
+  zip: '45429'
+  county_fips: '39113'
+  county_name: Montgomery County
+  lat: 39.680676
+  lon: -84.15297
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://alterhs.org/admissions/
+  source: school-site
+  nces_ppin: '01056041'
+  evidence_url: https://alterhs.org/
+  address_from: school-site
+  address_url: https://alterhs.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 940 E DAVID RD, KETTERING, OH, 45429
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01056063'
+- id: SN000124
+  name: HOLY NAME HIGH SCHOOL
+  street: 6000 QUEENS HWY
+  city: PARMA HEIGHTS
+  state: OH
+  zip: '44130'
+  county_fips: '39035'
+  county_name: Cuyahoga County
+  lat: 41.403674
+  lon: -81.761704
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.holynamehs.com
+  source: pss-2019-20
+  nces_ppin: '01059122'
+  evidence_url: https://www.holynamehs.com
+  address_from: school-site
+  address_url: https://www.holynamehs.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6000 QUEENS HWY, PARMA HEIGHTS, OH, 44130
+  checked_on: '2026-12-29'
+- id: SN000125
+  name: OPEN DOOR CHRISTIAN SCHOOLS
+  street: 8287 W RIDGE RD
+  city: ELYRIA
+  state: OH
+  zip: '44035'
+  county_fips: '39093'
+  county_name: Lorain County
+  lat: 41.372522
+  lon: -82.161533
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.odcs.org/admissions/tuition.cfm
+  source: pss-2019-20
+  nces_ppin: Y1064256
+  evidence_url: https://www.odcs.org
+  address_from: school-site
+  address_url: https://www.odcs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 8287 W RIDGE RD, ELYRIA, OH, 44035
+  checked_on: '2026-12-29'
+- id: SN000126
+  name: MAUMEE VALLEY COUNTRY DAY SCHOOL
+  street: 1715 S REYNOLDS RD
+  city: TOLEDO
+  state: OH
+  zip: '43614'
+  county_fips: '39095'
+  county_name: Lucas County
+  lat: 41.607734
+  lon: -83.664552
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.mvcds.org/academics/
+  source: pss-2021-22
+  nces_ppin: '02162591'
+  evidence_url: https://www.mvcds.org
+  address_from: school-site
+  address_url: https://www.mvcds.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1715 S REYNOLDS RD, TOLEDO, OH, 43614
+  checked_on: '2026-12-29'
+- id: SN000127
+  name: FAIRFIELD CHRISTIAN ACADEMY
+  street: 1965 N COLUMBUS ST
+  city: LANCASTER
+  state: OH
+  zip: '43130'
+  county_fips: '39045'
+  county_name: Fairfield County
+  lat: 39.73646
+  lon: -82.61998
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.fcaknights.org/
+  source: pss-2021-22
+  nces_ppin: A0108633
+  evidence_url: https://www.fcaknights.org
+  address_from: school-site
+  address_url: https://www.fcaknights.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1965 N COLUMBUS ST, LANCASTER, OH, 43130
+  checked_on: '2026-12-29'
+- id: SN000128  # the middle and high school campus; its preschool and elementary campus is on Dixie Highway
+  name: CINCINNATI CHRISTIAN SCHOOLS
+  street: 7474 MORRIS RD
+  city: FAIRFIELD
+  state: OH
+  zip: '45011'
+  county_fips: '39017'
+  county_name: Butler County
+  lat: 39.369652
+  lon: -84.500223
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://cincinnatichristian.org/
+  source: school-site
+  nces_ppin: BB182136
+  evidence_url: https://cincinnatichristian.org/
+  address_from: school-site
+  address_url: https://cincinnatichristian.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 7474 MORRIS RD, FAIRFIELD, OH, 45011
+  checked_on: '2026-12-29'
+- id: SN000129
+  name: SAINT JOHN SCHOOL
+  street: 7911 DEPOT RD
+  city: ASHTABULA
+  state: OH
+  zip: '44004'
+  county_fips: '39007'
+  county_name: Ashtabula County
+  lat: 41.825882
+  lon: -80.870839
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.sjheralds.org/
+  source: pss-2021-22
+  nces_ppin: A0108672
+  evidence_url: https://www.sjheralds.org
+  address_from: school-site
+  address_url: https://www.sjheralds.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 7911 DEPOT RD, ASHTABULA, OH, 44004
+  checked_on: '2026-12-29'
+- id: SN000130  # its own site refuses readers; its diocese lists it as a high school
+  name: ELYRIA CATHOLIC HIGH SCHOOL
+  street: 725 GULF RD
+  city: ELYRIA
+  state: OH
+  zip: '44035'
+  county_fips: '39093'
+  county_name: Lorain County
+  lat: 41.381996
+  lon: -82.09432
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: diocese-list
+  nces_ppin: '01057351'
+  evidence_url: https://www.dioceseofcleveland.org/find-a-school
+  address_from: diocese-list
+  address_url: https://www.dioceseofcleveland.org/find-a-school
+  address_checked_on: '2026-12-29'
+  geocoded_address: 725 GULF RD, ELYRIA, OH, 44035
+  checked_on: '2026-12-29'
+- id: SN000131
+  name: ST CHARLES PREPARATORY SCHOOL
+  street: 2010 E BROAD ST
+  city: BEXLEY
+  state: OH
+  zip: '43209'
+  county_fips: '39049'
+  county_name: Franklin County
+  lat: 39.96854
+  lon: -82.945737
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.stcharlesprep.org
+  source: pss-2021-22
+  nces_ppin: '01059905'
+  evidence_url: https://www.stcharlesprep.org/
+  address_from: school-site
+  address_url: https://www.stcharlesprep.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2010 E BROAD ST, BEXLEY, OH, 43209
+  checked_on: '2026-12-29'
+- id: SN000132
+  name: BISHOP READY HIGH SCHOOL
+  street: 707 SALISBURY RD
+  city: COLUMBUS
+  state: OH
+  zip: '43204'
+  county_fips: '39049'
+  county_name: Franklin County
+  lat: 39.939209
+  lon: -83.079819
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.brhs.org/
+  source: school-site
+  nces_ppin: A0108602
+  evidence_url: https://www.brhs.org
+  address_from: school-site
+  address_url: https://www.brhs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 707 SALISBURY RD, COLUMBUS, OH, 43204
+  checked_on: '2026-12-29'
+- id: SN000133
+  name: DELAWARE CHRISTIAN SCHOOL
+  street: 45 BELLE AVE
+  city: DELAWARE
+  state: OH
+  zip: '43015'
+  county_fips: '39041'
+  county_name: Delaware County
+  lat: 40.281345
+  lon: -83.07084
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://dcschool.org/admissions/tuition-financial-aid
+  source: pss-2019-20
+  nces_ppin: '01064518'
+  evidence_url: https://dcschool.org/
+  address_from: school-site
+  address_url: https://dcschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 45 BELLE AVE, DELAWARE, OH, 43015
+  checked_on: '2026-12-29'
+- id: SN000134
+  name: JOHN F KENNEDY CATHOLIC SCHOOL UPPER CAMPUS
+  street: 2550 CENTRAL PARKWAY AVE SE
+  city: WARREN
+  state: OH
+  zip: '44484'
+  county_fips: '39155'
+  county_name: Trumbull County
+  lat: 41.217023
+  lon: -80.785186
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.warrenjfk.com/
+  source: pss-2021-22
+  nces_ppin: A0108643
+  evidence_url: https://www.warrenjfk.com
+  address_from: school-site
+  address_url: https://www.warrenjfk.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2550 CENTRAL PARKWAY AVE SE, WARREN, OH, 44484
+  checked_on: '2026-12-29'
+- id: SN000135
+  name: CARDINAL MOONEY HIGH SCHOOL
+  street: 2545 ERIE ST
+  city: YOUNGSTOWN
+  state: OH
+  zip: '44507'
+  county_fips: '39099'
+  county_name: Mahoning County
+  lat: 41.074084
+  lon: -80.652738
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.cardinalmooney.com/admissions/
+  source: pss-2021-22
+  nces_ppin: '01062179'
+  evidence_url: https://www.cardinalmooney.com
+  address_from: school-site
+  address_url: https://www.cardinalmooney.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2545 ERIE ST, YOUNGSTOWN, OH, 44507
+  checked_on: '2026-12-29'
+- id: SN000136
+  name: MARS HILL ACADEMY
+  street: 4230 AERO DR
+  city: MASON
+  state: OH
+  zip: '45040'
+  county_fips: '39165'
+  county_name: Warren County
+  lat: 39.340369
+  lon: -84.291715
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.marshill.edu/admissions/tuition/
+  source: pss-2019-20
+  nces_ppin: A9702670
+  evidence_url: https://www.marshill.edu
+  address_from: school-site
+  address_url: https://www.marshill.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4230 AERO DR, MASON, OH, 45040
+  checked_on: '2026-12-29'
+- id: SN000137
+  name: BOWLING GREEN CHRISTIAN ACADEMY
+  street: 1165 HASKINS RD
+  city: BOWLING GREEN
+  state: OH
+  zip: '43402'
+  county_fips: '39173'
+  county_name: Wood County
+  lat: 41.394558
+  lon: -83.674462
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.bgchristian.org/admissions
+  source: school-site
+  nces_ppin: A9300738
+  evidence_url: https://www.bgchristian.org
+  address_from: school-site
+  address_url: https://www.bgchristian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1165 HASKINS RD, BOWLING GREEN, OH, 43402
+  checked_on: '2026-12-29'
+- id: SN000138  # its site gives the ZIP code of its post office box; the geocoder gives the street's
+  name: CRANBROOK SCHOOLS
+  street: 39221 WOODWARD AVE
+  city: BLOOMFIELD HILLS
+  state: MI
+  zip: '48304'
+  county_fips: '26125'
+  county_name: Oakland County
+  lat: 42.578992
+  lon: -83.241122
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.cranbrook.edu
+  source: pss-2021-22
+  nces_ppin: '02037764'
+  evidence_url: https://www.cranbrook.edu
+  address_from: school-site
+  address_url: https://www.cranbrook.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 39221 WOODWARD AVE, BLOOMFIELD HILLS, MI, 48304
+  checked_on: '2026-12-29'
+- id: SN000139
+  name: SPRINGFIELD CHRISTIAN ACADEMY
+  street: 8585 DIXIE HWY
+  city: CLARKSTON
+  state: MI
+  zip: '48348'
+  county_fips: '26125'
+  county_name: Oakland County
+  lat: 42.743412
+  lon: -83.460043
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '11'
+  grades_url: https://www.scaeagles.org/about-us
+  source: pss-2021-22
+  nces_ppin: A9103575
+  evidence_url: https://www.scaeagles.org
+  address_from: school-site
+  address_url: https://www.scaeagles.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 8585 DIXIE HWY, CLARKSTON, MI, 48348
+  checked_on: '2026-12-29'
+- id: SN000140
+  name: SACRED HEART ACADEMY
+  street: 1200 DAYTON ST SW
+  city: GRAND RAPIDS
+  state: MI
+  zip: '49504'
+  county_fips: '26081'
+  county_name: Kent County
+  lat: 42.961018
+  lon: -85.697377
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://shgr.org/
+  source: school-site
+  nces_ppin: A9502392
+  evidence_url: https://shgr.org/
+  address_from: school-site
+  address_url: https://shgr.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1200 DAYTON ST SW, GRAND RAPIDS, MI, 49504
+  checked_on: '2026-12-29'
+- id: SN000141
+  name: AL-IKHLAS TRAINING ACADEMY
+  street: 12555 MCDOUGALL ST
+  city: DETROIT
+  state: MI
+  zip: '48212'
+  county_fips: '26163'
+  county_name: Wayne County
+  lat: 42.409359
+  lon: -83.063678
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.alikhlasacademy.org/
+  source: pss-2019-20
+  nces_ppin: A1702031
+  evidence_url: https://www.alikhlasacademy.org
+  address_from: school-site
+  address_url: https://www.alikhlasacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 12555 MCDOUGALL ST, DETROIT, MI, 48212
+  checked_on: '2026-12-29'
+- id: SN000142
+  name: MICHIGAN ISLAMIC ACADEMY
+  street: 2301 PLYMOUTH RD
+  city: ANN ARBOR
+  state: MI
+  zip: '48105'
+  county_fips: '26161'
+  county_name: Washtenaw County
+  lat: 42.300485
+  lon: -83.714508
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.mia-aa.org/
+  source: pss-2021-22
+  nces_ppin: A9103520
+  evidence_url: https://www.mia-aa.org
+  address_from: school-site
+  address_url: https://www.mia-aa.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2301 PLYMOUTH RD, ANN ARBOR, MI, 48105
+  checked_on: '2026-12-29'
+- id: SN000143
+  name: JACKSON CHRISTIAN MIDDLE/HIGH SCHOOL
+  street: 4200 LOWE RD
+  city: JACKSON
+  state: MI
+  zip: '49203'
+  county_fips: '26075'
+  county_name: Jackson County
+  lat: 42.199004
+  lon: -84.442623
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.jacksonchristianschool.org
+  source: pss-2019-20
+  nces_ppin: X0644442
+  evidence_url: https://www.jacksonchristianschool.org
+  address_from: school-site
+  address_url: https://www.jacksonchristianschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4200 LOWE RD, JACKSON, MI, 49203
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A0507753'
+- id: SN000144
+  name: THE ETON ACADEMY
+  street: 1755 E MELTON RD
+  city: BIRMINGHAM
+  state: MI
+  zip: '48009'
+  county_fips: '26125'
+  county_name: Oakland County
+  lat: 42.534096
+  lon: -83.192587
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: '01'
+  pss_grade_high: '12'
+  grades_url: https://www.etonacademy.org
+  source: pss-2019-20
+  nces_ppin: AA000474
+  evidence_url: https://www.etonacademy.org
+  address_from: school-site
+  address_url: https://www.etonacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1755 E MELTON RD, BIRMINGHAM, MI, 48009
+  checked_on: '2026-12-29'
+- id: SN000145
+  name: HILLSDALE ACADEMY
+  street: 1 ACADEMY LN
+  city: HILLSDALE
+  state: MI
+  zip: '49242'
+  county_fips: '26059'
+  county_name: Hillsdale County
+  lat: 41.930197
+  lon: -84.627458
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://academy.hillsdale.edu/
+  source: pss-2019-20
+  nces_ppin: A9103494
+  evidence_url: https://academy.hillsdale.edu
+  address_from: school-site
+  address_url: https://academy.hillsdale.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1 ACADEMY LN, HILLSDALE, MI, 49242
+  checked_on: '2026-12-29'
+- id: SN000146
+  name: CALVARY CHRISTIAN SCHOOLS
+  street: 5873 KENDRA RD
+  city: FRUITPORT
+  state: MI
+  zip: '49415'
+  county_fips: '26121'
+  county_name: Muskegon County
+  lat: 43.141735
+  lon: -86.165227
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://calvaryeagles.org/
+  source: pss-2021-22
+  nces_ppin: '02037742'
+  evidence_url: https://calvaryeagles.org/
+  address_from: school-site
+  address_url: https://calvaryeagles.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5873 KENDRA RD, FRUITPORT, MI, 49415
+  checked_on: '2026-12-29'
+- id: SN000147
+  name: WIXOM CHRISTIAN SCHOOL
+  street: 620 N WIXOM RD
+  city: WIXOM
+  state: MI
+  zip: '48393'
+  county_fips: '26125'
+  county_name: Oakland County
+  lat: 42.530645
+  lon: -83.536279
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.wixomchristianschool.org/
+  source: pss-2019-20
+  nces_ppin: '02037924'
+  evidence_url: https://www.wixomchristianschool.org
+  address_from: school-site
+  address_url: https://www.wixomchristianschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 620 N WIXOM RD, WIXOM, MI, 48393
+  checked_on: '2026-12-29'
+- id: SN000148
+  name: CALVARY CHRISTIAN ACADEMY
+  street: 13500 PHILMONT AVE
+  city: PHILADELPHIA
+  state: PA
+  zip: '19116'
+  county_fips: '42101'
+  county_name: Philadelphia County
+  lat: 40.129973
+  lon: -75.018342
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://cca.ccphilly.org/about/high-school-profile/
+  source: pss-2019-20
+  nces_ppin: A9503467
+  evidence_url: https://cca.ccphilly.org
+  address_from: school-site
+  address_url: https://cca.ccphilly.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 13500 PHILMONT AVE, PHILADELPHIA, PA, 19116
+  checked_on: '2026-12-29'
+- id: SN000149
+  name: LANCASTER MENNONITE SCHOOL
+  street: 2176 LINCOLN HWY E
+  city: LANCASTER
+  state: PA
+  zip: '17602'
+  county_fips: '42071'
+  county_name: Lancaster County
+  lat: 40.028968
+  lon: -76.227279
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.lancastermennonite.org
+  source: school-site
+  nces_ppin: '01197286'
+  evidence_url: https://www.lancastermennonite.org
+  address_from: school-site
+  address_url: https://www.lancastermennonite.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2176 LINCOLN HWY E, LANCASTER, PA, 17602
+  checked_on: '2026-12-29'
+- id: SN000150
+  name: LANSDALE CATHOLIC HIGH SCHOOL
+  street: 700 LANSDALE AVE
+  city: LANSDALE
+  state: PA
+  zip: '19446'
+  county_fips: '42091'
+  county_name: Montgomery County
+  lat: 40.241097
+  lon: -75.268863
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.lansdalecatholic.com/apps/pages/index.jsp?uREC_ID=810741&type=d&pREC_ID=1199506
+  source: pss-2021-22
+  nces_ppin: '01186081'
+  evidence_url: https://www.lansdalecatholic.com
+  address_from: school-site
+  address_url: https://www.lansdalecatholic.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 700 LANSDALE AVE, LANSDALE, PA, 19446
+  checked_on: '2026-12-29'
+- id: SN000151
+  name: THE BALDWIN SCHOOL
+  street: 701 MONTGOMERY AVE
+  city: BRYN MAWR
+  state: PA
+  zip: '19010'
+  county_fips: '42091'
+  county_name: Montgomery County
+  lat: 40.022013
+  lon: -75.31268
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.baldwinschool.org
+  source: pss-2019-20
+  nces_ppin: '01197719'
+  evidence_url: https://www.baldwinschool.org
+  address_from: school-site
+  address_url: https://www.baldwinschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 701 MONTGOMERY AVE, BRYN MAWR, PA, 19010
+  checked_on: '2026-12-29'
+- id: SN000152  # grades from its diocese's list
+  name: HOLY REDEEMER HIGH SCHOOL
+  street: 159 S PENNSYLVANIA AVE
+  city: WILKES BARRE
+  state: PA
+  zip: '18701'
+  county_fips: '42079'
+  county_name: Luzerne County
+  lat: 41.240897
+  lon: -75.884354
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.dioceseofscranton.org/find-a-school/
+  source: pss-2021-22
+  nces_ppin: A1101955
+  evidence_url: https://www.dioceseofscranton.org/find-a-school/
+  address_from: diocese-list
+  address_url: https://www.dioceseofscranton.org/find-a-school/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 159 S PENNSYLVANIA AVE, WILKES BARRE, PA, 18701
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01195347'
+- id: SN000153  # the upper campus; NCES lists the elementary one as City School at Fairmount
+  name: THE CITY SCHOOL
+  street: 910 N 6TH ST
+  city: PHILADELPHIA
+  state: PA
+  zip: '19123'
+  county_fips: '42101'
+  county_name: Philadelphia County
+  lat: 39.9674
+  lon: -75.14717
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://cityschool.org/
+  source: pss-2021-22
+  nces_ppin: A9105563
+  evidence_url: https://cityschool.org/
+  address_from: school-site
+  address_url: https://cityschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 910 N 6TH ST, PHILADELPHIA, PA, 19123
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '420005800500'
+  - 'A1903688'
+  - 'A2302625'
+- id: SN000154
+  name: LINVILLE HILL CHRISTIAN SCHOOL
+  street: 295 S KINZER RD
+  city: PARADISE
+  state: PA
+  zip: '17562'
+  county_fips: '42071'
+  county_name: Lancaster County
+  lat: 39.975517
+  lon: -76.060041
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.linvillehill.org/
+  source: pss-2021-22
+  nces_ppin: '01198596'
+  evidence_url: https://www.linvillehill.org
+  address_from: school-site
+  address_url: https://www.linvillehill.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 295 S KINZER RD, PARADISE, PA, 17562
+  checked_on: '2026-12-29'
+- id: SN000155
+  name: GREENSBURG CENTRAL CATHOLIC HIGH SCHOOL
+  street: 911 ARMORY DR
+  city: GREENSBURG
+  state: PA
+  zip: '15601'
+  county_fips: '42129'
+  county_name: Westmoreland County
+  lat: 40.287164
+  lon: -79.552574
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://www.gcchs.org/who-we-are/
+  source: pss-2021-22
+  nces_ppin: '01191207'
+  evidence_url: https://www.gcchs.org
+  address_from: school-site
+  address_url: https://www.gcchs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 911 ARMORY DR, GREENSBURG, PA, 15601
+  checked_on: '2026-12-29'
+- id: SN000156
+  name: CENTRE COUNTY CHRISTIAN ACADEMY
+  street: 100 HERTZLER DR
+  city: BELLEFONTE
+  state: PA
+  zip: '16823'
+  county_fips: '42027'
+  county_name: Centre County
+  lat: 40.907724
+  lon: -77.768569
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.cccacademy.org
+  source: pss-2021-22
+  nces_ppin: '01906523'
+  evidence_url: https://www.cccacademy.org
+  address_from: school-site
+  address_url: https://www.cccacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 100 HERTZLER DR, BELLEFONTE, PA, 16823
+  checked_on: '2026-12-29'
+- id: SN000157
+  name: LEMAN MANHATTAN PREPARATORY SCHOOL
+  street: 41 BROAD ST
+  city: NEW YORK
+  state: NY
+  zip: '10004'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.705591
+  lon: -74.011381
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.lemanmanhattan.org/
+  source: pss-2021-22
+  nces_ppin: A0701599
+  evidence_url: https://www.lemanmanhattan.org
+  address_from: school-site
+  address_url: https://www.lemanmanhattan.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 41 BROAD ST, NEW YORK, NY, 10004
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '360007704729'
+  - '360007705085'
+  - '360007705764'
+  - '360007705768'
+  - '360115406586'
+  - 'A0701711'
+  - 'A1101727'
+  - 'A2301706'
+- id: SN000158
+  name: AVENUES THE WORLD SCHOOL
+  street: 259 10TH AVE
+  city: NEW YORK
+  state: NY
+  zip: '10001'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.749052
+  lon: -74.003266
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.avenues.org/new-york/admissions
+  source: pss-2021-22
+  nces_ppin: BB162059
+  evidence_url: https://www.avenues.org/new-york/admissions
+  address_from: school-site
+  address_url: https://www.avenues.org/new-york/admissions
+  address_checked_on: '2026-12-29'
+  geocoded_address: 259 10TH AVE, NEW YORK, NY, 10001
+  checked_on: '2026-12-29'
+- id: SN000159  # the campus with its high school; its other campus is at 33 Central Park West in Manhattan
+  name: ETHICAL CULTURE FIELDSTON SCHOOL
+  street: 3901 FIELDSTON RD
+  city: BRONX
+  state: NY
+  zip: '10471'
+  county_fips: '36005'
+  county_name: Bronx County
+  lat: 40.887639
+  lon: -73.906321
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.ecfs.org/
+  source: pss-2019-20
+  nces_ppin: '00939505'
+  evidence_url: https://www.ecfs.org
+  address_from: school-site
+  address_url: https://www.ecfs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3901 FIELDSTON RD, BRONX, NY, 10471
+  checked_on: '2026-12-29'
+- id: SN000160
+  name: RIVERDALE COUNTRY SCHOOL
+  street: 5250 FIELDSTON RD
+  city: BRONX
+  state: NY
+  zip: '10471'
+  county_fips: '36005'
+  county_name: Bronx County
+  lat: 40.899756
+  lon: -73.901171
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.riverdale.edu/
+  source: school-site
+  nces_ppin: '00937075'
+  evidence_url: https://www.riverdale.edu
+  address_from: school-site
+  address_url: https://www.riverdale.edu
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5250 FIELDSTON RD, BRONX, NY, 10471
+  checked_on: '2026-12-29'
+- id: SN000161  # grades from its diocese's list
+  name: CANISIUS HIGH SCHOOL
+  street: 1180 DELAWARE AVE
+  city: BUFFALO
+  state: NY
+  zip: '14209'
+  county_fips: '36029'
+  county_name: Erie County
+  lat: 42.915461
+  lon: -78.869235
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.wnycatholicschools.org/location/browse
+  source: diocese-list
+  nces_ppin: '00927497'
+  evidence_url: https://www.wnycatholicschools.org/location/browse
+  address_from: diocese-list
+  address_url: https://www.wnycatholicschools.org/location/browse
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1180 DELAWARE AVE, BUFFALO, NY, 14209
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '00927216'
+- id: SN000162
+  name: FRIENDS ACADEMY
+  street: 270 DUCK POND RD
+  city: LOCUST VALLEY
+  state: NY
+  zip: '11560'
+  county_fips: '36059'
+  county_name: Nassau County
+  lat: 40.865818
+  lon: -73.595699
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.friendsacademy.org/
+  source: school-site
+  nces_ppin: '00936479'
+  evidence_url: https://www.friendsacademy.org/
+  address_from: school-site
+  address_url: https://www.friendsacademy.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 270 DUCK POND RD, LOCUST VALLEY, NY, 11560
+  checked_on: '2026-12-29'
+- id: SN000163
+  name: TREVOR DAY SCHOOL
+  street: 312 E 95TH ST
+  city: NEW YORK
+  state: NY
+  zip: '10128'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.783377
+  lon: -73.947281
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.trevor.org/admissions/tuition-and-tuition-assistance
+  source: pss-2019-20
+  nces_ppin: X0935282
+  evidence_url: https://www.trevor.org
+  address_from: school-site
+  address_url: https://www.trevor.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 312 E 95TH ST, NEW YORK, NY, 10128
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '360007703705'
+  - 'A1502519'
+  - 'A1903207'
+- id: SN000164  # grades 6-8 are its St. Mary's Academy, on the same campus
+  name: JOHN F KENNEDY CATHOLIC PREPARATORY SCHOOL
+  street: 54 ROUTE 138
+  city: SOMERS
+  state: NY
+  zip: '10589'
+  county_fips: '36119'
+  county_name: Westchester County
+  lat: 41.302629
+  lon: -73.687706
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://kennedycatholic.org/st-marys-academy/
+  source: pss-2019-20
+  nces_ppin: '00920753'
+  evidence_url: https://kennedycatholic.org/
+  address_from: school-site
+  address_url: https://kennedycatholic.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 54 STATE RTE 138, SOMERS, NY, 10589
+  checked_on: '2026-12-29'
+- id: SN000165  # also Elisabeth Irwin High School (PSS A1990553), its high school building on Charlton Street
+  name: LITTLE RED SCHOOL HOUSE AND ELISABETH IRWIN HIGH SCHOOL
+  street: 272 AVENUE OF THE AMERICAS
+  city: NEW YORK
+  state: NY
+  zip: '10014'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.729288
+  lon: -74.002295
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.lrei.org
+  source: school-site
+  nces_ppin: A9903175
+  evidence_url: https://www.lrei.org
+  address_from: school-site
+  address_url: https://www.lrei.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 272 AVE OF THE AMERICAS, NEW YORK, NY, 10014
+  checked_on: '2026-12-29'
+- id: SN000166
+  name: BNOS MENACHEM
+  street: 739 E NEW YORK AVE
+  city: BROOKLYN
+  state: NY
+  zip: '11203'
+  county_fips: '36047'
+  county_name: Kings County
+  lat: 40.662383
+  lon: -73.938491
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.bnosmenachem.org/aboutdf36acbc
+  source: school-site
+  nces_ppin: A0107447
+  evidence_url: https://www.bnosmenachem.org
+  address_from: school-site
+  address_url: https://www.bnosmenachem.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 739 E NEW YORK AVE, BROOKLYN, NY, 11203
+  checked_on: '2026-12-29'
+- id: SN000167
+  name: CHRISTIAN BROTHERS ACADEMY
+  street: 12 AIRLINE DR
+  city: ALBANY
+  state: NY
+  zip: '12205'
+  county_fips: '36001'
+  county_name: Albany County
+  lat: 42.736504
+  lon: -73.819265
+  grade_low: '05'
+  grade_high: '12'
+  pss_grade_low: '05'
+  pss_grade_high: '12'
+  grades_url: https://cbaalbany.org/
+  source: pss-2019-20
+  nces_ppin: '00924022'
+  evidence_url: https://cbaalbany.org/contact-cba-albany-today/
+  address_from: school-site
+  address_url: https://cbaalbany.org/contact-cba-albany-today/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 12 AIRLINE DR, ALBANY, NY, 12205
+  checked_on: '2026-12-29'
+- id: SN000168
+  name: NARDIN ACADEMY
+  street: 135 CLEVELAND AVE
+  city: BUFFALO
+  state: NY
+  zip: '14222'
+  county_fips: '36029'
+  county_name: Erie County
+  lat: 42.917554
+  lon: -78.87403
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.nardin.org/
+  source: pss-2021-22
+  nces_ppin: Y1985845
+  evidence_url: https://www.nardin.org
+  address_from: school-site
+  address_url: https://www.nardin.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 135 CLEVELAND AVE, BUFFALO, NY, 14222
+  checked_on: '2026-12-29'
+- id: SN000169
+  name: ST JEAN BAPTISTE HIGH SCHOOL
+  street: 173 E 75TH ST
+  city: NEW YORK
+  state: NY
+  zip: '10021'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.772141
+  lon: -73.960079
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.stjean.org/apps/pages/index.jsp?uREC_ID=1563719&type=d&pREC_ID=1691094
+  source: pss-2021-22
+  nces_ppin: '01607487'
+  evidence_url: https://www.stjean.org
+  address_from: school-site
+  address_url: https://www.stjean.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 173 E 75TH ST, NEW YORK, NY, 10021
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '00938283'
+  - '00939072'
+  - 'A1502611'
+- id: SN000170
+  name: NOTRE DAME HIGH SCHOOL
+  street: 73 UNION ST
+  city: BATAVIA
+  state: NY
+  zip: '14020'
+  county_fips: '36037'
+  county_name: Genesee County
+  lat: 43.006504
+  lon: -78.196888
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.ndhsbatavia.com/
+  source: pss-2021-22
+  nces_ppin: '00927318'
+  evidence_url: https://www.ndhsbatavia.com
+  address_from: school-site
+  address_url: https://www.ndhsbatavia.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 73 UNION ST, BATAVIA, NY, 14020
+  checked_on: '2026-12-29'
+- id: SN000171
+  name: THE QUAD PREPARATORY SCHOOL
+  street: 25 PINE ST
+  city: NEW YORK
+  state: NY
+  zip: '10005'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.707398
+  lon: -74.009841
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.quadprep.org/
+  source: pss-2021-22
+  nces_ppin: A1502568
+  evidence_url: https://www.quadprep.org
+  address_from: school-site
+  address_url: https://www.quadprep.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 25 PINE ST, NEW YORK, NY, 10005
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A0701711'
+  - 'A2301706'
+- id: SN000172
+  name: LOYOLA SCHOOL
+  street: 980 PARK AVE
+  city: NEW YORK
+  state: NY
+  zip: '10028'
+  county_fips: '36061'
+  county_name: New York County
+  lat: 40.778423
+  lon: -73.95857
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.loyolanyc.org/about
+  source: school-site
+  nces_ppin: '00920061'
+  evidence_url: https://www.loyolanyc.org
+  address_from: school-site
+  address_url: https://www.loyolanyc.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 980 PARK AVE, NEW YORK, NY, 10028
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '00919963'
+  - '01607319'
+  - 'A0740102'
+- id: SN000173
+  name: NORTHWOOD SCHOOL
+  street: 92 NORTHWOOD RD
+  city: LAKE PLACID
+  state: NY
+  zip: '12946'
+  county_fips: '36031'
+  county_name: Essex County
+  lat: 44.290767
+  lon: -73.972133
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://northwoodschool.org/about/
+  source: school-site
+  nces_ppin: '00938953'
+  evidence_url: https://northwoodschool.org/
+  address_from: school-site
+  address_url: https://northwoodschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 92 NORTHWOOD RD, LAKE PLACID, NY, 12946
+  checked_on: '2026-12-29'
+- id: SN000174
+  name: MARIST HIGH SCHOOL
+  street: 4200 W 115TH ST
+  city: CHICAGO
+  state: IL
+  zip: '60655'
+  county_fips: '17031'
+  county_name: Cook County
+  lat: 41.683976
+  lon: -87.723017
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.marist.net/admissions/apply-now/
+  source: pss-2021-22
+  nces_ppin: '00343467'
+  evidence_url: https://www.marist.net
+  address_from: school-site
+  address_url: https://www.marist.net
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4200 W 115TH ST, CHICAGO, IL, 60655
+  checked_on: '2026-12-29'
+- id: SN000175
+  name: CARMEL CATHOLIC HIGH SCHOOL
+  street: 1 CARMEL PKWY
+  city: MUNDELEIN
+  state: IL
+  zip: '60060'
+  county_fips: '17097'
+  county_name: Lake County
+  lat: 42.273236
+  lon: -87.987041
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.carmelhs.org/apps/pages/index.jsp?uREC_ID=1800295&type=d&pREC_ID=1968042
+  source: school-site
+  nces_ppin: '00341754'
+  evidence_url: https://www.carmelhs.org/apps/pages/index.jsp?uREC_ID=1523752&type=d&pREC_ID=1659620
+  address_from: school-site
+  address_url: https://www.carmelhs.org/apps/pages/index.jsp?uREC_ID=1523752&type=d&pREC_ID=1659620
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1 CARMEL PKWY, MUNDELEIN, IL, 60060
+  checked_on: '2026-12-29'
+- id: SN000176
+  name: BENET ACADEMY
+  street: 2200 MAPLE AVE
+  city: LISLE
+  state: IL
+  zip: '60532'
+  county_fips: '17043'
+  county_name: DuPage County
+  lat: 41.781985
+  lon: -88.095175
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.benet.org/admissions/visit-us
+  source: pss-2021-22
+  nces_ppin: A2101559
+  evidence_url: https://www.benet.org
+  address_from: school-site
+  address_url: https://www.benet.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2200 MAPLE AVE, LISLE, IL, 60532
+  checked_on: '2026-12-29'
+- id: SN000177
+  name: SAINT VIATOR HIGH SCHOOL
+  street: 1213 E OAKTON ST
+  city: ARLINGTON HEIGHTS
+  state: IL
+  zip: '60004'
+  county_fips: '17031'
+  county_name: Cook County
+  lat: 42.095413
+  lon: -87.969016
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.saintviator.com/admissions/apply
+  source: pss-2021-22
+  nces_ppin: '00344799'
+  evidence_url: https://www.saintviator.com
+  address_from: school-site
+  address_url: https://www.saintviator.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1213 E OAKTON ST, ARLINGTON HEIGHTS, IL, 60004
+  checked_on: '2026-12-29'
+- id: SN000178
+  name: NOTRE DAME COLLEGE PREP
+  street: 7655 W DEMPSTER ST
+  city: NILES
+  state: IL
+  zip: '60714'
+  county_fips: '17031'
+  county_name: Cook County
+  lat: 42.040449
+  lon: -87.818837
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.nddons.org/s/1034/bp22/interior-left.aspx?sid=1034&gid=1&pgid=401
+  source: pss-2021-22
+  nces_ppin: '00341787'
+  evidence_url: https://www.nddons.org/s/1034/bp22/home.aspx
+  address_from: school-site
+  address_url: https://www.nddons.org/s/1034/bp22/home.aspx
+  address_checked_on: '2026-12-29'
+  geocoded_address: 7655 W DEMPSTER ST, NILES, IL, 60714
+  checked_on: '2026-12-29'
+- id: SN000179
+  name: WHEATON ACADEMY
+  street: 900 PRINCE CROSSING RD
+  city: WEST CHICAGO
+  state: IL
+  zip: '60185'
+  county_fips: '17043'
+  county_name: DuPage County
+  lat: 41.900365
+  lon: -88.184764
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://wheatonacademy.org/admissions/
+  source: pss-2019-20
+  nces_ppin: '00350496'
+  evidence_url: https://wheatonacademy.org/
+  address_from: school-site
+  address_url: https://wheatonacademy.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 900 PRINCE CROSSING RD, WEST CHICAGO, IL, 60185
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01647817'
+- id: SN000180
+  name: MONTINI CATHOLIC HIGH SCHOOL
+  street: 19W070 16TH ST
+  city: LOMBARD
+  state: IL
+  zip: '60148'
+  county_fips: '17043'
+  county_name: DuPage County
+  lat: 41.853174
+  lon: -88.004377
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.montini.org/admissions/tuition-and-fees
+  source: pss-2021-22
+  nces_ppin: '00346253'
+  evidence_url: https://www.montini.org
+  address_from: school-site
+  address_url: https://www.montini.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 19W070 16TH ST, LOMBARD, IL, 60148
+  checked_on: '2026-12-29'
+- id: SN000181
+  name: QUINCY NOTRE DAME HIGH SCHOOL
+  street: 1400 S 11TH ST
+  city: QUINCY
+  state: IL
+  zip: '62301'
+  county_fips: '17001'
+  county_name: Adams County
+  lat: 39.915218
+  lon: -91.398234
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.quincynotredame.org/admissions/schedule-tour/
+  source: school-site
+  nces_ppin: '00349028'
+  evidence_url: https://www.quincynotredame.org
+  address_from: school-site
+  address_url: https://www.quincynotredame.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1400 S 11TH ST, QUINCY, IL, 62301
+  checked_on: '2026-12-29'
+- id: SN000182
+  name: METRO-EAST LUTHERAN HIGH SCHOOL
+  street: 6305 CENTER GROVE RD
+  city: EDWARDSVILLE
+  state: IL
+  zip: '62025'
+  county_fips: '17119'
+  county_name: Madison County
+  lat: 38.785241
+  lon: -89.965719
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.melhs.org/be-a-knight/
+  source: pss-2019-20
+  nces_ppin: '00350791'
+  evidence_url: https://www.melhs.org
+  address_from: school-site
+  address_url: https://www.melhs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6305 CENTER GROVE RD, EDWARDSVILLE, IL, 62025
+  checked_on: '2026-12-29'
+- id: SN000183
+  name: CHRISTIAN ACADEMY OF INDIANA
+  street: 1000 ACADEMY DR
+  city: NEW ALBANY
+  state: IN
+  zip: '47150'
+  county_fips: '18043'
+  county_name: Floyd County
+  lat: 38.324448
+  lon: -85.827287
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://caschools.us/
+  source: school-site
+  nces_ppin: '01902019'
+  evidence_url: https://caschools.us/indiana/
+  address_from: school-site
+  address_url: https://caschools.us/indiana/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1000 ACADEMY DR, NEW ALBANY, IN, 47150
+  checked_on: '2026-12-29'
+- id: SN000184
+  name: BISHOP CHATARD HIGH SCHOOL
+  street: 5885 CRITTENDEN AVE
+  city: INDIANAPOLIS
+  state: IN
+  zip: '46220'
+  county_fips: '18097'
+  county_name: Marion County
+  lat: 39.8605
+  lon: -86.128075
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.bishopchatard.org/about/profile/
+  source: school-site
+  nces_ppin: '00422124'
+  evidence_url: https://www.bishopchatard.org
+  address_from: school-site
+  address_url: https://www.bishopchatard.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5885 CRITTENDEN AVE, INDIANAPOLIS, IN, 46220
+  checked_on: '2026-12-29'
+- id: SN000185  # its own pages name no grade span; its PSS grades stay
+  name: BISHOP NOLL INSTITUTE
+  street: 1519 HOFFMAN ST
+  city: HAMMOND
+  state: IN
+  zip: '46327'
+  county_fips: '18089'
+  county_name: Lake County
+  lat: 41.626835
+  lon: -87.492613
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: pss-2021-22
+  nces_ppin: '00423274'
+  evidence_url: https://www.bishopnoll.org
+  address_from: school-site
+  address_url: https://www.bishopnoll.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1519 HOFFMAN ST, HAMMOND, IN, 46327
+  checked_on: '2026-12-29'
+- id: SN000186
+  name: LAKEWOOD PARK CHRISTIAN SCHOOL
+  street: 5555 COUNTY ROAD 29
+  city: AUBURN
+  state: IN
+  zip: '46706'
+  county_fips: '18033'
+  county_name: DeKalb County
+  lat: 41.329538
+  lon: -85.050594
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://lakewoodparkchristianschool.com/admissions/
+  source: pss-2019-20
+  nces_ppin: A9300373
+  evidence_url: https://www.lakewoodpark.org
+  address_from: school-site
+  address_url: https://www.lakewoodpark.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5555 CO RD 29, AUBURN, IN, 46706
+  checked_on: '2026-12-29'
+- id: SN000187  # grades from its archdiocese's list
+  name: PIUS XI CATHOLIC HIGH SCHOOL
+  street: 135 N 76TH ST
+  city: MILWAUKEE
+  state: WI
+  zip: '53213'
+  county_fips: '55079'
+  county_name: Milwaukee County
+  lat: 43.031764
+  lon: -88.007362
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.archmil.org/maps/schools
+  source: school-site
+  nces_ppin: '01507609'
+  evidence_url: https://www.piusxi.org
+  address_from: school-site
+  address_url: https://www.piusxi.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 135 N 76TH ST, MILWAUKEE, WI, 53213
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01507722'
+- id: SN000188  # grades from its archdiocese's list
+  name: CATHOLIC MEMORIAL HIGH SCHOOL
+  street: 601 E COLLEGE AVE
+  city: WAUKESHA
+  state: WI
+  zip: '53186'
+  county_fips: '55133'
+  county_name: Waukesha County
+  lat: 43.002968
+  lon: -88.2203
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.archmil.org/maps/schools
+  source: pss-2019-20
+  nces_ppin: '01506456'
+  evidence_url: https://www.catholicmemorial.net
+  address_from: school-site
+  address_url: https://www.catholicmemorial.net
+  address_checked_on: '2026-12-29'
+  geocoded_address: 601 E COLLEGE AVE, WAUKESHA, WI, 53186
+  checked_on: '2026-12-29'
+- id: SN000189
+  name: CENTRAL WISCONSIN CHRISTIAN SCHOOLS
+  street: 301 FOX LAKE RD
+  city: WAUPUN
+  state: WI
+  zip: '53963'
+  county_fips: '55027'
+  county_name: Dodge County
+  lat: 43.629006
+  lon: -88.752865
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.wearecwc.org/
+  source: school-site
+  nces_ppin: '01513135'
+  evidence_url: https://www.wearecwc.org/
+  address_from: school-site
+  address_url: https://www.wearecwc.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 301 FOX LAKE RD, WAUPUN, WI, 53963
+  checked_on: '2026-12-29'
+- id: SN000190  # its diocese lists grades 6-8 as a school of their own at the same address
+  name: NEWMAN CATHOLIC HIGH SCHOOL
+  street: 1130 W BRIDGE ST
+  city: WAUSAU
+  state: WI
+  zip: '54401'
+  county_fips: '55073'
+  county_name: Marathon County
+  lat: 44.970059
+  lon: -89.649332
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://diolc.org/school/newman-catholic-high-school-ncs/
+  source: pss-2021-22
+  nces_ppin: '01509923'
+  evidence_url: https://diolc.org/school/newman-catholic-high-school-ncs/
+  address_from: diocese-list
+  address_url: https://diolc.org/school/newman-catholic-high-school-ncs/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1130 W BRIDGE ST, WAUSAU, WI, 54401
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01509934'
+- id: SN000191
+  name: ST IGNATIUS CATHOLIC SCHOOL
+  street: 220 DOTY ST
+  city: KAUKAUNA
+  state: WI
+  zip: '54130'
+  county_fips: '55087'
+  county_name: Outagamie County
+  lat: 44.283726
+  lon: -88.269453
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.stignatiuskaukauna.org
+  source: pss-2021-22
+  nces_ppin: '01508362'
+  evidence_url: https://www.stignatiuskaukauna.org
+  address_from: school-site
+  address_url: https://www.stignatiuskaukauna.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 220 DOTY ST, KAUKAUNA, WI, 54130
+  checked_on: '2026-12-29'
+- id: SN000192
+  name: ST JOHN'S NORTHWESTERN ACADEMIES
+  street: 1101 N GENESEE ST
+  city: DELAFIELD
+  state: WI
+  zip: '53018'
+  county_fips: '55133'
+  county_name: Waukesha County
+  lat: 43.064255
+  lon: -88.404154
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://stjohnsnorthwestern.org/
+  source: pss-2019-20
+  nces_ppin: '01514682'
+  evidence_url: https://stjohnsnorthwestern.org/
+  address_from: school-site
+  address_url: https://stjohnsnorthwestern.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1101 N GENESEE ST, DELAFIELD, WI, 53018
+  checked_on: '2026-12-29'
+- id: SN000193
+  name: HILL-MURRAY SCHOOL
+  street: 2625 LARPENTEUR AVE E
+  city: MAPLEWOOD
+  state: MN
+  zip: '55109'
+  county_fips: '27123'
+  county_name: Ramsey County
+  lat: 44.992247
+  lon: -92.990637
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.hill-murray.org
+  source: pss-2021-22
+  nces_ppin: '00701265'
+  evidence_url: https://www.hill-murray.org
+  address_from: school-site
+  address_url: https://www.hill-murray.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2625 LARPENTEUR AVE E, MAPLEWOOD, MN, 55109
+  checked_on: '2026-12-29'
+- id: SN000194  # its own site refuses readers; its archdiocese's list gives preschool to 12
+  name: SAINT AGNES SCHOOL
+  street: 530 LAFOND AVE
+  city: SAINT PAUL
+  state: MN
+  zip: '55103'
+  county_fips: '27123'
+  county_name: Ramsey County
+  lat: 44.9602
+  lon: -93.122573
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://sites.google.com/cscoe-mn.org/cscoeresources/home/school-directory/archdiocese-of-st-paulminneapolis
+  source: pss-2019-20
+  nces_ppin: BB181535
+  evidence_url: https://sites.google.com/cscoe-mn.org/cscoeresources/home/school-directory/archdiocese-of-st-paulminneapolis
+  address_from: diocese-list
+  address_url: https://sites.google.com/cscoe-mn.org/cscoeresources/home/school-directory/archdiocese-of-st-paulminneapolis
+  address_checked_on: '2026-12-29'
+  geocoded_address: 530 W LAFOND AVE, SAINT PAUL, MN, 55103
+  checked_on: '2026-12-29'
+- id: SN000195
+  name: AL-AMAL SCHOOL
+  street: 1401 GARDENA AVE NE
+  city: FRIDLEY
+  state: MN
+  zip: '55432'
+  county_fips: '27003'
+  county_name: Anoka County
+  lat: 45.074894
+  lon: -93.23503
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.al-amal.org/admissions
+  source: pss-2019-20
+  nces_ppin: A9502419
+  evidence_url: https://www.al-amal.org
+  address_from: school-site
+  address_url: https://www.al-amal.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1401 GARDENA AVE NE, FRIDLEY, MN, 55432
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '00701254'
+- id: SN000196
+  name: LIBERTY CLASSICAL ACADEMY
+  street: 3878 HIGHLAND AVE
+  city: WHITE BEAR LAKE
+  state: MN
+  zip: '55110'
+  county_fips: '27123'
+  county_name: Ramsey County
+  lat: 45.056993
+  lon: -93.020401
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://libertyclassicalacademy.org/overview/
+  source: pss-2021-22
+  nces_ppin: A0792036
+  evidence_url: https://libertyclassicalacademy.org/
+  address_from: school-site
+  address_url: https://libertyclassicalacademy.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3878 HIGHLAND AVE, WHITE BEAR LAKE, MN, 55110
+  checked_on: '2026-12-29'
+- id: SN000197
+  name: TRINITY SCHOOL AT RIVER RIDGE
+  street: 601 RIVER RIDGE PKWY
+  city: EAGAN
+  state: MN
+  zip: '55121'
+  county_fips: '27037'
+  county_name: Dakota County
+  lat: 44.860465
+  lon: -93.108965
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://trinityriverridge.org/admissions/
+  source: pss-2019-20
+  nces_ppin: A9303277
+  evidence_url: https://trinityriverridge.org/
+  address_from: school-site
+  address_url: https://trinityriverridge.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 601 RIVER RIDGE PKWY, EAGAN, MN, 55121
+  checked_on: '2026-12-29'
+- id: SN000198
+  name: EAGLEBROOK SCHOOL
+  street: 271 PINE NOOK RD
+  city: DEERFIELD
+  state: MA
+  zip: '01342'
+  county_fips: '25011'
+  county_name: Franklin County
+  lat: 42.542505
+  lon: -72.591918
+  grade_low: '06'
+  grade_high: '09'
+  pss_grade_low: '06'
+  pss_grade_high: '09'
+  grades_url: https://www.eaglebrook.org/about-us/at-a-glance
+  source: school-site
+  nces_ppin: '00603359'
+  evidence_url: https://www.eaglebrook.org
+  address_from: school-site
+  address_url: https://www.eaglebrook.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 271 PINE NOOK RD, DEERFIELD, MA, 01342
+  checked_on: '2026-12-29'
+- id: SN000199  # the upper campus; NCES lists the elementary one in Sharon
+  name: AL-NOOR ACADEMY
+  street: 20 CHURCH ST
+  city: MANSFIELD
+  state: MA
+  zip: '02048'
+  county_fips: '25005'
+  county_name: Bristol County
+  lat: 42.029641
+  lon: -71.217164
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.alnooracademy.org
+  source: pss-2019-20
+  nces_ppin: A0301785
+  evidence_url: https://www.alnooracademy.org
+  address_from: school-site
+  address_url: https://www.alnooracademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 20 CHURCH ST, MANSFIELD, MA, 02048
+  checked_on: '2026-12-29'
+- id: SN000200
+  name: ST LUKE'S SCHOOL
+  street: 377 N WILTON RD
+  city: NEW CANAAN
+  state: CT
+  zip: '06840'
+  county_fips: '09190'
+  county_name: Western Connecticut Planning Region
+  lat: 41.193358
+  lon: -73.498731
+  grade_low: '05'
+  grade_high: '12'
+  pss_grade_low: '05'
+  pss_grade_high: '12'
+  grades_url: https://www.stlukesct.org/
+  source: pss-2021-22
+  nces_ppin: '00233396'
+  evidence_url: https://www.stlukesct.org
+  address_from: school-site
+  address_url: https://www.stlukesct.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 377 N WILTON RD, NEW CANAAN, CT, 06840
+  checked_on: '2026-12-29'
+- id: SN000201
+  name: BI-CULTURAL HEBREW ACADEMY
+  street: 2186 HIGH RIDGE RD
+  city: STAMFORD
+  state: CT
+  zip: '06903'
+  county_fips: '09190'
+  county_name: Western Connecticut Planning Region
+  lat: 41.144756
+  lon: -73.547394
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://bcha-ct.org/
+  source: pss-2021-22
+  nces_ppin: '00232676'
+  evidence_url: https://bcha-ct.org/
+  address_from: school-site
+  address_url: https://bcha-ct.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2186 HIGH RIDGE RD, STAMFORD, CT, 06903
+  checked_on: '2026-12-29'
+- id: SN000202
+  name: PARAMUS CATHOLIC HIGH SCHOOL
+  street: 425 PARAMUS RD
+  city: PARAMUS
+  state: NJ
+  zip: '07652'
+  county_fips: '34003'
+  county_name: Bergen County
+  lat: 40.954337
+  lon: -74.09423
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.paramuscatholic.com/apps/pages/index.jsp?uREC_ID=1438254&type=d&pREC_ID=1601539
+  source: school-site
+  nces_ppin: '00863329'
+  evidence_url: https://www.paramuscatholic.com/
+  address_from: school-site
+  address_url: https://www.paramuscatholic.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 425 PARAMUS RD, PARAMUS, NJ, 07652
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A2102426'
+- id: SN000203
+  name: DWIGHT-ENGLEWOOD SCHOOL
+  street: 315 E PALISADE AVE
+  city: ENGLEWOOD
+  state: NJ
+  zip: '07631'
+  county_fips: '34003'
+  county_name: Bergen County
+  lat: 40.887643
+  lon: -73.963719
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.d-e.org/
+  source: pss-2019-20
+  nces_ppin: '00869003'
+  evidence_url: https://www.d-e.org
+  address_from: school-site
+  address_url: https://www.d-e.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 315 E PALISADE AVE, ENGLEWOOD, NJ, 07631
+  checked_on: '2026-12-29'
+- id: SN000204
+  name: RANNEY SCHOOL
+  street: 235 HOPE RD
+  city: TINTON FALLS
+  state: NJ
+  zip: '07724'
+  county_fips: '34025'
+  county_name: Monmouth County
+  lat: 40.310477
+  lon: -74.08045
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.ranneyschool.org/about
+  source: pss-2021-22
+  nces_ppin: '00868892'
+  evidence_url: https://www.ranneyschool.org
+  address_from: school-site
+  address_url: https://www.ranneyschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 235 HOPE RD, TINTON FALLS, NJ, 07724
+  checked_on: '2026-12-29'
+- id: SN000205  # its own pages name no grade span; its diocese lists it as a high school
+  name: CAMDEN CATHOLIC HIGH SCHOOL
+  street: 300 CUTHBERT BLVD
+  city: CHERRY HILL
+  state: NJ
+  zip: '08002'
+  county_fips: '34007'
+  county_name: Camden County
+  lat: 39.938818
+  lon: -75.051298
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: pss-2019-20
+  nces_ppin: '00864796'
+  evidence_url: https://www.camdencatholic.org
+  address_from: school-site
+  address_url: https://www.camdencatholic.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 300 CUTHBERT BLVD, CHERRY HILL, NJ, 08002
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A1702399'
+- id: SN000206  # its own pages name no grade span; its diocese lists it as a high school
+  name: HOLY SPIRIT HIGH SCHOOL
+  street: 500 S NEW RD
+  city: ABSECON
+  state: NJ
+  zip: '08201'
+  county_fips: '34001'
+  county_name: Atlantic County
+  lat: 39.419341
+  lon: -74.509693
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: school-site
+  nces_ppin: '00864978'
+  evidence_url: https://www.holyspirithighschool.com
+  address_from: school-site
+  address_url: https://www.holyspirithighschool.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 500 S NEW RD, ABSECON, NJ, 08201
+  checked_on: '2026-12-29'
+- id: SN000207
+  name: ROSELLE CATHOLIC HIGH SCHOOL
+  street: 350 RARITAN RD
+  city: ROSELLE
+  state: NJ
+  zip: '07203'
+  county_fips: '34039'
+  county_name: Union County
+  lat: 40.647648
+  lon: -74.265552
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.rosellecatholic.org/apply
+  source: school-site
+  nces_ppin: '00863395'
+  evidence_url: https://www.rosellecatholic.org
+  address_from: school-site
+  address_url: https://www.rosellecatholic.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 350 RARITAN RD, ROSELLE, NJ, 07203
+  checked_on: '2026-12-29'
+- id: SN000208
+  name: TORAH ACADEMY OF BERGEN COUNTY
+  street: 1600 QUEEN ANNE RD
+  city: TEANECK
+  state: NJ
+  zip: '07666'
+  county_fips: '34003'
+  county_name: Bergen County
+  lat: 40.904443
+  lon: -74.002354
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.tabc.org/apps/pages/index.jsp?uREC_ID=427280&type=d&pREC_ID=979382
+  source: pss-2019-20
+  nces_ppin: AA001514
+  evidence_url: https://www.tabc.org
+  address_from: school-site
+  address_url: https://www.tabc.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1600 QUEEN ANNE RD, TEANECK, NJ, 07666
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A1502397'
+- id: SN000209
+  name: MA'AYANOT YESHIVA HIGH SCHOOL FOR GIRLS
+  street: 1650 PALISADE AVE
+  city: TEANECK
+  state: NJ
+  zip: '07666'
+  county_fips: '34003'
+  county_name: Bergen County
+  lat: 40.908638
+  lon: -74.000505
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.maayanot.org/judaic-studies/
+  source: pss-2021-22
+  nces_ppin: A1101504
+  evidence_url: https://www.maayanot.org
+  address_from: school-site
+  address_url: https://www.maayanot.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1650 PALISADE AVE, TEANECK, NJ, 07666
+  checked_on: '2026-12-29'
+- id: SN000210
+  name: NETHERLANDS REFORMED CHRISTIAN SCHOOL
+  street: 164 JACKSONVILLE RD
+  city: POMPTON PLAINS
+  state: NJ
+  zip: '07444'
+  county_fips: '34027'
+  county_name: Morris County
+  lat: 40.951965
+  lon: -74.313142
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.nrcsnj.org
+  source: pss-2021-22
+  nces_ppin: '00868994'
+  evidence_url: https://www.nrcsnj.org
+  address_from: school-site
+  address_url: https://www.nrcsnj.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 164 JACKSONVILLE RD, POMPTON PLAINS, NJ, 07444
+  checked_on: '2026-12-29'
+- id: SN000211
+  name: NOTRE DAME REGIONAL HIGH SCHOOL
+  street: 265 NOTRE DAME DR
+  city: CAPE GIRARDEAU
+  state: MO
+  zip: '63701'
+  county_fips: '29031'
+  county_name: Cape Girardeau County
+  lat: 37.305269
+  lon: -89.611289
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.notredamehighschool.org/admissions/visit-us
+  source: pss-2021-22
+  nces_ppin: '00754138'
+  evidence_url: https://www.notredamehighschool.org
+  address_from: school-site
+  address_url: https://www.notredamehighschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 265 NOTRE DAME DR, CAPE GIRARDEAU, MO, 63701
+  checked_on: '2026-12-29'
+- id: SN000212
+  name: COLUMBIA INDEPENDENT SCHOOL
+  street: 1801 N STADIUM BLVD
+  city: COLUMBIA
+  state: MO
+  zip: '65202'
+  county_fips: '29019'
+  county_name: Boone County
+  lat: 38.971898
+  lon: -92.371093
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://cislions.org/admissions/
+  source: pss-2021-22
+  nces_ppin: A0105551
+  evidence_url: https://cislions.org/
+  address_from: school-site
+  address_url: https://cislions.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1801 N STADIUM BLVD, COLUMBIA, MO, 65202
+  checked_on: '2026-12-29'
+- id: SN000213
+  name: FR TOLTON CATHOLIC HIGH SCHOOL
+  street: 3351 E GANS RD
+  city: COLUMBIA
+  state: MO
+  zip: '65201'
+  county_fips: '29019'
+  county_name: Boone County
+  lat: 38.891113
+  lon: -92.287374
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.toltoncatholic.org/
+  source: pss-2019-20
+  nces_ppin: A1301772
+  evidence_url: https://www.toltoncatholic.org
+  address_from: school-site
+  address_url: https://www.toltoncatholic.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3351 E GANS RD, COLUMBIA, MO, 65201
+  checked_on: '2026-12-29'
+- id: SN000214
+  name: DES MOINES CHRISTIAN SCHOOL
+  street: 13007 DOUGLAS PKWY
+  city: URBANDALE
+  state: IA
+  zip: '50323'
+  county_fips: '19153'
+  county_name: Polk County
+  lat: 41.627464
+  lon: -93.796879
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.dmcs.org/
+  source: pss-2019-20
+  nces_ppin: Y0459915
+  evidence_url: https://www.dmcs.org
+  address_from: school-site
+  address_url: https://www.dmcs.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 13007 DOUGLAS PKWY, URBANDALE, IA, 50323
+  checked_on: '2026-12-29'
+- id: SN000215
+  name: WESTERN CHRISTIAN HIGH SCHOOL
+  street: 925 5TH ST
+  city: HULL
+  state: IA
+  zip: '51239'
+  county_fips: '19167'
+  county_name: Sioux County
+  lat: 43.192751
+  lon: -96.133539
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.westernchristianhs.com
+  source: pss-2021-22
+  nces_ppin: '00459529'
+  evidence_url: https://www.westernchristianhs.com
+  address_from: school-site
+  address_url: https://www.westernchristianhs.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 925 5TH ST, HULL, IA, 51239
+  checked_on: '2026-12-29'
+- id: SN000216
+  name: THE HEIGHTS SCHOOL
+  street: 10400 SEVEN LOCKS RD
+  city: POTOMAC
+  state: MD
+  zip: '20854'
+  county_fips: '24031'
+  county_name: Montgomery County
+  lat: 39.027524
+  lon: -77.161923
+  grade_low: '03'
+  grade_high: '12'
+  pss_grade_low: '03'
+  pss_grade_high: '12'
+  grades_url: https://heights.edu/
+  source: pss-2021-22
+  nces_ppin: '02188077'
+  evidence_url: https://heights.edu/
+  address_from: school-site
+  address_url: https://heights.edu/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 10400 SEVEN LOCKS RD, POTOMAC, MD, 20854
+  checked_on: '2026-12-29'
+- id: SN000217
+  name: ARUNDEL CHRISTIAN SCHOOL
+  street: 7459 CANDLEWOOD RD
+  city: HANOVER
+  state: MD
+  zip: '21076'
+  county_fips: '24003'
+  county_name: Anne Arundel County
+  lat: 39.166622
+  lon: -76.701763
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.arundelchristianschool.org/about
+  source: pss-2021-22
+  nces_ppin: A1301523
+  evidence_url: https://www.arundelchristianschool.org
+  address_from: school-site
+  address_url: https://www.arundelchristianschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 7459 CANDLEWOOD RD, HANOVER, MD, 21076
+  checked_on: '2026-12-29'
+- id: SN000218  # Broadfording Christian Academy until 2025 or 2026
+  name: GLOBAL VISION CHRISTIAN SCHOOL BROADFORDING
+  street: 13535 BROADFORDING CHURCH RD
+  city: HAGERSTOWN
+  state: MD
+  zip: '21740'
+  county_fips: '24043'
+  county_name: Washington County
+  lat: 39.6869
+  lon: -77.795258
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://broadfording.com/about/
+  source: school-site
+  nces_ppin: '00580883'
+  evidence_url: https://broadfording.com/
+  address_from: school-site
+  address_url: https://broadfording.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 13535 BROADFORDING CHURCH RD, HAGERSTOWN, MD, 21740
+  checked_on: '2026-12-29'
+- id: SN000219
+  name: GREATER GRACE CHRISTIAN ACADEMY
+  street: 6063 MORAVIA PARK DR
+  city: BALTIMORE
+  state: MD
+  zip: '21206'
+  county_fips: '24510'
+  county_name: Baltimore city
+  lat: 39.315599
+  lon: -76.541266
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://ggca.org/
+  source: pss-2021-22
+  nces_ppin: A9103211
+  evidence_url: https://ggca.org/
+  address_from: school-site
+  address_url: https://ggca.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6063 MORAVIA PARK DR, BALTIMORE, MD, 21206
+  checked_on: '2026-12-29'
+- id: SN000220  # its own site did not answer; its diocese's list gives K-12
+  name: BROOKEWOOD SCHOOL
+  street: 10401 ARMORY AVE
+  city: KENSINGTON
+  state: MD
+  zip: '20895'
+  county_fips: '24031'
+  county_name: Montgomery County
+  lat: 39.026333
+  lon: -77.075061
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: '01'
+  pss_grade_high: '12'
+  grades_url: https://adwcatholicschools.org/find-a-school/
+  source: pss-2019-20
+  nces_ppin: A0901645
+  evidence_url: https://adwcatholicschools.org/find-a-school/
+  address_from: diocese-list
+  address_url: https://adwcatholicschools.org/find-a-school/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 10401 ARMORY AVE, KENSINGTON, MD, 20895
+  checked_on: '2026-12-29'
+- id: SN000221
+  name: GREENBRIER CHRISTIAN ACADEMY
+  street: 311 KEMPSVILLE RD
+  city: CHESAPEAKE
+  state: VA
+  zip: '23320'
+  county_fips: '51550'
+  county_name: Chesapeake city
+  lat: 36.737201
+  lon: -76.232595
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.gcagators.org/admissions/tuition.cfm
+  source: school-site
+  nces_ppin: A1503946
+  evidence_url: https://www.gcagators.org
+  address_from: school-site
+  address_url: https://www.gcagators.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 311 KEMPSVILLE RD, CHESAPEAKE, VA, 23320
+  checked_on: '2026-12-29'
+- id: SN000222
+  name: BASIS INDEPENDENT MCLEAN
+  street: 8000 JONES BRANCH DR
+  city: MCLEAN
+  state: VA
+  zip: '22102'
+  county_fips: '51059'
+  county_name: Fairfax County
+  lat: 38.931472
+  lon: -77.220719
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://basisindependent.com/
+  source: pss-2021-22
+  nces_ppin: A1703643
+  evidence_url: https://basisindependent.com/mclean
+  address_from: school-site
+  address_url: https://basisindependent.com/mclean
+  address_checked_on: '2026-12-29'
+  geocoded_address: 8000 JONES BRANCH DR, MCLEAN, VA, 22102
+  checked_on: '2026-12-29'
+- id: SN000223
+  name: SETON SCHOOL
+  street: 9314 MAPLE ST
+  city: MANASSAS
+  state: VA
+  zip: '20110'
+  county_fips: '51683'
+  county_name: Manassas city
+  lat: 38.753881
+  lon: -77.466696
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://setonschool.net/about/
+  source: school-site
+  nces_ppin: A9304184
+  evidence_url: https://setonschool.net/
+  address_from: school-site
+  address_url: https://setonschool.net/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 9314 MAPLE ST, MANASSAS, VA, 20110
+  checked_on: '2026-12-29'
+- id: SN000224
+  name: CARLISLE SCHOOL
+  street: 300 CARLISLE RD
+  city: AXTON
+  state: VA
+  zip: '24054'
+  county_fips: '51089'
+  county_name: Henry County
+  lat: 36.659547
+  lon: -79.799479
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.carlisleschool.org
+  source: pss-2021-22
+  nces_ppin: '01433703'
+  evidence_url: https://www.carlisleschool.org
+  address_from: school-site
+  address_url: https://www.carlisleschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 300 CARLISLE RD, AXTON, VA, 24054
+  checked_on: '2026-12-29'
+- id: SN000225
+  name: MILLER SCHOOL OF ALBEMARLE
+  street: 1000 SAMUEL MILLER LOOP
+  city: CHARLOTTESVILLE
+  state: VA
+  zip: '22903'
+  county_fips: '51003'
+  county_name: Albemarle County
+  lat: 38.007042
+  lon: -78.701654
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: '08'
+  pss_grade_high: '12'
+  grades_url: https://millerschoolofalbemarle.org/
+  source: pss-2021-22
+  nces_ppin: '01434321'
+  evidence_url: https://millerschoolofalbemarle.org/
+  address_from: school-site
+  address_url: https://millerschoolofalbemarle.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1000 SAMUEL MILLER LOOP, CHARLOTTESVILLE, VA, 22903
+  checked_on: '2026-12-29'
+- id: SN000226
+  name: CHRISTIAN ACADEMY OF LOUISVILLE ENGLISH STATION CAMPUS
+  street: 700 S ENGLISH STATION RD
+  city: LOUISVILLE
+  state: KY
+  zip: '40245'
+  county_fips: '21111'
+  county_name: Jefferson County
+  lat: 38.232445
+  lon: -85.49738
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://caschools.us/
+  source: school-site
+  nces_ppin: A0103763
+  evidence_url: https://caschools.us/english-station/
+  address_from: school-site
+  address_url: https://caschools.us/english-station/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 700 S ENGLISH STATION RD, LOUISVILLE, KY, 40245
+  checked_on: '2026-12-29'
+- id: SN000227
+  name: LEGACY CHRISTIAN ACADEMY OF BOWLING GREEN
+  street: 1807 CAVE MILL RD
+  city: BOWLING GREEN
+  state: KY
+  zip: '42104'
+  county_fips: '21227'
+  county_name: Warren County
+  lat: 36.942134
+  lon: -86.435534
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://legacychristianacademybg.com/
+  source: pss-2021-22
+  nces_ppin: A2101843
+  evidence_url: https://legacychristianacademybg.com/
+  address_from: school-site
+  address_url: https://legacychristianacademybg.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1807 CAVE MILL RD, BOWLING GREEN, KY, 42104
+  checked_on: '2026-12-29'
+- id: SN000228
+  name: PULASKI ACADEMY
+  street: 12701 HINSON RD
+  city: LITTLE ROCK
+  state: AR
+  zip: '72212'
+  county_fips: '05119'
+  county_name: Pulaski County
+  lat: 34.772732
+  lon: -92.413591
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.pulaskiacademy.org/about/quick-facts
+  source: pss-2019-20
+  nces_ppin: '00048235'
+  evidence_url: https://www.pulaskiacademy.org
+  address_from: school-site
+  address_url: https://www.pulaskiacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 12701 HINSON RD, LITTLE ROCK, AR, 72212
+  checked_on: '2026-12-29'
+- id: SN000229
+  name: REGIS JESUIT HIGH SCHOOL
+  street: 6400 S LEWISTON WAY
+  city: AURORA
+  state: CO
+  zip: '80016'
+  county_fips: '08005'
+  county_name: Arapahoe County
+  lat: 39.598725
+  lon: -104.800426
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.regisjesuit.com/
+  source: pss-2021-22
+  nces_ppin: A9101574
+  evidence_url: https://www.regisjesuit.com
+  address_from: school-site
+  address_url: https://www.regisjesuit.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6400 S LEWISTON WAY, AURORA, CO, 80016
+  checked_on: '2026-12-29'
+- id: SN000230
+  name: COLORADO SPRINGS CHRISTIAN SCHOOLS
+  street: 4855 MALLOW RD
+  city: COLORADO SPRINGS
+  state: CO
+  zip: '80907'
+  county_fips: '08041'
+  county_name: El Paso County
+  lat: 38.897282
+  lon: -104.812485
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://cscslions.org/admissions/
+  source: school-site
+  nces_ppin: A0700356
+  evidence_url: https://cscslions.org/
+  address_from: school-site
+  address_url: https://cscslions.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4855 MALLOW RD, COLORADO SPRINGS, CO, 80907
+  checked_on: '2026-12-29'
+- id: SN000231
+  name: LUTHERAN HIGH SCHOOL
+  street: 11249 NEWLIN GULCH BLVD
+  city: PARKER
+  state: CO
+  zip: '80134'
+  county_fips: '08035'
+  county_name: Douglas County
+  lat: 39.511717
+  lon: -104.806499
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.lhsparker.org
+  source: pss-2021-22
+  nces_ppin: '00209068'
+  evidence_url: https://www.lhsparker.org
+  address_from: school-site
+  address_url: https://www.lhsparker.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 11249 NEWLIN GULCH BLVD, PARKER, CO, 80134
+  checked_on: '2026-12-29'
+- id: SN000232  # its own site refuses readers; its diocese lists it as a high school
+  name: GONZAGA COLLEGE HIGH SCHOOL
+  street: 19 I ST NW
+  city: WASHINGTON
+  state: DC
+  zip: '20001'
+  county_fips: '11001'
+  county_name: District of Columbia
+  lat: 38.90137
+  lon: -77.009557
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: pss-2021-22
+  nces_ppin: '00252681'
+  evidence_url: https://adwcatholicschools.org/find-a-school/
+  address_from: diocese-list
+  address_url: https://adwcatholicschools.org/find-a-school/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 19 I ST NW, WASHINGTON, DC, 20001
+  checked_on: '2026-12-29'
+- id: SN000233
+  name: THE LAB SCHOOL OF WASHINGTON
+  street: 4759 RESERVOIR RD NW
+  city: WASHINGTON
+  state: DC
+  zip: '20007'
+  county_fips: '11001'
+  county_name: District of Columbia
+  lat: 38.914701
+  lon: -77.091718
+  grade_low: '01'
+  grade_high: '12'
+  pss_grade_low: '01'
+  pss_grade_high: '12'
+  grades_url: https://www.labschool.org/admissions/who-we-serve
+  source: pss-2019-20
+  nces_ppin: '02016176'
+  evidence_url: https://www.labschool.org
+  address_from: school-site
+  address_url: https://www.labschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4759 RESERVOIR RD NW, WASHINGTON, DC, 20007
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '00252739'
+  - 'A2100774'
+- id: SN000234
+  name: SALESIANUM SCHOOL
+  street: 1801 N BROOM ST
+  city: WILMINGTON
+  state: DE
+  zip: '19802'
+  county_fips: '10003'
+  county_name: New Castle County
+  lat: 39.7604
+  lon: -75.549283
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.salesianum.org/admissions/meet-our-students
+  source: school-site
+  nces_ppin: '00249497'
+  evidence_url: https://www.salesianum.org
+  address_from: school-site
+  address_url: https://www.salesianum.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1801 N BROOM ST, WILMINGTON, DE, 19802
+  checked_on: '2026-12-29'
+- id: SN000235
+  name: WILMINGTON CHRISTIAN SCHOOL
+  street: 825 LOVEVILLE RD
+  city: HOCKESSIN
+  state: DE
+  zip: '19707'
+  county_fips: '10003'
+  county_name: New Castle County
+  lat: 39.776851
+  lon: -75.66478
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.wilmingtonchristian.org/
+  source: pss-2019-20
+  nces_ppin: A9501052
+  evidence_url: https://www.wilmingtonchristian.org
+  address_from: school-site
+  address_url: https://www.wilmingtonchristian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 825 LOVEVILLE RD, HOCKESSIN, DE, 19707
+  checked_on: '2026-12-29'
+- id: SN000236
+  name: DELAWARE VALLEY CLASSICAL SCHOOL
+  street: 903 E BASIN RD
+  city: NEW CASTLE
+  state: DE
+  zip: '19720'
+  county_fips: '10003'
+  county_name: New Castle County
+  lat: 39.666613
+  lon: -75.580865
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.delawarevalleyclassicalschool.org/
+  source: pss-2019-20
+  nces_ppin: A1992043
+  evidence_url: https://www.delawarevalleyclassicalschool.org/
+  address_from: school-site
+  address_url: https://www.delawarevalleyclassicalschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 903 E BASIN RD, NEW CASTLE, DE, 19720
+  checked_on: '2026-12-29'
+- id: SN000237
+  name: CHRIST PREPARATORY ACADEMY
+  street: 15700 W 87TH ST PKWY
+  city: LENEXA
+  state: KS
+  zip: '66219'
+  county_fips: '20091'
+  county_name: Johnson County
+  lat: 38.971093
+  lon: -94.768582
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.christprep.com/academics
+  source: pss-2021-22
+  nces_ppin: A2190401
+  evidence_url: https://www.christprep.com
+  address_from: school-site
+  address_url: https://www.christprep.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 15700 W 87TH STREET PKWY, LENEXA, KS, 66219
+  checked_on: '2026-12-29'
+- id: SN000238
+  name: FLINT HILLS CHRISTIAN SCHOOL
+  street: 3905 GREEN VALLEY RD
+  city: MANHATTAN
+  state: KS
+  zip: '66502'
+  county_fips: '20149'
+  county_name: Pottawatomie County
+  lat: 39.201044
+  lon: -96.510546
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://flinthillschristianschool.com/
+  source: pss-2019-20
+  nces_ppin: A9300398
+  evidence_url: https://flinthillschristianschool.com/
+  address_from: school-site
+  address_url: https://flinthillschristianschool.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3905 GREEN VALLEY RD, MANHATTAN, KS, 66502
+  checked_on: '2026-12-29'
+- id: SN000239
+  name: BERWICK ACADEMY
+  street: 31 ACADEMY ST
+  city: SOUTH BERWICK
+  state: ME
+  zip: '03908'
+  county_fips: '23031'
+  county_name: York County
+  lat: 43.229807
+  lon: -70.805196
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.berwickacademy.org/
+  source: pss-2021-22
+  nces_ppin: '00563664'
+  evidence_url: https://www.berwickacademy.org
+  address_from: school-site
+  address_url: https://www.berwickacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 31 ACADEMY ST, SOUTH BERWICK, ME, 03908
+  checked_on: '2026-12-29'
+- id: SN000240
+  name: HERITAGE CHRISTIAN SCHOOL
+  street: 4310 DURSTON RD
+  city: BOZEMAN
+  state: MT
+  zip: '59718'
+  county_fips: '30031'
+  county_name: Gallatin County
+  lat: 45.685708
+  lon: -111.098348
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.heritage-christian.org/about-us/
+  source: pss-2021-22
+  nces_ppin: '00792151'
+  evidence_url: https://www.heritage-christian.org
+  address_from: school-site
+  address_url: https://www.heritage-christian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 4310 DURSTON RD, BOZEMAN, MT, 59718
+  checked_on: '2026-12-29'
+- id: SN000241
+  name: BISHOP MCGUINNESS CATHOLIC HIGH SCHOOL
+  street: 1725 NC HWY 66 S
+  city: KERNERSVILLE
+  state: NC
+  zip: '27284'
+  county_fips: '37067'
+  county_name: Forsyth County
+  lat: 36.077975
+  lon: -80.062519
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.bmhs.us/admissions/
+  source: pss-2019-20
+  nces_ppin: '01010619'
+  evidence_url: https://www.bmhs.us
+  address_from: school-site
+  address_url: https://www.bmhs.us
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1725 STATE HWY 66, KERNERSVILLE, NC, 27284
+  checked_on: '2026-12-29'
+- id: SN000242
+  name: ALAMANCE CHRISTIAN SCHOOL
+  street: 1336 TOWNBRANCH RD
+  city: GRAHAM
+  state: NC
+  zip: '27253'
+  county_fips: '37001'
+  county_name: Alamance County
+  lat: 36.07473
+  lon: -79.370341
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.alamancechristianschool.org/
+  source: pss-2019-20
+  nces_ppin: '01012999'
+  evidence_url: https://www.alamancechristianschool.org
+  address_from: school-site
+  address_url: https://www.alamancechristianschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1336 TOWNBRANCH RD, GRAHAM, NC, 27253
+  checked_on: '2026-12-29'
+- id: SN000243
+  name: RIDGECROFT SCHOOL
+  street: 420 NC HIGHWAY 11 N
+  city: AHOSKIE
+  state: NC
+  zip: '27910'
+  county_fips: '37091'
+  county_name: Hertford County
+  lat: 36.350949
+  lon: -77.008788
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.ridgecroftschool.org
+  source: school-site
+  nces_ppin: '01010925'
+  evidence_url: https://www.ridgecroftschool.org
+  address_from: school-site
+  address_url: https://www.ridgecroftschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 420 STATE HWY 11 N, AHOSKIE, NC, 27910
+  checked_on: '2026-12-29'
+- id: SN000244
+  name: COVENANT CLASSICAL SCHOOL
+  street: 3200 PATRICK HENRY DR NW
+  city: CONCORD
+  state: NC
+  zip: '28027'
+  county_fips: '37025'
+  county_name: Cabarrus County
+  lat: 35.434306
+  lon: -80.633003
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.covenantclassical.org/
+  source: school-site
+  nces_ppin: A9903330
+  evidence_url: https://www.covenantclassical.org
+  address_from: school-site
+  address_url: https://www.covenantclassical.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 3200 PATRICK HENRY DR NW, CONCORD, NC, 28027
+  checked_on: '2026-12-29'
+- id: SN000245
+  name: WOODLAWN SCHOOL
+  street: 135 WOODLAWN SCHOOL LOOP
+  city: MOORESVILLE
+  state: NC
+  zip: '28115'
+  county_fips: '37097'
+  county_name: Iredell County
+  lat: 35.518101
+  lon: -80.834337
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://woodlawnschool.org/
+  source: school-site
+  nces_ppin: A0502694
+  evidence_url: https://woodlawnschool.org/
+  address_from: school-site
+  address_url: https://woodlawnschool.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 135 WOODLAWN SCHOOL LOOP, MOORESVILLE, NC, 28115
+  checked_on: '2026-12-29'
+- id: SN000246
+  name: LINCOLN CHRISTIAN SCHOOL
+  street: 5801 S 84TH ST
+  city: LINCOLN
+  state: NE
+  zip: '68516'
+  county_fips: '31109'
+  county_name: Lancaster County
+  lat: 40.754444
+  lon: -96.606177
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://lincolnchristian.org/
+  source: school-site
+  nces_ppin: '02042399'
+  evidence_url: https://lincolnchristian.org/
+  address_from: school-site
+  address_url: https://lincolnchristian.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5801 S 84TH ST, LINCOLN, NE, 68516
+  checked_on: '2026-12-29'
+- id: SN000247
+  name: BREWSTER ACADEMY
+  street: 80 ACADEMY DR
+  city: WOLFEBORO
+  state: NH
+  zip: '03894'
+  county_fips: '33003'
+  county_name: Carroll County
+  lat: 43.583354
+  lon: -71.207677
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.brewsteracademy.org
+  source: school-site
+  nces_ppin: '00852135'
+  evidence_url: https://www.brewsteracademy.org
+  address_from: school-site
+  address_url: https://www.brewsteracademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 80 ACADEMY DR, WOLFEBORO, NH, 03894
+  checked_on: '2026-12-29'
+- id: SN000248
+  name: ST MICHAEL'S HIGH SCHOOL
+  street: 100 SIRINGO RD
+  city: SANTA FE
+  state: NM
+  zip: '87505'
+  county_fips: '35049'
+  county_name: Santa Fe County
+  lat: 35.65196
+  lon: -105.950302
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://www.stmichaelssf.org/apps/pages/at-a-glance
+  source: pss-2021-22
+  nces_ppin: '00908984'
+  evidence_url: https://www.stmichaelssf.org
+  address_from: school-site
+  address_url: https://www.stmichaelssf.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 100 SIRINGO RD, SANTA FE, NM, 87505
+  checked_on: '2026-12-29'
+- id: SN000249
+  name: REJOICE CHRISTIAN SCHOOL
+  street: 13407 E 106TH ST N
+  city: OWASSO
+  state: OK
+  zip: '74055'
+  county_fips: '40143'
+  county_name: Tulsa County
+  lat: 36.307614
+  lon: -95.827481
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://rejoiceschool.com/
+  source: pss-2019-20
+  nces_ppin: A1903569
+  evidence_url: https://rejoiceschool.com/
+  address_from: school-site
+  address_url: https://rejoiceschool.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 13407 E 106TH ST N, OWASSO, OK, 74055
+  checked_on: '2026-12-29'
+- id: SN000250
+  name: HOLLAND HALL
+  street: 5666 E 81ST ST
+  city: TULSA
+  state: OK
+  zip: '74137'
+  county_fips: '40143'
+  county_name: Tulsa County
+  lat: 36.046308
+  lon: -95.913923
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.hollandhall.org/
+  source: pss-2019-20
+  nces_ppin: Y1128289
+  evidence_url: https://www.hollandhall.org
+  address_from: school-site
+  address_url: https://www.hollandhall.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5666 E 81ST ST, TULSA, OK, 74137
+  checked_on: '2026-12-29'
+- id: SN000251
+  name: SOUTHWEST COVENANT SCHOOLS
+  street: 2300 S YUKON PKWY
+  city: YUKON
+  state: OK
+  zip: '73099'
+  county_fips: '40017'
+  county_name: Canadian County
+  lat: 35.494665
+  lon: -97.72461
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.southwestcovenant.com/
+  source: pss-2019-20
+  nces_ppin: X2050275
+  evidence_url: https://www.southwestcovenant.com
+  address_from: school-site
+  address_url: https://www.southwestcovenant.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2300 S YUKON PKWY, YUKON, OK, 73099
+  checked_on: '2026-12-29'
+- id: SN000252
+  name: MINGO VALLEY CHRISTIAN SCHOOL
+  street: 8304 S 107TH E AVE
+  city: TULSA
+  state: OK
+  zip: '74133'
+  county_fips: '40143'
+  county_name: Tulsa County
+  lat: 36.043086
+  lon: -95.856569
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.mingovalley.org/about
+  source: pss-2021-22
+  nces_ppin: '02050606'
+  evidence_url: https://www.mingovalley.org
+  address_from: school-site
+  address_url: https://www.mingovalley.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 8304 S 107TH EAST AVE, TULSA, OK, 74133
+  checked_on: '2026-12-29'
+- id: SN000253
+  name: AUGUSTINE CHRISTIAN ACADEMY
+  street: 6310 E 30TH ST
+  city: TULSA
+  state: OK
+  zip: '74114'
+  county_fips: '40143'
+  county_name: Tulsa County
+  lat: 36.121058
+  lon: -95.905639
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.acatulsa.org
+  source: pss-2019-20
+  nces_ppin: A1903532
+  evidence_url: https://www.acatulsa.org
+  address_from: school-site
+  address_url: https://www.acatulsa.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6310 E 30TH ST, TULSA, OK, 74114
+  checked_on: '2026-12-29'
+- id: SN000254
+  name: SALEM ACADEMY CHRISTIAN SCHOOLS
+  street: 942 LANCASTER DR NE
+  city: SALEM
+  state: OR
+  zip: '97301'
+  county_fips: '41047'
+  county_name: Marion County
+  lat: 44.942741
+  lon: -122.983228
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://salemacademy.org/
+  source: pss-2019-20
+  nces_ppin: '02051596'
+  evidence_url: https://salemacademy.org/
+  address_from: school-site
+  address_url: https://salemacademy.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 942 LANCASTER DR NE, SALEM, OR, 97301
+  checked_on: '2026-12-29'
+- id: SN000255  # its own pages name no grade span for the high school alone; its PSS grades stay
+  name: WESTSIDE CHRISTIAN HIGH SCHOOL
+  street: 8200 SW PFAFFLE ST
+  city: TIGARD
+  state: OR
+  zip: '97223'
+  county_fips: '41067'
+  county_name: Washington County
+  lat: 45.437944
+  lon: -122.76104
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  source: pss-2021-22
+  nces_ppin: '02052126'
+  evidence_url: https://hs.wcsportland.org/
+  address_from: school-site
+  address_url: https://hs.wcsportland.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 8200 SW PFAFFLE ST, TIGARD, OR, 97223
+  checked_on: '2026-12-29'
+- id: SN000256
+  name: NORTHWEST ACADEMY
+  street: 1130 SW MAIN ST
+  city: PORTLAND
+  state: OR
+  zip: '97205'
+  county_fips: '41051'
+  county_name: Multnomah County
+  lat: 45.517655
+  lon: -122.684933
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://www.nwacademy.org/
+  source: pss-2021-22
+  nces_ppin: A0108758
+  evidence_url: https://www.nwacademy.org
+  address_from: school-site
+  address_url: https://www.nwacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1130 SW MAIN ST, PORTLAND, OR, 97205
+  checked_on: '2026-12-29'
+- id: SN000257
+  name: UNIVERSITY SCHOOL OF NASHVILLE
+  street: 2000 EDGEHILL AVE
+  city: NASHVILLE
+  state: TN
+  zip: '37212'
+  county_fips: '47037'
+  county_name: Davidson County
+  lat: 36.14403
+  lon: -86.798517
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.usn.org/
+  source: pss-2021-22
+  nces_ppin: '01296764'
+  evidence_url: https://www.usn.org
+  address_from: school-site
+  address_url: https://www.usn.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 2000 EDGEHILL AVE, NASHVILLE, TN, 37212
+  checked_on: '2026-12-29'
+- id: SN000258
+  name: BATTLE GROUND ACADEMY
+  street: 336 ERNEST RICE LN
+  city: FRANKLIN
+  state: TN
+  zip: '37069'
+  county_fips: '47187'
+  county_name: Williamson County
+  lat: 35.948268
+  lon: -86.859629
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.battlegroundacademy.org
+  source: pss-2019-20
+  nces_ppin: '01297054'
+  evidence_url: https://www.battlegroundacademy.org
+  address_from: school-site
+  address_url: https://www.battlegroundacademy.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 336 ERNEST RICE LN, FRANKLIN, TN, 37069
+  checked_on: '2026-12-29'
+- id: SN000259
+  name: PROVIDENCE CHRISTIAN ACADEMY
+  street: 410 DEJARNETTE LN
+  city: MURFREESBORO
+  state: TN
+  zip: '37130'
+  county_fips: '47149'
+  county_name: Rutherford County
+  lat: 35.887342
+  lon: -86.371125
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://providencechristian.com/
+  source: pss-2021-22
+  nces_ppin: A9904115
+  evidence_url: https://providencechristian.com/
+  address_from: school-site
+  address_url: https://providencechristian.com/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 410 DEJARNETTE LN, MURFREESBORO, TN, 37130
+  checked_on: '2026-12-29'
+- id: SN000260
+  name: FRIENDSHIP CHRISTIAN SCHOOL
+  street: 5400 COLES FERRY PIKE
+  city: LEBANON
+  state: TN
+  zip: '37087'
+  county_fips: '47189'
+  county_name: Wilson County
+  lat: 36.27024
+  lon: -86.338581
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.friendshipchristian.org/about
+  source: pss-2019-20
+  nces_ppin: '01910165'
+  evidence_url: https://www.friendshipchristian.org
+  address_from: school-site
+  address_url: https://www.friendshipchristian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 5400 COLES FERRY PIKE, LEBANON, TN, 37087
+  checked_on: '2026-12-29'
+- id: SN000261
+  name: PAIDEIA ACADEMY
+  street: 10825 YARNELL RD
+  city: KNOXVILLE
+  state: TN
+  zip: '37932'
+  county_fips: '47093'
+  county_name: Knox County
+  lat: 35.932051
+  lon: -84.15363
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://paideiaknoxville.org/at-a-glance/
+  source: school-site
+  nces_ppin: A0503334
+  evidence_url: https://paideiaknoxville.org/
+  address_from: school-site
+  address_url: https://paideiaknoxville.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 10825 YARNELL RD, KNOXVILLE, TN, 37932
+  checked_on: '2026-12-29'
+- id: SN000262
+  name: THE PUTNEY SCHOOL
+  street: 418 HOUGHTON BROOK RD
+  city: PUTNEY
+  state: VT
+  zip: '05346'
+  county_fips: '50025'
+  county_name: Windham County
+  lat: 42.983549
+  lon: -72.557119
+  grade_low: '09'
+  grade_high: '12'
+  pss_grade_low: '09'
+  pss_grade_high: '12'
+  grades_url: https://www.putneyschool.org/student_profile/liam/
+  source: pss-2021-22
+  nces_ppin: A2103962
+  evidence_url: https://www.putneyschool.org
+  address_from: school-site
+  address_url: https://www.putneyschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 418 HOUGHTON BROOK RD, PUTNEY, VT, 05346
+  checked_on: '2026-12-29'
+- id: SN000263
+  name: CEDAR PARK CHRISTIAN SCHOOLS
+  street: 16300 112TH AVE NE
+  city: BOTHELL
+  state: WA
+  zip: '98011'
+  county_fips: '53033'
+  county_name: King County
+  lat: 47.745339
+  lon: -122.191436
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.cpcsschools.com/
+  source: school-site
+  nces_ppin: '02164817'
+  evidence_url: https://www.cpcsschools.com
+  address_from: school-site
+  address_url: https://www.cpcsschools.com
+  address_checked_on: '2026-12-29'
+  geocoded_address: 16300 112TH AVE NE, BOTHELL, WA, 98011
+  checked_on: '2026-12-29'
+- id: SN000264
+  name: BELLEVUE CHRISTIAN SCHOOL
+  street: 1701 98TH AVE NE
+  city: CLYDE HILL
+  state: WA
+  zip: '98004'
+  county_fips: '53033'
+  county_name: King County
+  lat: 47.62564
+  lon: -122.209862
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: PK
+  pss_grade_high: '12'
+  grades_url: https://www.bellevuechristian.org/admissions/
+  source: pss-2021-22
+  nces_ppin: '01461978'
+  evidence_url: https://www.bellevuechristian.org
+  address_from: school-site
+  address_url: https://www.bellevuechristian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1701 98TH AVE NE, CLYDE HILL, WA, 98004
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01460996'
+  - 'A0503634'
+- id: SN000265
+  name: THE OVERLAKE SCHOOL
+  street: 20301 NE 108TH ST
+  city: REDMOND
+  state: WA
+  zip: '98053'
+  county_fips: '53033'
+  county_name: King County
+  lat: 47.694967
+  lon: -122.068843
+  grade_low: '05'
+  grade_high: '12'
+  pss_grade_low: '05'
+  pss_grade_high: '12'
+  grades_url: https://www.overlake.org
+  source: pss-2021-22
+  nces_ppin: '01462326'
+  evidence_url: https://www.overlake.org
+  address_from: school-site
+  address_url: https://www.overlake.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 20301 NE 108TH ST, REDMOND, WA, 98053
+  checked_on: '2026-12-29'
+- id: SN000266
+  name: CEDAR TREE CLASSICAL CHRISTIAN SCHOOL
+  street: 20601 NE 29TH AVE
+  city: RIDGEFIELD
+  state: WA
+  zip: '98642'
+  county_fips: '53011'
+  county_name: Clark County
+  lat: 45.771138
+  lon: -122.640969
+  grade_low: KG
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.cedartreeschool.org/
+  source: pss-2021-22
+  nces_ppin: A0903737
+  evidence_url: https://www.cedartreeschool.org
+  address_from: school-site
+  address_url: https://www.cedartreeschool.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 20601 NE 29TH AVE, RIDGEFIELD, WA, 98642
+  checked_on: '2026-12-29'
+- id: SN000267
+  name: CHARLESTON CATHOLIC HIGH SCHOOL
+  street: 1033 VIRGINIA ST E
+  city: CHARLESTON
+  state: WV
+  zip: '25301'
+  county_fips: '54039'
+  county_name: Kanawha County
+  lat: 38.347173
+  lon: -81.633546
+  grade_low: '06'
+  grade_high: '12'
+  pss_grade_low: '06'
+  pss_grade_high: '12'
+  grades_url: https://charlestoncatholicwv.org/
+  source: pss-2021-22
+  nces_ppin: '01489632'
+  evidence_url: https://charlestoncatholicwv.org/
+  address_from: school-site
+  address_url: https://charlestoncatholicwv.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 1033 VIRGINIA ST E, CHARLESTON, WV, 25301
+  checked_on: '2026-12-29'
+  distinct_from:
+  - 'A1102364'
+- id: SN000268
+  name: TEAYS VALLEY CHRISTIAN SCHOOL
+  street: 6562 TEAYS VALLEY RD
+  city: SCOTT DEPOT
+  state: WV
+  zip: '25560'
+  county_fips: '54079'
+  county_name: Putnam County
+  lat: 38.449676
+  lon: -81.903129
+  grade_low: PK
+  grade_high: '12'
+  pss_grade_low: KG
+  pss_grade_high: '12'
+  grades_url: https://www.teaysvalleychristian.org
+  source: pss-2021-22
+  nces_ppin: '02067777'
+  evidence_url: https://www.teaysvalleychristian.org
+  address_from: school-site
+  address_url: https://www.teaysvalleychristian.org
+  address_checked_on: '2026-12-29'
+  geocoded_address: 6562 TEAYS VALLEY RD, SCOTT DEPOT, WV, 25560
+  checked_on: '2026-12-29'
+- id: SN000269
+  name: NOTRE DAME HIGH SCHOOL
+  street: 127 E PIKE ST
+  city: CLARKSBURG
+  state: WV
+  zip: '26301'
+  county_fips: '54033'
+  county_name: Harrison County
+  lat: 39.279686
+  lon: -80.333287
+  grade_low: '07'
+  grade_high: '12'
+  pss_grade_low: '07'
+  pss_grade_high: '12'
+  grades_url: https://notredamewv.org/
+  source: pss-2019-20
+  nces_ppin: '01489596'
+  evidence_url: https://notredamewv.org/
+  address_from: school-site
+  address_url: https://notredamewv.org/
+  address_checked_on: '2026-12-29'
+  geocoded_address: 127 E PIKE ST, CLARKSBURG, WV, 26301
+  checked_on: '2026-12-29'
+  distinct_from:
+  - '01489585'
