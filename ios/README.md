@@ -353,8 +353,8 @@ change rarely.
   the app's other form, with its two extensions in it, unsigned (`tools/widget-check.sh`). The UI tests
   run in a job of their own, `ui (macos-26, Xcode 26.6)`, on the same image and Xcode, since
   086baf3 (`tools/ui-test.sh`, four groups, My School's, the map's, the taps and drags, Call it's with them, which go on with
-  the map's simulator, at most 18 minutes each for the first two, of which the first builds them, and 15 for
-  the taps and for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
+  the map's simulator, at most 24 minutes for the first, which builds them, 18 for the second, 30 for
+  the taps, which pass 15 with none failed, and 20 for the iPad's, the last, whose pictures are the artifact `ios-shots-ipad`; "On an iPad" below). On a simulator just made the app
   is started before the tests until a start takes 20 seconds or less (four times at most), since XCTest gives a start 60 seconds and its very first there can take longer
   (run 51257986225). Then Xcode opens it once, in a run of one small test that nobody judges and that is not
   counted: Xcode's own first start on a new simulator is slow too (run 51830650914), and it then falls there and
