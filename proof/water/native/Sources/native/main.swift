@@ -193,6 +193,10 @@ case "day":
         // The ground from the app's own outlines, with the coast as the map's engine fills it.
         (name: "true-b-6", lights: "storm", ground: "true6", at: lake, zoom: 6), (name: "true-b-7", lights: "storm", ground: "true7", at: shore, zoom: 7),
         (name: "true-f-6", lights: "t291", ground: "true6", at: lake, zoom: 6), (name: "true-a-7", lights: "t291", ground: "true7", at: shore, zoom: 7),
+        // Narrow waters between two full shores: no school stands in the middle of them.
+        (name: "sound-4", lights: "sound", ground: "sound4", at: (lat: 40.95, lon: -73.3), zoom: 4),
+        (name: "sound-5.5", lights: "sound", ground: "sound5.5", at: (lat: 40.95, lon: -73.3), zoom: 5.5),
+        (name: "bay-5.5", lights: "bay", ground: "bay5.5", at: (lat: 37.75, lon: -122.25), zoom: 5.5),
     ]
     try? FileManager.default.createDirectory(atPath: words[5], withIntermediateDirectories: true)
     for sight in sights {
