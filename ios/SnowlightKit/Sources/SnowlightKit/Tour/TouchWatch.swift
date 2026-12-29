@@ -2,8 +2,7 @@
 //
 //     -tour.touches <name>        what the main thread did from the map's making to some seconds after the first touch goes to
 //                                 Documents/touches/<name>.txt
-//     -tour.programs <how>        app: as the app has it now, once the map has drawn all it has; user: as it was, at once; never: not at
-//                                 all. Both in a task of the priority of what a person waits for
+//     -tour.programs <how>        app: as the app has it, at once, in a task of the priority of what a person waits for; never: not at all
 //     -tour.anew YES              the first touch on the map starts another compiling of the same programs, so that the two fall
 //                                 together for certain
 

@@ -1,7 +1,7 @@
 name: The light of a few schools on a real Mac
 
-# A try, on one branch only: the app's light on days with few closings, at the website's own places and zooms, and whether the
-# compiling of the light's programs holds up the first finger on the map. It ends well whatever it finds: what it found is in each
+# A try, on one branch only: what holds the main thread as the first finger moves the map, and how often the app's own test of
+# that holds on a busy machine. It ends well whatever it finds: what it found is in each
 # job's log and in its artifact. No signing identity, no account and no secret is involved.
 on:
   push:
@@ -18,29 +18,10 @@ env:
   XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
 
 jobs:
-  proof:
-    name: the light of a few, iOS 27
-    runs-on: xcode-27
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v7
-        continue-on-error: true
-        with:
-          persist-credentials: false
-      - continue-on-error: true
-        timeout-minutes: 85
-        run: bash proof/thin/run.sh || true
-      - if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: thin-proof
-          path: out
-          retention-days: 7
   touch:
     name: the first finger, iOS 26
     runs-on: macos-26
-    timeout-minutes: 70
+    timeout-minutes: 85
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIM_OS_PREFIX: "iOS 26."
@@ -51,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 75
         run: bash proof/thin/touch.sh || true
       - if: always()
         continue-on-error: true

@@ -7,9 +7,9 @@ final class FirstTouchTests: XCTestCase {
     @MainActor
     func testTheFirstFinger() throws {
         let load = ProcessInfo.processInfo.environment["TOUCH_LOAD"] ?? "calm"
-        for round in 1...(load == "sampled" ? 2 : 4) {
-            for how in load == "sampled" ? ["app", "never"] : ["app", "user", "never"] {
-                for anew in [false, true] {
+        for round in 1...3 {
+            for how in ["app", "never"] {
+                for anew in [true] {
                     let app = XCUIApplication()
                     let name = "\(load)-\(how)-\(anew ? "at-touch" : "at-start")-\(round)"
                     app.launchArguments = ["-tour.screen", "myschool", "-tour.name", "touch", "-tour.fixture", "tour-closed-next", "-tour.lights", "town",
