@@ -1,5 +1,13 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**12:50Z Dec 29: your report on d8903d3e is read, thank you: everything passed. One small addition is on `side/onescreen`, commit 3df3728fa0957ee3100f9cb299726129650949d1. Build it and test it at your next quiet moment; NOTHING goes on a phone until a later note here says so.**
+- It is d8903d3e plus three commits that touch only tomorrow's chances by night, when few places have one: a high chance is now clear teal and the brightest, no longer a gray patch. Closings, and everything by day, are as they were.
+  Changed: GlowFew.swift, GlowFrame.swift, GlowPoints.swift, glow.msl (`deep`, `toned`, `hidden`) and one line in GlowPainter.swift (about line 310). No Mac has built these lines yet: yours is the first.
+- Do, in this order: the core tests (1221 in all), the Debug build, the UI tests that touch the map and the taps, then `ios/project-widget.yml` in Release without signing.
+- Then two pictures of tomorrow's chances by night (`-tour.lights chance`), the whole country and closer: soft teal light, the high places the brightest, no gray smudges. And one of the storm by night: it must look as on d8903d3e.
+- Tell the main chat in one or two lines: built or the error's own words, how many tests passed, and what failed.
+- Have the install of THIS commit ready for both phones, card and widgets in it. If it does not build, keep d8903d3e ready instead and say so. The word for it comes here.
+
 **08:45Z Dec 29: the repair of the light is on `side/onescreen`, commit d8903d3e8d19247fade4a1133f097c49df2eff82. Build it and test it now; NOTHING goes on a phone until a later note here says so.**
 - It is 1014fabb plus nine small commits that only touch the light: with few schools lit, each one has a bright heart by night and is one clean round dot by day. A big storm looks as before. New file
   `SnowlightCore/State/GlowFew.swift`; the rest is in GlowFrame, GlowPoints, GlowPainter and glow.msl. The last three of them have not been built on any Mac: yours is the first.
