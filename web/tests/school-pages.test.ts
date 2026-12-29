@@ -1675,6 +1675,63 @@ describe('a page’s lastmod (src/pages/changes.ts)', () => {
     expect([...blind.lastmod.values()].filter((time) => time !== null)).toHaveLength(3);
   });
 
+  it('moves for a closing that is over, which is told apart from one taken back, on a school’s page and a district’s', () => {
+    // Central time: 11:50 PM on Tuesday, 12:10 AM on Wednesday.
+    const TUESDAY = '2026-12-02T05:50:00Z';
+    const WEDNESDAY = '2026-12-02T06:10:00Z';
+    const closed = (
+      ...schools: readonly number[]
+    ): readonly { school: number; status: 0; ago: 5 }[] =>
+      schools.map((school) => ({ school, status: 0, ago: 5 }));
+    const every = [0, 1, 2, 3];
+    type Rows = Parameters<typeof closings>[1];
+    /** What each page that changed between two builds changed by. */
+    const between = (was: readonly [string, Rows], is: readonly [string, Rows]): object => {
+      let seen: unknown = null;
+      let found: Record<string, string> = {};
+      for (const [time, rows] of [was, is]) {
+        build({
+          seen,
+          builtAt: new Date(Date.parse(time) + 60_000),
+          closings: closings(time, rows),
+          predictions: predictions(time, DAYS, FORECAST),
+          keep: (file, changed) => {
+            seen = JSON.parse(JSON.stringify(file)) as unknown;
+            found = Object.fromEntries(
+              changed.map(({ path: page, why }) => [/([^/-]+)\/$/u.exec(page)?.[1] ?? '', why]),
+            );
+          },
+        });
+      }
+      return found;
+    };
+    const TUE = '2026-12-01';
+    const WED = '2026-12-02';
+    // A state's list, of which there are few, always counts as a status.
+    const over = { [SCHOOL]: 'over', [DISTRICT]: 'over', ks: 'status' };
+    // One school's day, over at midnight.
+    expect(between([TUESDAY, { [TUE]: closed(2) }], [WEDNESDAY, {}])).toEqual(over);
+    // Taken back at 11:50 PM: a status.
+    expect(between(['2026-12-02T05:30:00Z', { [TUE]: closed(2) }], [TUESDAY, {}])).toEqual({
+      [SCHOOL]: 'status',
+      [DISTRICT]: 'status',
+      ks: 'status',
+    });
+    // Closed on both days, or on the second with the whole district: only the first is over.
+    for (const wednesday of [closed(2), closed(...every)]) {
+      expect(
+        between(
+          [TUESDAY, { [TUE]: closed(2), [WED]: wednesday }],
+          [WEDNESDAY, { [WED]: wednesday }],
+        ),
+      ).toEqual(over);
+    }
+    // Over, while another school of the district closes for the new day.
+    expect(between([TUESDAY, { [TUE]: closed(2) }], [WEDNESDAY, { [WED]: closed(NORTH) }])).toEqual(
+      { ...over, [ROWS[NORTH]?.[0] ?? '']: 'status', [DISTRICT]: 'status' },
+    );
+  });
+
   it('moves for a chance’s new day, on the district’s page and its schools’', () => {
     const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
     const first = next(null, none);

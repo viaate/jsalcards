@@ -5,7 +5,13 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { refusal, requestFor, tell } from '../scripts/indexnow.mjs';
-import { DAY_MOST, DAY_MOST_OTHER, indexNowSettings, pickAddresses } from '../tools/indexnow';
+import {
+  DAY_MOST,
+  DAY_MOST_OTHER,
+  DAY_MOST_OVER,
+  indexNowSettings,
+  pickAddresses,
+} from '../tools/indexnow';
 import type { Changed } from '../tools/indexnow';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -46,6 +52,7 @@ describe('which addresses IndexNow is told about (tools/indexnow.ts)', () => {
       day: '2026-12-01',
       sent: 5,
       other: 4,
+      over: 0,
       urls: ['/closed/', '/high/', '/low/', '/none/', '/facts/'].map(
         (page) => `https://snowlightmap.com${page}`,
       ),
@@ -63,6 +70,63 @@ describe('which addresses IndexNow is told about (tools/indexnow.ts)', () => {
     expect(pickAddresses(many('status', 5), third, AT).urls).toEqual([]);
     const nextDay = pickAddresses(many('status', 5), third, new Date('2026-12-02T00:00:00Z'));
     expect([nextDay.sent, nextDay.urls.length]).toEqual([5, 5]);
+  });
+
+  it('leaves the morning’s new closings their room after a night in which thousands were only over', () => {
+    const day = (time: string): Date => new Date(`2026-12-01T${time}:00Z`);
+    // Midnight in the east, in the center and in the mountains, then the new morning.
+    let record: unknown = NONE_YET;
+    let told = 0;
+    for (const time of ['05:05', '06:05', '07:05']) {
+      const night = pickAddresses(many('over', 4_000), record, day(time));
+      told += night.urls.length;
+      record = night;
+    }
+    expect(told).toBe(DAY_MOST_OVER);
+    const morning = pickAddresses(
+      [...many('over', 50), ...many('status', 2_200)],
+      record,
+      day('10:40'),
+    );
+    expect(morning.urls).toHaveLength(2_200);
+    expect(morning.urls.every((url) => url.includes('/status/'))).toBe(true);
+    // Nor do they take what the day's chances have: only their own part of it.
+    const chances = pickAddresses(many('chance', 9_000), morning, day('12:35'));
+    expect(chances.urls).toHaveLength(DAY_MOST_OTHER - DAY_MOST_OVER);
+    expect([chances.sent, chances.other, chances.over]).toEqual([
+      2_200 + DAY_MOST_OTHER,
+      DAY_MOST_OTHER,
+      DAY_MOST_OVER,
+    ]);
+  });
+
+  it('tells pages whose closings are only over after a new one and before a chance', () => {
+    const one = { chance: null };
+    const picked = pickAddresses(
+      [
+        { path: '/chance/', why: 'chance', chance: 0.9 },
+        { path: '/over/', why: 'over', ...one },
+        { path: '/closed/', why: 'status', ...one },
+      ],
+      NONE_YET,
+      AT,
+    );
+    expect(picked.urls.map((url) => url.replace('https://snowlightmap.com', ''))).toEqual([
+      '/closed/',
+      '/over/',
+      '/chance/',
+    ]);
+    expect([picked.sent, picked.other, picked.over]).toEqual([3, 2, 1]);
+  });
+
+  it('goes on from a record of the same day that counts none of them, or counts them wrongly', () => {
+    const today = { ...NONE_YET, day: '2026-12-01', sent: 4_000, other: 2_500 };
+    for (const before of [today, { ...today, over: -1 }, { ...today, over: 'x' }]) {
+      const next = pickAddresses([...many('over', 900), ...many('status', 9_000)], before, AT);
+      expect([next.sent, next.other, next.over]).toEqual([DAY_MOST, 2_500, 0]);
+      const calm = pickAddresses(many('over', 900), before, AT);
+      expect([calm.sent, calm.other, calm.over]).toEqual([4_500, 3_000, 500]);
+    }
   });
 
   it('counts today as used where no record says how much of it was, and starts tomorrow', () => {
