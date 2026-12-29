@@ -306,8 +306,6 @@ if [ "$FAILED" -ne 0 ]; then
   echo "--- what the tour said, by launch (the last 200 lines)"
   DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null || true)
   if [ -n "$DATA" ] && [ -f "$DATA/Documents/tour-notes.txt" ]; then
-    # Every finger on a saved school's row, of every launch (Tour/TourFinger.swift).
-    grep -a "finger [0-9]" "$DATA/Documents/tour-notes.txt" | sed 's/^/ui-read finger: /' || true
     tail -n 200 "$DATA/Documents/tour-notes.txt" | sed 's/^/ui-read tour: /'
   else
     echo "::warning::The app left no notes on this simulator."
