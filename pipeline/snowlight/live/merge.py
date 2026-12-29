@@ -28,6 +28,9 @@ is recent). For each school and local day:
    A state board's status posted in between does not stand against it when that list was read
    after the board's report was seen, and then still did not say what it says now: the list's
    word is new since (:func:`_new_since`).
+   For the same reason a line that said "Open" or "Closing canceled" and then says "Closed" looks
+   as old as its first word. That older word does not stand against its own line's newer one
+   (:func:`_replaced`), as an older status of the line does not; another line's still does.
    Identical ones merge and keep the earliest trustworthy ``announced_at`` since
    the status last changed. (The spec compares first sightings only; two lists
    read a few minutes apart would then be ordered by when they were read.)
@@ -60,7 +63,8 @@ is recent). For each school and local day:
 3. **A vanished row is kept through its day** while its source is held, unless
    the ``vanish_retracts`` flag is on, it is superseded (another row of its listing is
    present, or was seen later than it: the source no longer says it, so it gives no
-   status or open signal, only its dissents), or it vanished before its day began in the school's
+   status or open signal, only its dissents, and those not against a newer status of its own
+   line), or it vanished before its day began in the school's
    zone (``VANISHED_BEFORE_DAY``: "Closed Thursday" taken down on Wednesday, or
    "Closed" for Tuesday posted Monday at 20:00 and taken down at 21:30;
    ``vanished_before_day`` sets a margin, none by default). So a delay changed to a
@@ -458,6 +462,7 @@ def merge(  # noqa: PLR0912, PLR0915 - the steps of the module, in order
             if item.posted_hi == latest
             or (item.posted_hi > since and not _said_before(item, newest, listings))
         ]
+        top = [item for item in top if not _replaced(item, top)]
         verdicts = {item.verdict for item in top}
         if "claim" in verdicts and len(verdicts) > 1:
             withheld[Withheld.CONFLICT.value] += 1
@@ -584,6 +589,35 @@ def _said_before(board: Item, newest: Sequence[Item], listings: Listings) -> boo
         if new is None or new < board.posted_hi:
             return False
     return True
+
+
+def _replaced(old: Item, top: Sequence[Item]) -> bool:
+    """Whether ``old`` is an open statement or a dissent its own line has replaced: the list
+    says it no more, and one of the ``top`` statuses is a later word of the same line. One first
+    seen before the list last said ``old``, or at that read, is none (an old copy of the list that
+    comes back keeps its first sighting), and nor is one whose posting time is not known, or whose
+    own stamp is older than ``old``."""
+    if old.verdict != "dissent" or not old.result.superseded:
+        return False
+    return any(
+        item.verdict == "claim"
+        and item.result.row.ident == old.result.row.ident
+        and item.posted_hi > old.result.row.last_seen
+        and _put_up_since(item, old)
+        for item in top
+    )
+
+
+def _put_up_since(item: Item, old: Item) -> bool:
+    """Whether a row first seen after ``old`` of its line may stand for newer words: its stamp,
+    if it has one, is not before ``old``'s, and when that did not date it a read before it
+    lacked it."""
+    row, before = item.result.row, old.result.row
+    if row.row_stamp is not None and row.row_stamp < (before.row_stamp or before.lo or before.hi):
+        return False
+    return row.lo is not None or (
+        row.row_stamp is not None and item.result.derived.announced_at == row.row_stamp
+    )
 
 
 def _of_board(item: Item) -> bool:

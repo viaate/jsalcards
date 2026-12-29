@@ -17,6 +17,7 @@ from live.test_publish import Host, equal
 from live.world import EASTERN, NEW_YORK, World, lit, row, station
 from snowlight.live.history import ChangeLog, Shown, school_past, timeline
 from snowlight.live.ledger import FLAP, Outcome, SeenRow, Start
+from snowlight.live.merge import merge
 from snowlight.live.publish import CLOSINGS, Exit, LivePublisher
 from snowlight.live.resolve import CachedReader, DayClaim, Derived, Resolved, RowResult, f5_reader
 from snowlight.live.season import edition_ids, final_statuses
@@ -191,6 +192,247 @@ def test_two_lines_of_one_name_last_seen_together_are_both_kept() -> None:
     lists.empty(t(TUE, "9:55"))
     assert [result.superseded for result in lists.results()] == [False, False]
     assert lists.shown(t(TUE, "20:00")) == {TUE: "CLOSED"}  # Wednesday's went before its day
+
+
+# --- a list's own older word beside its newer one ----------------------------------------------
+
+
+@pytest.mark.parametrize("said", [(MON, "19:00"), (TUE, "5:00")])
+@pytest.mark.parametrize(
+    "first", ["On Time", "Open", "Normal Schedule", "Open Tuesday", "Closing canceled"]
+)
+@pytest.mark.parametrize(
+    ("then", "status"),
+    [
+        ("Closed", "CLOSED"),
+        ("Closed Tuesday", "CLOSED"),
+        ("Closed 12/15", "CLOSED"),
+        ("2 Hour Delay", "DELAYED"),
+        ("Remote Learning", "REMOTE"),
+    ],
+)
+def test_a_line_that_said_open_lights_when_it_says_closed(
+    first: str, then: str, status: str, said: tuple[date, str]
+) -> None:
+    lists = Lists()
+    lists.say(t(*said), first)
+    assert lists.shown() == {}
+    lists.say(t(TUE, "5:30"), then)
+    assert lists.shown() == {TUE: status}
+    lists.empty(t(TUE, "9:55"))
+    assert lists.rest_of(TUE) == {status}
+
+
+def test_each_new_word_of_a_line_that_said_open_lights() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "On Time")
+    lists.say(t(TUE, "5:30"), "2 Hour Delay")
+    assert lists.shown() == {TUE: "DELAYED"}
+    lists.say(t(TUE, "6:30"), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+
+
+def test_a_line_that_said_open_and_left_the_list_lights_when_it_is_back_as_closed() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Open")
+    lists.say(t(TUE, "5:20"))
+    lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+
+
+def test_a_date_put_up_long_after_the_line_said_open_lights() -> None:
+    # over 36 hours on, the date in the words dates the line; the list was still seen to change
+    lists = Lists(start=t(date(2026, 12, 13), "12:00"))
+    lists.say(t(date(2026, 12, 13), "13:00"), "Open 12/15")
+    lists.lines[OTHER] = list(FILLER)
+    for day, clock in ((MON, "12:00"), (TUE, "1:00")):
+        lists.say(t(day, clock), "Open 12/15")
+    lists.say(t(TUE, "5:30"), "Closed 12/15")
+    assert lists.results()[-1].derived.dated_by == "date"
+    assert lists.shown() == {TUE: "CLOSED"}
+
+
+@pytest.mark.parametrize("back", ["Open", "On Time", "Closing canceled"])
+def test_a_closing_taken_back_after_the_line_said_open_goes_dark_and_stays_dark(back: str) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Open")
+    lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(t(TUE, "6:00"), back)
+    assert lists.shown() == {}
+    lists.empty(t(TUE, "9:55"))
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("back", ["Open", "Closing canceled"])
+def test_an_old_copy_of_a_closing_taken_back_stays_dark(back: str) -> None:
+    # back within FLAP a line keeps its first sighting, which is before the word that took it back
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Closed")
+    lists.say(t(TUE, "6:00"), back)
+    lists.say(t(TUE, "8:50"), "Closed")
+    assert lists.shown() == {}
+    lists.say(t(TUE, "8:55"), back)
+    assert lists.shown() == {}
+    lists.say(t(TUE, "9:00"), "Closed")
+    assert lists.shown() == {}
+    lists.empty(t(TUE, "9:55"))
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("then", ["Closed", "2 Hour Delay"])
+@pytest.mark.parametrize("word", ["Open", "On Time", "Closing canceled"])
+def test_an_old_copy_of_a_closing_stays_dark_when_the_line_said_open_before_and_after(
+    word: str, then: str
+) -> None:
+    # both rows are back within FLAP and keep their first sightings, the closing's the later one
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), word)
+    lists.say(t(TUE, "5:30"), then)
+    assert TUE in lists.shown()
+    lists.say(t(TUE, "6:00"), word)
+    assert lists.shown() == {}
+    lists.say(t(TUE, "8:50"), then)
+    assert lists.shown() == {}
+    lists.empty(t(TUE, "9:55"))
+    assert lists.rest_of(TUE) == {None}
+
+
+@pytest.mark.parametrize("between", ["2 Hour Delay", "Open", "Closing canceled"])
+def test_a_closing_put_up_again_hours_later_is_a_new_one_whatever_the_line_said(
+    between: str,
+) -> None:
+    # absent for FLAP while the list was live, it is a new appearance to the ledger (T1f)
+    lists = Lists()
+    lists.say(t(MON, "19:00"), "Closed")
+    lists.say(t(MON, "21:00"), between)
+    lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.shown() == {TUE: "CLOSED"}
+
+
+@pytest.mark.parametrize(
+    ("first", "then", "shown"),
+    [("5:00", "4:30", {}), ("5:00", "5:00", {TUE: "CLOSED"}), (None, "4:30", {})],
+)
+def test_words_stamped_before_the_older_word_of_their_line_do_not_replace_it(
+    first: str | None, then: str, shown: dict[date, str]
+) -> None:
+    # the stamp says the closing was put up before the "Open": an old copy never read before
+    lists = Lists()
+    stamp = None if first is None else t(TUE, first)
+    lists.say(t(TUE, "5:10"), row(NAME, "Open", row_stamp=stamp))
+    lists.say(t(TUE, "5:30"), row(NAME, "Closed", row_stamp=t(TUE, then)))
+    assert lists.shown() == shown
+
+
+@pytest.mark.parametrize("then", ["Closed 12/15", "Closed Tuesday"])
+@pytest.mark.parametrize("days", [2, 3, 5])
+def test_a_stamp_too_old_to_date_the_words_still_says_they_are_the_older_ones(
+    then: str, days: int
+) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:10"), row(NAME, "Open", row_stamp=t(TUE, "5:05")))
+    old = t(TUE - timedelta(days=days), "16:00")
+    lists.say(t(TUE, "5:30"), row(NAME, then, row_stamp=old))
+    assert lists.shown() == {}
+
+
+def test_words_put_up_at_an_unknown_time_do_not_replace_the_older_word_of_their_line() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Open Tuesday")
+    lists.say(t(TUE, "5:30"), "Closed Tuesday")
+    lit_row = lists.results()[-1]
+    assert lists.shown() == {TUE: "CLOSED"}
+    # the same rows, the closing dated by its own words after a gap in the reads
+    unknown = replace(
+        lit_row,
+        row=lit_row.row._replace(lo=None, start=Start.COLD),
+        derived=replace(lit_row.derived, announced_at=None, dated_by="weekday"),
+    )
+    resolved = [
+        replace(source, rows=tuple(unknown if one == lit_row else one for one in source.rows))
+        for source in lists.world.resolve()
+    ]
+    merged = merge(
+        resolved,
+        held={source.source_id: True for source in resolved},
+        directory=lists.world.dir,
+        generated_at=t(TUE, "5:31"),
+    )
+    assert lit(merged) == {}
+    assert merged.withheld["conflict"] == 1
+
+
+def test_a_line_read_as_open_and_closed_at_once_stays_dark_when_the_open_goes() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:30"), "Open", "Closed")
+    assert lists.shown() == {}
+    lists.say(t(TUE, "6:00"), "Closed")
+    assert lists.shown() == {}
+
+
+def test_another_line_of_the_list_about_the_school_still_darkens_it() -> None:
+    lists = Lists()
+    name = "SYNTHETIC Eastern Upper School"
+    lists.world.matcher.table[name] = lists.world.matcher.table[NAME]
+    lists.say(t(TUE, "5:00"), "Open", row(name, "Open"))
+    lists.say(t(TUE, "5:30"), "Closed", row(name, "Open"))
+    assert lists.shown() == {}
+    # its words are gone, but no newer status of that line replaced them
+    lists.say(t(TUE, "5:35"), "Closed", row(name, "See website"))
+    assert lists.shown() == {}
+    lists.say(t(TUE, "5:40"), "Closed", row(name, "Closed"))
+    assert lists.shown() == {TUE: "CLOSED"}
+
+
+@pytest.mark.parametrize("said", ["5:10", "5:29", "5:40"])
+def test_a_line_that_says_closed_after_open_stays_dark_while_another_list_says_open(
+    said: str,
+) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Open")
+    if said < "5:30":
+        lists.say(t(TUE, said), "On Time", source=OTHER)
+    lists.say(t(TUE, "5:30"), "Closed")
+    if said > "5:30":
+        assert lists.shown() == {TUE: "CLOSED"}
+        lists.say(t(TUE, said), "On Time", source=OTHER)
+    assert lists.shown() == {}
+
+
+def test_an_older_open_of_another_list_stands_until_that_list_says_closed_too() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "On Time")
+    lists.say(t(TUE, "5:00"), "On Time", source=OTHER)
+    lists.say(t(TUE, "5:30"), "Closed")
+    assert lists.shown() == {}  # dated from its first posting, so the two may be of one time
+    lists.say(t(TUE, "5:45"), "Closed", source=OTHER)
+    assert lists.shown() == {TUE: "CLOSED"}
+    lists.say(t(TUE, "6:00"), "Open", source=OTHER)
+    assert lists.shown() == {}
+
+
+def test_a_replaced_open_still_darkens_when_its_line_says_nothing_of_the_day_now() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:30"), "Open", before=t(TUE, "5:00"))
+    lists.say(t(TUE, "5:35"), "Closed", source=OTHER, before=t(TUE, "5:10"))
+    assert lists.shown() == {}
+    lists.say(t(TUE, "5:40"), "Closed Wednesday")
+    assert TUE not in lists.shown()
+
+
+def test_words_for_two_days_replace_the_older_word_for_the_days_they_name_only() -> None:
+    lists = Lists()
+    lists.say(t(MON, "19:00"), "Open Tuesday and Wednesday")
+    lists.say(t(TUE, "5:30"), "Closed Tuesday")
+    assert lists.shown() == {TUE: "CLOSED"}
+    assert lists.shown(t(TUE, "20:00")) == {TUE: "CLOSED"}  # nothing of Wednesday
+    both = Lists()
+    both.say(t(MON, "19:00"), "Closing canceled")
+    both.say(t(TUE, "5:30"), "Closed Tuesday and Wednesday")
+    assert both.shown(t(TUE, "20:00")) == {TUE: "CLOSED", WED: "CLOSED"}
+    both.say(t(TUE, "20:10"), "Open Wednesday")
+    assert both.shown() == {}
 
 
 # --- posted the day before, reworded on the day ----------------------------------------------
