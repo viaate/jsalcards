@@ -35,12 +35,16 @@ function closed(error: unknown): null {
   throw error;
 }
 
-/** Every request to the site's address, answered from the suite's build at `base`. */
+/**
+ * Every request to the site's address, answered from the suite's build at `base`. Asked once more
+ * when the server hangs up: it closes a connection 6 s idle, and on a busy machine that can meet a
+ * request already sent on it (Playwright keeps connections from one test to the next).
+ */
 async function serveSite(context: BrowserContext, base: string): Promise<void> {
   await context.route(`${SITE}**`, async (route) => {
     const url = new URL(route.request().url());
     const response = await route
-      .fetch({ url: `${base}${url.pathname}${url.search}` })
+      .fetch({ url: `${base}${url.pathname}${url.search}`, maxRetries: 1 })
       .catch(closed);
     if (response === null) return;
     await route.fulfill({ response }).catch(closed);

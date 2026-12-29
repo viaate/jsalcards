@@ -61,11 +61,17 @@ async function end(context: BrowserContext): Promise<void> {
   await context.close();
 }
 
-/** Every request to the landing's address, answered from its local server. */
+/**
+ * Every request to the landing's address, answered from its local server. Asked once more when the
+ * server hangs up on a connection it had long idle (serveSite in e2e/legal.spec.ts), as below.
+ */
 async function serveLanding(context: BrowserContext): Promise<void> {
   await serve(context, 'https://www.getsnowlight.com/**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${GET_URL}${url.pathname}${url.search}` });
+    const response = await route.fetch({
+      url: `${GET_URL}${url.pathname}${url.search}`,
+      maxRetries: 1,
+    });
     await route.fulfill({ response });
   });
 }
@@ -103,7 +109,10 @@ async function switchOn(context: BrowserContext, baseURL: string): Promise<void>
 async function serveMap(context: BrowserContext, baseURL: string): Promise<void> {
   await serve(context, 'https://snowlightmap.com/**', async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `${baseURL}${url.pathname}${url.search}` });
+    const response = await route.fetch({
+      url: `${baseURL}${url.pathname}${url.search}`,
+      maxRetries: 1,
+    });
     if (route.request().resourceType() === 'document' && FRONT(url)) {
       await route.fulfill({ response, body: switchedOn(await response.text()) });
     } else {
