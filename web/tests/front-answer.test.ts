@@ -51,16 +51,17 @@ describe('what the build hands on', () => {
     );
     expect(markup).toMatch(/^<p data-at=2026-12-01T12:00Z>Tue, Dec 1, 2026, 7:00\u00a0AM EST\. /u);
     expect(markup).toContain(
-      'Closings or delays are posted for today in 1 state: <a href="/schools/ks/">Kansas</a> (1).',
+      'Closings or delays are posted for today (Tue, Dec 1) in 1 state: <a href="/schools/ks/">Kansas</a> (1 district or school).',
     );
     expect(markup).toMatch(/<\/p>$/u);
     expect(facts).toMatchObject({
       v: 1,
       chance: {
         none: false,
+        days: ['2026-12-01', '2026-12-02'],
         over: [
-          ['KS', 60],
-          ['MO', 60],
+          ['KS', [60, 30]],
+          ['MO', [60, 30]],
         ],
       },
     });
@@ -70,7 +71,7 @@ describe('what the build hands on', () => {
     const inputs = madeInputs(WORLD, '2026-12-01T12:10:00Z', {});
     const { markup, facts } = handed({ ...inputs, closings: null, predictions: null });
     expect(markup).toBe('<p data-at=2026-12-01T12:10Z></p>');
-    expect(facts).toEqual({ v: 1, at: null, chance: null, names: {} });
+    expect(facts).toMatchObject({ v: 1, at: null, chance: null, names: {} });
   });
 });
 

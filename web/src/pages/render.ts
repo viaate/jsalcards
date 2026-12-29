@@ -982,10 +982,8 @@ function stateLines({ name, posted, highest }: StateEntry): string {
     }
     lines.push(`<p>${escapeHtml(stateFormat.others(name))}</p>`);
   }
-  // A state with a storm on its way and nothing posted yet: that is not the last word.
-  if (posted !== null && first === undefined && highest !== null && typeof highest !== 'string') {
-    if (highest.noSchool > LOW_CHANCE / 100) lines.push(`<p>${escapeHtml(stateFormat.more)}</p>`);
-  }
+  // Nothing found is never the last word.
+  if (posted !== null && first === undefined) lines.push(`<p>${escapeHtml(stateFormat.more)}</p>`);
   if (highest !== null) {
     const said =
       typeof highest === 'string'
@@ -995,7 +993,7 @@ function stateLines({ name, posted, highest }: StateEntry): string {
             highest.noSchool,
             highest.day,
             // A low chance is much the same all over the state: no one district has it.
-            highest.noSchool > LOW_CHANCE / 100 ? listName(highest.name) : null,
+            Math.round(highest.noSchool * 100) > LOW_CHANCE ? listName(highest.name) : null,
           );
     lines.push(`<p>${escapeHtml(said)}</p>`);
   }

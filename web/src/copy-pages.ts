@@ -526,12 +526,12 @@ function stateDistricts(said: {
   return `${counts.join(' and ')} ${format.day(day)}, posted by ${by ?? read}. A district counts when at least half of its schools have it.`;
 }
 
-/** What nothing posted yet does not rule out. */
-const MORE_CAN = 'More can be posted at any time.';
+/** What nothing found yet does not rule out. */
+const MORE_CAN = 'Some closings can be missing, and more can be posted at any time.';
 
 /** Under it, of everyone else in the state. */
 function stateOthers(state: string): string {
-  return `Nothing posted so far for the other schools and districts in ${state}. ${MORE_CAN}`;
+  return `Snowlight has found nothing so far for the other schools and districts in ${state}. ${MORE_CAN}`;
 }
 
 /** "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley."; `where` null names no one. */

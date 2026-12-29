@@ -91,10 +91,10 @@ nothing has no list. A list has its day for a heading, but for the one day the s
 Under the time a state's page has up to three lines of its own (`stateLines`), each a sentence to
 quote: "12 districts closed and 4 delayed Tue, Dec 1, posted by 6:40 AM CST. A district counts when
 at least half of its schools have it." (`districtsWith`; a district with less than half, and a
-private school, are in the first sentence alone); "Nothing posted so far for the other schools and
-districts in Kansas. More can be posted at any time." where something is posted, or its second half
-alone where nothing is and a chance is over 5%; and "Highest snow day chance in Kansas: 64% Wed,
-Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
+private school, are in the first sentence alone); "Snowlight has found nothing so far for the other
+schools and districts in Kansas. Some closings can be missing, and more can be posted at any time."
+where something is posted, or its second sentence alone where nothing is; and "Highest snow day
+chance in Kansas: 64% Wed, Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
 less), or when the next chance shows. The lines move no page's lastmod: what is posted does.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
@@ -201,13 +201,22 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
 (`src/pages/answer.ts`) and the running map (`src/app/words.ts`) alike:
 
 - **It speaks of** today until 6 PM in the east, and of the next school day from 3 PM on or once
-  something is posted for it. A district counts once, a school outside one on its own.
-- **"No closing posted" is said only of states with none and with no chance over 5%.** The others are
-  named, at most 12 in a list, and sent to their pages: a copy read hours later must not tell anybody
+  something is posted for it. A district counts once, a school outside one on its own. Every day has
+  its date beside "today" or "tomorrow", since the sentences are quoted one at a time.
+- **It says what Snowlight has found, never what is so.** The closings file does not say which lists
+  could not be read, so no sentence says that no school is closed: "Snowlight has found no closing,
+  delay or remote day so far for ...". It ends with what that leaves out: school holidays, closings
+  on no list Snowlight reads, and Alaska and Hawaii.
+- **A chance is said with its day**, for the days not under way in the east (7:30 AM there): after
+  that the eastern states have none for today, and "5% or less" would be false of them. Where one
+  state on the map has no chance for a day, the chances count as not known.
+- **"Found none" is said only of states with none and with no chance over 5%.** The others are
+  named, at most 10 in a list, and sent to their pages: a copy read hours later must not tell anybody
   that a school in a storm is not closed. Where a list is cut, or the chances are not known, nothing
   is said of the other states.
-- **In a long break**, with no more than 3 districts or schools posted, it names each one, and says
-  that no chance is given and when the next one comes.
+- **In a long break**, with no more than 3 districts or schools posted, it names each one (and how
+  many of a district's schools, where not all), and says when the chances are back. It never says
+  "no chance", which reads as a chance of 0%.
 - **It never says a school is open**, and it is not in a title or a description.
 
 It is there for everyone. Out of sight on the map, a screen reader reads it after the map; the
@@ -222,13 +231,14 @@ day chances" after it for a screen reader.
   (`tests/front-answer.test.ts`).
 - **The running map** rewrites them from the closings file it reads anyway, at each new file and
   each minute. It does not read the predictions file for them: that is spared most visitors
-  (577 kB compressed). Each state's highest chance over 5% and the few names come from
+  (577 kB compressed). Each state's highest chance over 5% for each day and the few names come from
   `/pages/now.json`, which the build writes and the map asks for every 10 minutes. The state of a
   school outside a district, which its id does not say, is in a script the build makes
   (`tools/private-states.ts`, 3 kB compressed), loaded after the map.
 - **Nothing old stands.** A script in the page takes the sentences out before anything is drawn
   where they are over 90 minutes old (`ANSWER_FRESH_MS`), as in the copy the service worker keeps for
-  a visitor who is offline; the running map does the same once its newest file is that old.
+  a visitor who is offline; the running map does the same once its newest file is that old, and
+  when its tab is seen again, before it reads anything.
 - A build without school pages (the locked site, a preview) has the section without an answer.
 
 ## Finding a school without guessing its address

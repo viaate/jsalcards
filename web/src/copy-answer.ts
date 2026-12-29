@@ -8,11 +8,14 @@
  * "Nothing posted" is said only of a state with no closing and no chance over 5%: a storm's list
  * grows all morning, and a page read at 7 AM says what was so at 6. Every other state is named, with
  * a link to its page. Where the names are too many to say, nothing is said of the states left out.
- * Nothing here says that a school is open.
+ * It is always what Snowlight has found, never what is so: the map knows only the lists it reads,
+ * and the closings file does not say when one of them could not be read. Every day has its date and
+ * every chance its day, since the sentences are quoted one at a time. Nothing here says that a
+ * school is open.
  */
 import type { StatusKey } from './copy.ts';
 import { format } from './copy-format.ts';
-import { nextChance } from './data/school-calendar.ts';
+import { isSchoolDay, nextChance } from './data/school-calendar.ts';
 import { statePath } from './pages/slug.ts';
 import { STATES } from './search/states.ts';
 
@@ -20,7 +23,7 @@ import { STATES } from './search/states.ts';
 export const ANSWER_ZONE = 'America/New_York';
 
 /** The most states one sentence names. */
-const NAMED_MOST = 12;
+const NAMED_MOST = 10;
 
 /** The chance, in percent, a state is named over. */
 export const LOW_CHANCE = 5;
@@ -35,6 +38,8 @@ export interface NamedUnit {
   /** "Roanoke, Virginia". */
   readonly place: string;
   readonly href: string;
+  /** How many of its schools have it, of how many, where not all do. */
+  readonly some?: readonly [some: number, all: number];
 }
 
 /** What is posted for one day. */
@@ -42,14 +47,24 @@ export interface AnswerDay {
   readonly day: string;
   /** Each state with something posted, by its code, and how many districts and schools have it. */
   readonly states: readonly (readonly [code: string, count: number])[];
+  /** Each status somebody has. */
+  readonly kinds: readonly StatusKey[];
   /** All of them by name; null where they are too many, or their names are not known. */
   readonly named: readonly NamedUnit[] | null;
 }
 
-/** What is known of the chances: none anywhere, or the most each state over LOW_CHANCE gives. */
+/**
+ * What is known of the chances: none anywhere, or the days there are chances for, and the most each
+ * state over LOW_CHANCE on any of them gives for each, the highest first. Every other state on the
+ * map has a chance for each of the days, and none over LOW_CHANCE.
+ */
 export type AnswerChance =
   | { readonly none: true }
-  | { readonly none: false; readonly over: readonly (readonly [code: string, percent: number])[] };
+  | {
+      readonly none: false;
+      readonly days: readonly string[];
+      readonly over: readonly (readonly [code: string, percents: readonly number[]])[];
+    };
 
 export interface AnswerInput {
   /** When the closings were read. */
@@ -77,7 +92,16 @@ const LEADS: Readonly<Record<StatusKey, string>> = {
   earlyDismissal: 'Out early',
 };
 
-const NOTHING = 'no closing, delay or remote day posted for';
+/** What is posted for a day, before how many states have it. A closing or a delay names the rest. */
+function postedKinds(kinds: readonly StatusKey[]): string {
+  if (kinds.includes('closed') || kinds.includes('delayed')) return 'Closings or delays';
+  if (!kinds.includes('remote')) return 'Early dismissals';
+  return kinds.includes('earlyDismissal') ? 'Remote days or early dismissals' : 'Remote days';
+}
+
+/** What no list says: whoever reads "none found" must know what it leaves out. */
+const LIMITS =
+  'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
 
 /** "Sun, Jan 3, 2027". */
 function dayYear(day: string): string {
@@ -94,11 +118,11 @@ function moment(at: Date): string {
   return `${dayYear(format.localDay(at, ANSWER_ZONE))}, ${format.time(at, ANSWER_ZONE)} ${zone}`;
 }
 
-/** "today", "tomorrow (Wed, Dec 30)", "Mon, Jan 4"; on a page that is `kept`, the date alone. */
+/** "today (Tue, Dec 29)", "tomorrow (Wed, Dec 30)", "Mon, Jan 4"; on a page that is `kept`, the date alone. */
 function dayWords(day: string, today: string, kept: boolean): string {
   if (kept) return format.day(day);
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
-  if (days === 0) return 'today';
+  if (days === 0) return `today (${format.day(day)})`;
   return days === 1 ? `tomorrow (${format.day(day)})` : format.day(day);
 }
 
@@ -149,10 +173,15 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   const postedIn = new Set(posted.flatMap((each) => each.states.map(([code]) => code)));
   const over =
     chance === null || chance.none ? [] : chance.over.filter(([code]) => !postedIn.has(code));
+  const chanceDays = chance === null || chance.none ? [] : chance.days;
+  const chanceFor = (word: string): string => chanceDays.map(named).join(` ${word} `);
   const next = nextChance(today);
   // Few enough to name, on days off that are most schools' own: nothing more is coming.
   const few =
-    chance?.none === true && next.after !== null && posted.every((each) => each.named !== null);
+    chance?.none === true &&
+    next.after !== null &&
+    !isSchoolDay(today) &&
+    posted.every((each) => each.named !== null);
 
   if (chance !== null && over.length === 0 && (posted.length === 0 || few)) {
     for (const { day, named: units } of posted) {
@@ -161,8 +190,9 @@ function answer(input: AnswerInput, kept = false): Piece[] {
         if (these.length === 0) continue;
         say(
           `${words} ${named(day)}: `,
-          ...these.flatMap(({ name, place, href }, i): Piece[] => [
+          ...these.flatMap(({ name, place, href, some }, i): Piece[] => [
             ...(i === 0 ? [] : ['; ']),
+            some === undefined ? '' : `${format.number(some[0])} of ${format.schools(some[1])} in `,
             { text: name, href },
             `, ${place}`,
           ]),
@@ -171,26 +201,51 @@ function answer(input: AnswerInput, kept = false): Piece[] {
       }
     }
     say(
-      `Every ${posted.length > 0 ? 'other ' : ''}school and district, in every state on the map: ${NOTHING} ${orDays}.`,
+      `Snowlight has found no ${posted.length > 0 ? 'other ' : ''}closing, delay or remote day so far for ${orDays} in any state on the map.`,
     );
-    say(...chanceOfAll(chance, next, kept ? '' : today));
+    say(
+      chance.none
+        ? nextComes(next, today, kept)
+        : `The snow day chance for ${chanceFor('and')} is ${LOW} in all of them.`,
+    );
+    out.push(LIMITS);
     return trimmed(out);
   }
 
-  for (const { day, states: rows } of posted) {
-    const list = states(rows.map(([code, count]) => [code, ` (${format.number(count)})`]));
-    say(`Closings or delays are posted for ${named(day)} ${inStates(rows.length)}: `, ...list, '.');
+  for (const { day, states: rows, kinds } of posted) {
+    // The first count says what is counted.
+    const list = states(
+      rows.map(([code, count], i) => {
+        const of = i > 0 ? '' : count === 1 ? ' district or school' : ' districts and schools';
+        return [code, ` (${format.number(count)}${of})`];
+      }),
+    );
+    say(
+      `${postedKinds(kinds)} are posted for ${named(day)} ${inStates(rows.length)}: `,
+      ...list,
+      '.',
+    );
   }
-  if (posted.length === 0) say(`No closings or delays are posted yet for ${orDays}.`);
+  if (posted.length === 0) say(`Snowlight has found no closings or delays so far for ${orDays}.`);
   if (chance === null) {
     say('More can come. ', { text: 'Open your state’s page', href: '/schools/' }, '.');
+    out.push(LIMITS);
     return trimmed(out);
   }
   const page = 'open the state’s page.';
   if (posted.length === 0) {
+    // "60%", or for two days "80% Tue, 3% Wed".
+    const most = (percents: readonly number[]): string =>
+      percents
+        .map((percent, i) => {
+          const chanceOf = format.chance(percent / 100);
+          const weekday = format.day(chanceDays[i] ?? today).split(',')[0] ?? '';
+          return percents.length === 1 ? chanceOf : `${chanceOf} ${weekday}`;
+        })
+        .join(', ');
     say(
-      `The snow day chance is over ${String(LOW_CHANCE)}% ${inStates(over.length)}: `,
-      ...states(over.map(([code, percent]) => [code, ` (up to ${format.chance(percent / 100)})`])),
+      `The snow day chance for ${chanceFor('or')} is over ${String(LOW_CHANCE)}% ${inStates(over.length)}: `,
+      ...states(over.map(([code, percents]) => [code, ` (up to ${most(percents)})`])),
       `: ${page}`,
     );
   } else {
@@ -209,29 +264,31 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   // With a state left out of a list, nothing can be said of "every other": it is one of them.
   if (over.length > NAMED_MOST || posted.some((each) => each.states.length > NAMED_MOST)) {
     say('For any other state, ', { text: 'open its page', href: '/schools/' }, '.');
+  } else if (posted.length === 0) {
+    say(`In every other state on the map it is ${LOW}.`);
   } else {
-    const low = chance.none ? '' : `, snow day chance ${LOW}`;
-    say(`Every school in every other state on the map: ${NOTHING} ${orDays}${low}.`);
+    const low = chance.none ? '' : `, and the snow day chance for ${chanceFor('and')} is ${LOW}`;
+    say(
+      `In every other state on the map, Snowlight has found no closing, delay or remote day so far for ${orDays}${low}.`,
+    );
   }
-  if (chance.none) say(...chanceOfAll(chance, next, kept ? '' : today));
+  if (chance.none) say(nextComes(next, today, kept));
+  out.push(LIMITS);
   return trimmed(out);
 }
 
 const LOW = `${String(LOW_CHANCE)}% or less`;
 
-/** The chance where it is one for every school. */
-function chanceOfAll(
-  chance: AnswerChance,
-  next: ReturnType<typeof nextChance>,
-  today: string,
-): Piece[] {
-  const every = `Snow day chance for every school`;
-  if (!chance.none) return [`${every}: ${LOW}.`];
-  const comes = next.shows === today ? 'later today' : dayYear(next.shows);
-  if (next.after !== null) {
-    return [`${every}: none during ${next.after} break. The next one comes ${comes}.`];
-  }
-  return [`${every}: none on days off. The next one, for ${format.day(next.day)}, comes ${comes}.`];
+/**
+ * When the next chance comes, where there is none now, as the panel says it (copy-chance.ts
+ * waiting): never "no chance", which reads as a chance of 0%.
+ */
+function nextComes(next: ReturnType<typeof nextChance>, today: string, kept: boolean): string {
+  const comes = !kept && next.shows === today ? 'later today' : dayYear(next.shows);
+  if (next.after === null) return `The snow day chance for ${format.day(next.day)} comes ${comes}.`;
+  const back = `Snow day chances are back ${comes}`;
+  if (isSchoolDay(today)) return `${back}, after ${next.after} break.`;
+  return `Most schools are ${next.after === 'winter' ? 'on winter break' : 'out for the summer'}. ${back}.`;
 }
 
 /** The pieces without the space after the last, and without empty ones. */

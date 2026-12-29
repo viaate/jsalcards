@@ -79,7 +79,7 @@ const postedOf = (html: string): string[] => {
 
 /** A state's own lines under its time (render.ts stateLines), which have a test of their own. */
 const STATE_LINE =
-  / closed .*, posted by |^Nothing posted so far |^More can be |^Highest snow day /u;
+  / closed .*, posted by |^Snowlight has found nothing |^Some closings can be |^Highest snow day /u;
 
 /** Two districts of three schools (one online) and two, and a private school, all in Kansas. */
 const SMALL: World = {
@@ -130,7 +130,7 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       'No closings or delays posted for Tue, Dec 1.',
       'Updated Tue, Dec 1, 6:00 AM CST',
-      'More can be posted at any time.',
+      'Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
       'Show my area',
       'All districts, 2',
@@ -178,7 +178,7 @@ describe('a state’s page says what is closed', () => {
         '1 district has a closing and an early dismissal Wed, Dec 2.',
       'Updated Tue, Dec 1, 6:00 AM CST',
       '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
-      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
+      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       // Of a day it is not closed for: Tuesday is decided.
       'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley.',
       'Show my area',
@@ -380,7 +380,7 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
       'Updated Fri, Dec 4, 6:00 AM CST',
-      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
+      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
       'Show my area',
       'Mon, Dec 7',
@@ -393,7 +393,7 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(htmlOf(saturday, KANSAS)).slice(1)).toEqual([
       'No closings or delays posted for Mon, Dec 7.',
       'Updated Sat, Dec 5, 12:00 PM CST',
-      'Nothing posted so far for the other schools and districts in Kansas. More can be posted at any time.',
+      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Show my area',
       'Wed, Dec 9',
       'Cedar Hill Academy, Exampleton, Delayed',
@@ -924,11 +924,13 @@ describe('the list of states says what is closed in each', () => {
       // Over how to find a school, which every one of them ends with (tests/plain-readers.test.ts).
       .slice(0, -7)
       .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
+  const LIMITS =
+    'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
+  const LOW = `and the snow day chance for Tue, Dec 1 and Wed, Dec 2 is 5% or less. ${LIMITS}`;
   /** The country's answer with nothing posted, both states with a chance over 5%. */
-  const LIKELY =
-    'No closings or delays are posted yet for Tue, Dec 1. The snow day chance is over 5% in 2 states: Kansas (up to 60%) and Missouri (up to 60%): open the state’s page. Every school in every other state on the map: no closing, delay or remote day posted for Tue, Dec 1, snow day chance 5% or less.';
+  const LIKELY = `Snowlight has found no closings or delays so far for Tue, Dec 1. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS}`;
   const REST =
-    'Every school in every other state on the map: no closing, delay or remote day posted for';
+    'In every other state on the map, Snowlight has found no closing, delay or remote day so far for';
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({
@@ -943,7 +945,7 @@ describe('the list of states says what is closed in each', () => {
     });
     const html = htmlOf(files, 'schools/index.html');
     // It opens with the count by state: a district once, a school outside one on its own.
-    const count = `Closings or delays are posted for Tue, Dec 1 in 1 state: Kansas (4). Closings or delays are posted for Wed, Dec 2 in 1 state: Missouri (1). More can come in these 2: open the state’s page. ${REST} Tue, Dec 1 or Wed, Dec 2, snow day chance 5% or less.`;
+    const count = `Closings or delays are posted for Tue, Dec 1 in 1 state: Kansas (4 districts and schools). Early dismissals are posted for Wed, Dec 2 in 1 state: Missouri (1 district or school). More can come in these 2: open the state’s page. ${REST} Tue, Dec 1 or Wed, Dec 2, ${LOW}`;
     expect(rowsOf(html)).toEqual([
       count,
       'Updated Tue, Dec 1, 7:00 AM EST',
@@ -972,7 +974,7 @@ describe('the list of states says what is closed in each', () => {
     // A state with nothing posted goes under the others, by its name alone.
     const one = htmlOf(road({ [TODAY]: [{ school: 7, status: 0 }] }), 'schools/index.html');
     expect(rowsOf(one)).toEqual([
-      `Closings or delays are posted for Tue, Dec 1 in 1 state: Missouri (1). More can come in this state and in Kansas: open the state’s page. ${REST} Tue, Dec 1, snow day chance 5% or less.`,
+      `Closings or delays are posted for Tue, Dec 1 in 1 state: Missouri (1 district or school). More can come in this state and in Kansas: open the state’s page. ${REST} Tue, Dec 1, ${LOW}`,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Tue, Dec 1',
       'Missouri, 1 closed',
@@ -1020,7 +1022,7 @@ describe('the list of states says what is closed in each', () => {
         }),
       );
       return rowsOf(htmlOf(files, 'schools/index.html')).filter(
-        (line) => !line.startsWith('Updated') && !line.includes(REST),
+        (line) => !line.startsWith('Updated') && !line.includes(LIMITS),
       );
     };
     expect(at('2026-12-01T21:10:00Z', { [TODAY]: today, [TOMORROW]: tomorrow })).toEqual([
