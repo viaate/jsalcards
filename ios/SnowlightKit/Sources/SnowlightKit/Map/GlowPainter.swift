@@ -143,6 +143,8 @@ enum GlowRefusal: Error {
 final class GlowPlate {
     let sheet: GlowSheet
     let lights: any MTLBuffer
+    /// How far each of them is one of few.
+    let few: any MTLBuffer
     private let night: GlowLook
     private let day: GlowLook
     /// The frame it is drawn for, from the engine's first call to its second, and what its pictures hold the light of.
@@ -153,11 +155,13 @@ final class GlowPlate {
     /// Hands the lights over: some hundred kilobytes, copied once. Nil where the graphics have no room for them.
     init?(_ sheet: GlowSheet, isOver: Bool, on device: any MTLDevice) {
         let bytes: Int = sheet.packed.count * MemoryLayout<SIMD4<Float>>.stride
-        guard bytes > 0, let lights = device.makeBuffer(bytes: sheet.packed, length: bytes, options: .storageModeShared) else {
+        guard bytes > 0, let lights = device.makeBuffer(bytes: sheet.packed, length: bytes, options: .storageModeShared),
+              let few = device.makeBuffer(bytes: sheet.few, length: bytes / 2, options: .storageModeShared) else {
             return nil
         }
         self.sheet = sheet
         self.lights = lights
+        self.few = few
         night = GlowLook(MapLook.dark, sheet.kind, overChances: isOver)
         day = GlowLook(MapLook.pale, sheet.kind, overChances: isOver)
     }
@@ -303,7 +307,7 @@ final class GlowPainter {
         let now: Double = self.now
         let pulses: Bool = self.pulses && now < stillFrom
         for plate in plates {
-            let frame = GlowFrame(view, look: plate.look(look))
+            let frame = GlowFrame(view, look: plate.look(look), calm: plate.sheet.calm)
             if frame.hasLight, pulses || plate.held != view || plate.heldLook != look {
                 let canvas: GlowCanvas = canvases[plate.sheet.kind] ?? GlowCanvas()
                 canvases[plate.sheet.kind] = canvas
@@ -327,10 +331,13 @@ final class GlowPainter {
         }
         var place: GlowPlace = frame.gathered(now: now, pulses: pulses)
         var light: GlowLight = frame.light
+        var few: GlowFew = frame.few
         gathering.setRenderPipelineState(works.light)
         gathering.setVertexBuffer(plate.lights, offset: 0, index: 0)
         gathering.setVertexBytes(&place, length: MemoryLayout<GlowPlace>.stride, index: 1)
         gathering.setVertexBytes(&light, length: MemoryLayout<GlowLight>.stride, index: 2)
+        gathering.setVertexBuffer(plate.few, offset: 0, index: 3)
+        gathering.setVertexBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 4)
         gathering.setFragmentBytes(&light, length: MemoryLayout<GlowLight>.stride, index: 0)
         gathering.drawPrimitives(type: .point, vertexStart: 0, vertexCount: plate.sheet.count)
         gathering.endEncoding()
@@ -474,14 +481,22 @@ final class GlowPainter {
                     encoder.setVertexBytes(&laying, length: MemoryLayout<GlowLaying>.stride, index: 3)
                     encoder.setVertexTexture(cores, index: 0)
                     encoder.setVertexTexture(spread, index: 1)
+                    encoder.setVertexBuffer(plate.few, offset: 0, index: 4)
                     encoder.setFragmentBytes(&lone, length: MemoryLayout<GlowMarks>.stride, index: 0)
-                    pass.each(plate, frame, works.lone)
+                    // The white rims of a group's dots first, so that none of them cuts into the dot beside it.
+                    for var few in plate.sheet.hasFew ? [frame.fewRims, frame.few] : [frame.few] {
+                        encoder.setVertexBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 5)
+                        encoder.setFragmentBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 1)
+                        pass.each(plate, frame, works.lone)
+                    }
                 }
             }
             if frame.hasMarks {
                 var marks: GlowMarks = frame.marks
+                var few: GlowFew = frame.few
                 encoder.setVertexBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 2)
                 encoder.setFragmentBytes(&marks, length: MemoryLayout<GlowMarks>.stride, index: 0)
+                encoder.setFragmentBytes(&few, length: MemoryLayout<GlowFew>.stride, index: 1)
                 pass.each(plate, frame, works.mark)
             }
         }
