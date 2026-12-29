@@ -25,7 +25,7 @@ ROWS: Final = {
     "The check of the levels of Dec 22": "on",
     "Where an extreme cold warning day starts": "on",
     "Each district's own part": "shadow",
-    "Each district's own history": "off",
+    "Each district's own history": "on",
     "A state's own level, for the first alert day of a storm": "off",
     "The older learner": "on",
     "Wind alerts": "off",

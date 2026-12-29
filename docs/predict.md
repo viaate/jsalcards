@@ -33,7 +33,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Where an extreme cold warning day starts ("Where an extreme cold warning day starts") | on: 80% where such days are rare, 9% where the place gets many and in North Dakota, a line between. One line takes it back (`cold_start.serve: "off"`) | 100 known district-days on true first days in one state (none yet). Under 30% with no school where we said 50% or more, or over 70% where we said 30% or less, and that state's start is set by hand the same day | the lead, by the line `cold start:` of `predict learn` | each school day with a cold warning, Jan 4 to Mar 31, 2027 |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
-| Each district's own history ("Each district's own history") | off: the file and the strengths are in place and no chance reads them. One line turns it on and off (`own_part.serve`) | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
+| Each district's own history ("Each district's own history") | on: it moves the snow and ice alert days from Mon Jan 4, 2027 on, a raise at half strength, the rest at a half or a quarter. Taking it back is a revert of its commit | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
 | A state's own level, for the first alert day of a storm ("A state's own level") | off. One line turns it on and off (`own_part.state_level`) | Nothing for Ohio's advisories and for North Dakota's advisories and warnings, whose check says better. Every other state and class: a check that says so | the lead | none set |
 | The older learner ("The model learns on its own") | on, nothing swapped in yet | 100 storm district-days to hold out (32, all of Dec 14 to 17), on 3 storm days in 2 states and at most half the live days, then no worse there than the model served now | its own check, in every predict run | none set |
 | Wind alerts ("The G-W1 wind screen") | off, recorded only | 300 windy rows (27), on 30 dates (6), with 5 dates each in 3 regions (0); counted Nov 29, 2026 | the screen; a rule is written only if it passes | June 2027 |
@@ -3144,14 +3144,15 @@ the limit), `test_cold_days.py` (runs, proof, holidays, what teaches, the stop r
 `extcold` story. `test_why_steps.py` holds every number the site's two pages name to `cold_start`;
 `forecast-detail.test.ts`, `steps.test.ts` and `copy-chance.test.ts` hold the reader and the words.
 
-## Each district's own history (Dec 26, 2026: built, switched off)
+## Each district's own history (built Dec 26, 2026; on from Jan 4, 2027)
 
 **What it is.** On the very same mornings some districts have no school more often than the
 districts around them, and some less often. From a state's own school records one number is worked
 out for each district, and it moves the district's chance a little on snow and ice alert days: up
 where it has no school more often than its neighbors, down where it has less often. The district's
-state as a whole stays where it was. **It is off** (`own_part.serve: 0.0`): the file and the
-strengths are in place, no chance reads them, and every public byte is what it was without it.
+state as a whole stays where it was. **It is on** (`own_part.serve: 1.0`) from the school day of
+Jan 4, 2027 on, at the strengths below. With `serve: 0.0` no chance reads the file, and every public
+byte is what it was without it.
 
 The code is `pipeline/snowlight/predict/own_part.py` (the file, the bounds, the balance),
 `own_winter.py` (this winter's storms) and the hook in `serve.py` (`_with_parts`, `served_from`).
@@ -3203,7 +3204,7 @@ On a school day Missouri's record does not count (Jan 18, 2027 is one), its dist
 class level as in the other states, but without the part, and the page has no row on it. The other
 states keep theirs that day.
 
-**This winter's days** come in every night once the switch is on, from the labels of
+**This winter's days** come in every night while the switch is on, from the labels of
 `predictions/learn.json`, for the mornings from Jan 4, 2027 on. Only proven days count (half of the
 schools or more had no school; or the list was read whole that morning and named almost none of
 them), a storm counts only when it is over, and a part moves at most half a unit a night, about 3
@@ -3228,8 +3229,8 @@ what it is without the part.
   level's) that the forecast moves needs one thing more: the last file has to show that the advisory
   and the warning level both held, on a day of a district with no number. Without that it says
   nothing in that one file.
-- **The fair board** starts anew after `own_part.a_changed` (docs/competitor.md), the last day before
-  the chances changed: when the part comes on, and again when it is taken back.
+- **The fair board** starts anew after `own_part.a_changed`, Jan 3, 2027 (docs/competitor.md), the last
+  day before the part came on, and again when it is taken back.
 
 What the part adds to each district's day, in points, stands in the standing file (`history`), and the
 page says it in a row of its own ("The why, step by step", below). `latest.json` keeps its form.
@@ -3345,13 +3346,13 @@ Dec 27, 2026, before any of those days:
 
 1. **Done:** the files are in `pipeline/data/records/own/`, their hashes in `own_part.sha256` and
    `own_part.levels_sha256`, the strengths in `up`, `down` and `warnings` (a state's own number under
-   `states`). With `serve: 0.0` nothing moves. A hash is of the text, not of the packed file. A wrong
-   one would only show as a warning in the log, so a test reads every file the config pins
-   (`test_own_part.py`).
-2. `serve: 1.0` and `a_changed` (the day before the first day served with it) switch it on. The first
-   chance of a school day is kept for good at 8:07 PM the evening before, on each time zone's clock, so
-   the new run has to be going by then: for Mon Jan 4, 2027 the last push is at 00:50Z that day, and
-   only with a forced hand-over. Is it later, `a_changed` moves a day with it, in the same commit.
+   `states`). A hash is of the text, not of the packed file. A wrong one would only show as a warning in
+   the log, so a test reads every file the config pins (`test_own_part.py`).
+2. **Done:** `serve: 1.0` and `a_changed: 2027-01-03` (the day before the first day served with it)
+   switch it on. The first chance of a school day is kept for good at 8:07 PM the evening before, on
+   each time zone's clock, so the new run has to be going by then: for Mon Jan 4, 2027 the last push is
+   at 00:50Z that day, and only with a forced hand-over. Is it later, `a_changed` moves a day with it,
+   in the same commit.
 3. **Look at the public file**, since a run that is still going gives no log:
    `predictions/standing/<stamp>.json`, the stamp in `latest.json`. Its field `history` has one row
    for each district that moves, in points. No row: the pass took the part out itself, because a
@@ -3825,10 +3826,11 @@ rule (no school at half the eligible schools closed or remote for the weather or
 given; else a late start at half delayed; school only when a whole morning list shows at most 1
 in 10 lit; any other day left out). The lists were kept mostly on storm mornings, so the note's
 fold gives the sums across all districts (`record_sum`) and never calls a count how often a
-district closes. Nothing served weighs a district's own record by itself while "Each district's own
-history" (above) is off, and the note says so first.
+district closes. What weighs a district's own record in an alert day's chance is "Each district's own
+history" (above). It reads the states' own school records and this winter's proven days, never these
+sums.
 
-**Each district's own history** (`history`, off while that switch is off): one row for every district
+**Each district's own history** (`history`, there while that switch is on): one row for every district
 whose part moves a day by a point or more, `[district, advisory, advisory the day after, storm
 warning, storm warning the day after, another warning, another warning the day after, advisory start,
 warning start]`. The first six are in the points the pass publishes, before the forecast. They are
