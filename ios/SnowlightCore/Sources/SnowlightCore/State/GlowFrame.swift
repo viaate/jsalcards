@@ -28,6 +28,13 @@ public struct GlowView: Equatable, Sendable {
 
 /// The colors a look draws one sheet of lights with, and what else of it hangs on the look.
 public struct GlowLook: Equatable, Sendable {
+    /// Each color's light and the brightest it gets, where few are lit: far out, and close in (`GlowFrame.pointsByNight`).
+    struct Few: Equatable, Sendable {
+        let lights: [SIMD3<Double>]
+        let most: SIMD4<Double>
+        let mostClose: SIMD4<Double>
+    }
+
     /// By day the light lies on the map in flat steps; by night it is added to the map.
     public let isFlat: Bool
     /// Whether it is laid over the lights of the chances, which it then hides.
@@ -39,6 +46,10 @@ public struct GlowLook: Equatable, Sendable {
     let lights: [SIMD3<Double>]
     /// The brightest each color's light gets, however many lights add up.
     let most: SIMD4<Float>
+    /// The same two where a map has few of tomorrow's chances, by night; nil for all else (`GlowFrame.light(of:)`).
+    let few: Few?
+    /// The chances' teal at a luminance of 1, for the highest step where its light is dim, by night; nil for all else.
+    let deep: SIMD3<Double>?
     let tones: [Double]
     let outline: GlowColor
     let outlineWidth: Double
@@ -62,6 +73,7 @@ public struct GlowLook: Equatable, Sendable {
             colors = own.status.map { GlowColor($0) }
             lights = colors.map { $0.light }
             most = SIMD4(repeating: Float(GlowNumbers.peak))
+            (few, deep) = (nil, nil)
             // Laid on thin over the chances' own color, a status' would not be told.
             tones = overChances ? GlowLook.overTones : GlowNumbers.tones
             // By day the site's steps fall where the night's light would, whatever its lines' color.
@@ -79,6 +91,13 @@ public struct GlowLook: Equatable, Sendable {
             // By day a light's strength only says how far its step reaches, so there all have a closed school's.
             lights = own.isFlat ? colors.map { _ in GlowColor(own.status[0]).light } : [2 * colors[0].light] + colors[1...].map { $0.light }
             most = SIMD4(0.2, 0.5, Float(GlowNumbers.peak), Float(GlowNumbers.peak))
+            // The middle step's color is the deepest of the three. The other two are grayer, for words and soft fills.
+            let teal = steps[1].light / steps[1].luminance
+            deep = own.isFlat ? nil : teal
+            few = own.isFlat ? nil : Few(
+                lights: [4.2 * steps[0].luminance * teal, 1.05 * steps[1].light, 0.95 * steps[2].light, 0.95 * steps[2].light],
+                most: SIMD4(0.1, 0.2, 0.52, 0.52), mostClose: SIMD4(0.15, 0.25, 0.52, 0.52)
+            )
             // By day the color itself says the step, and a pale one laid on thin would not be seen.
             tones = GlowLook.chanceTones
             lineGray = own.isFlat ? GlowNumbers.lineGray : own.lineGray / 255
@@ -106,8 +125,10 @@ public struct GlowFrame: Sendable {
     let dense: Double
     /// How far the whole map has few lights and no storm (`GlowSheet.calm`): the app's own, and nought is the site's picture.
     let calm: Double
+    /// How few the chances are that this light is laid over (`GlowSheet.hides`): the app's own.
+    let hides: Double
 
-    public init(_ view: GlowView, look: GlowLook, calm: Double = 0) {
+    public init(_ view: GlowView, look: GlowLook, calm: Double = 0, hides: Double = 0) {
         let room = view.size + 2 * GlowNumbers.margin
         let target = min(
             GlowNumbers.resolution,
@@ -117,6 +138,7 @@ public struct GlowFrame: Sendable {
         self.view = view
         self.look = look
         self.calm = calm
+        self.hides = hides
         self.target = target
         style = GlowStyle(zoom: view.zoom, lineGray: look.lineGray, target: target)
         width = max(1, Int((room.x * target).rounded(.up)))
@@ -243,9 +265,6 @@ public struct GlowFrame: Sendable {
         func color(_ at: Int) -> GlowColor {
             return look.colors[at]
         }
-        func light(_ at: Int) -> SIMD4<Float> {
-            return SIMD4(SIMD3<Float>(look.lights[at]), look.most[at])
-        }
         func display(_ of: GlowColor) -> SIMD4<Float> {
             return SIMD4(SIMD3<Float>(of.display), 1)
         }
@@ -259,12 +278,13 @@ public struct GlowFrame: Sendable {
             dense: SIMD4(look.isFlat ? 0 : Float(dense), Float(GlowNumbers.denseCap), Float(max(lone, 1e-6)), Float(max(style.fieldPeak, 1e-6))),
             gate: SIMD4(Float(GlowNumbers.denseGate.from), Float(GlowNumbers.denseGate.to), Float(GlowNumbers.denseField.from), Float(GlowNumbers.denseField.to)),
             reach: SIMD4(Float(far / Double(width)), Float(far / Double(height)), Float(look.outlineWidth * view.ratio), Float(1 - style.glyphOpacity)),
-            light0: light(0), light1: light(1), light2: light(2), light3: light(3),
+            light0: light(of: 0), light1: light(of: 1), light2: light(of: 2), light3: light(of: 3),
             color0: display(color(0)), color1: display(color(1)), color2: display(color(2)), color3: display(color(3)),
-            steps: SIMD4(Float(GlowNumbers.steps[0]), Float(GlowNumbers.steps[1]), Float(GlowNumbers.steps[2]), 0),
+            steps: SIMD4(Float(GlowNumbers.steps[0]), Float(GlowNumbers.steps[1]), Float(GlowNumbers.steps[2]), hiding),
             tones: SIMD4(Float(look.tones[0]), Float(look.tones[1]), Float(look.tones[2]), 0),
             outline: display(look.outline),
-            beyond0: ground(0), beyond1: ground(1)
+            beyond0: ground(0), beyond1: ground(1),
+            deep: deep
         )
     }
 
@@ -348,7 +368,8 @@ public struct GlowPass: Equatable, Sendable {
     let floor: SIMD4<Float>
 }
 
-/// The light laid over the map.
+/// The light laid over the map. The app's own are `steps.w`, how much more of the chances what is posted hides, and `deep`: the highest
+/// chance's teal where it is dim, and how many times brighter it is there; nought for all else.
 public struct GlowLaying: Equatable, Sendable {
     let place: SIMD4<Float>
     let bloom: SIMD4<Float>
@@ -368,6 +389,7 @@ public struct GlowLaying: Equatable, Sendable {
     let outline: SIMD4<Float>
     let beyond0: SIMD4<Float>
     let beyond1: SIMD4<Float>
+    let deep: SIMD4<Float>
 }
 
 /// The schools' marks: radius, opacity, ring's width and ink's; whether they are all round, and the radius as a share of the
