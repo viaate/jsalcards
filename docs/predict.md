@@ -3013,8 +3013,9 @@ without one (most are charter districts) takes its county's: with those Minnesot
   which nobody closes, 78%, 62% and 24% where a fifth close, and 81%, 90% and 99% where nine in ten do.
   What a cold day was served with is kept beside its label, in `reads/cold/<day>.json` (private: it names
   districts).
-- *The trial (C)* puts no step on a day that starts here. It is scored on them as on any other day, with
-  the class level it read (`earlier_levels.cold`, still 10%). Nothing of its fits or scores moved.
+- *The trial (C)* puts no step on a day that starts here, so on it C is A: both sides of its board get the
+  same chance, and where such a day starts moves neither ahead. Its fits still learn from these days, with
+  the A they read before (`earlier_levels.cold`, still 10%).
 - *Not moved:* Missouri, on any kind of day; every day with no alert; the limits on days with no alert;
   the level of an advisory or a warning; the outlook's shadow, but for its cold days.
 

@@ -1108,7 +1108,9 @@ the issue, as any C that does not compute. The C file gains a `pass` block with 
   missing or under 20; every row with no in-season fit), or over the key bound; and a gate under
   the job's own settings (`least`'s days or effective count lower, or its key bound higher; each leg
 is the pass's own predicate, so a count, key or bound that is not a number fails it). A held
-  row's C is still compared with `c_job`; with no step it is no fault. The pass's other verdicts
+  row's C is still compared with `c_job`; with no step it is no fault. A day that starts at the cold
+  start (docs/predict.md, "Where an extreme cold warning day starts") is read the same way: no step
+  is expected there, and one is a fault. The pass's other verdicts
   (each state's own clauses, `district_max`) need its serving model, so the job carries them for
   the board and never trusts them for scoring.
 
@@ -1120,7 +1122,9 @@ winter, by its `through`: the pass refuses a switch of another winter) scores wh
 showed on every row, whatever its record says or if it is missing (a 404, a record that does not
 read, a record of another file, one that says A): the step's C where it has one, else A, held rows
 included. Before a switch nothing changes: `c_job`, so the rule is still earned on the whole
-country's C, as locked. A switch state that does not read makes no C file that run (the backfill
+country's C, as locked. One kind of day scores A on both sides, before a switch as after one: a day
+that starts at the cold start, where no pass shows C. Its `c_job` and `a_read` are kept, so the fits
+learn from it as before. A switch state that does not read makes no C file that run (the backfill
 makes it next run). The `pass` block of a schema-2 record also counts its `held` rows and gives
 each state's `[active, held at A, held inside a serving state, the pass's verdict]` (`states`). The score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s
 `parity` and in the scoreboard's `parity` with their counts, causes and the newest faults' rows,

@@ -77,7 +77,8 @@ AFTER_HIGH: Final = "after_high"
 day held up by it where it names an alert or a weather."""
 COLD_START: Final = "cold_start"
 """The base of a cold warning day that starts by ``config/predict.yaml`` ``cold_start``: a day of
-its class as it was on the class's level, so C applies to it as before (it reads its own A)."""
+its class as it was on the class's level, so C learns from it as before (it reads its own A). No
+pass shows C on it, so it is scored as A on both sides."""
 EVENING_UTC: Final = time(3, 0)
 MORNING_UTC: Final = time(11, 0)
 JULY: Final = 7

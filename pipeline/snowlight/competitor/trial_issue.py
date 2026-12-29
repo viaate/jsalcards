@@ -100,9 +100,15 @@ def class_of(entry: Mapping[str, Any], *, warning: bool) -> str:
     ``advisory``."""
     base = entry["why"]["base"]
     named = (base.get("kind"), base.get("weather"), base.get("alert"))
-    if named[0] == "cold_start" or named[1] == "cold" or named[2] == "extreme_cold_warning":
+    if named[0] == trial.COLD_START or named[1] == "cold" or named[2] == "extreme_cold_warning":
         return "cold"
     return "warning" if warning else "advisory"
+
+
+def starts_cold(entry: Mapping[str, Any]) -> bool:
+    """Whether a published day starts at the cold start (docs/predict.md, "Where an extreme cold
+    warning day starts"). No pass puts C's step on such a day, so what C shows there is A."""
+    return bool(entry["why"]["base"].get("kind") == trial.COLD_START)
 
 
 class TrialFileError(ValueError):
@@ -883,8 +889,8 @@ def _step_faults(
     record: PassRecord, entries: Mapping[int, Mapping[str, Any]], lined: set[int]
 ) -> list[dict[str, Any]]:
     """The file's steps against its record (no blend read): where it says C was served, a step
-    on a held district, a served C with no step, or a step that is not the record's C; where it
-    says A, any step."""
+    on a held district or on a day that starts at the cold start, a served C with no step, or a
+    step that is not the record's C; where it says A, any step."""
     faults: list[dict[str, Any]] = []
     if record.served != "C":
         return [{"why": "a step on a file the record says served A"}] if lined else []
@@ -896,6 +902,9 @@ def _step_faults(
         if k in record.held:
             if step != 0:
                 faults.append({"k": k, "a": a, "c": c, "why": "a step on a held district"})
+        elif starts_cold(entry):
+            if step != 0:
+                faults.append({"k": k, "a": a, "c": c, "why": "a step on a cold start day"})
         elif c != a and step == 0:
             faults.append({"k": k, "a": a, "c": c, "why": "a served C with no step"})
         elif step != 0 and round(float(entry["p_no_school"]) * 100) != c:
@@ -1061,7 +1070,8 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
     any_served = False
     # Made while the job's own switch state said C (stage 3, DECISIONS3): every row scores what
     # the file showed (C with its step, A where it was held or not stepped), whatever the record
-    # says or if it is missing; before a switch, nothing changes (C the job computes).
+    # says or if it is missing; before a switch, C the job computes. A day that starts at the cold
+    # start scores what the file showed on either side of a switch: no pass steps it.
     under_c = switched_at(setup.history, made, day)
     for (k, act, leaid, state, s, i, w), cj in zip(keep, c_job.tolist(), strict=True):
         shown = round(float(entries[k]["p_no_school"]) * 100)
@@ -1074,7 +1084,7 @@ def c_file(  # noqa: PLR0913, PLR0917 - the issue, its pair, our file, the place
                 state=state,
                 weight=w,
                 a=round(act.a * 100),
-                c=shown if lined or under_c else seen.get(k, int(cj)),
+                c=shown if lined or under_c or starts_cold(entries[k]) else seen.get(k, int(cj)),
                 c_job=int(cj),
                 snow=round(s * 100),
                 ice=round(i * 1000),

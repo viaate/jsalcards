@@ -912,3 +912,52 @@ def test_a_c_file_s_row_says_the_class_of_the_day_s_alert() -> None:
     broken = json.dumps(body).encode()
     with pytest.raises(trial_issue.TrialFileError, match="the class 'snow'"):
         trial_issue.from_bytes(broken)
+
+
+COLD_BASE = {"kind": "cold_start", "points": 80, "rests": "three_states", "weather": "cold"}
+
+
+def test_a_day_that_starts_at_the_cold_start_scores_a_and_keeps_what_c_learns_from() -> None:
+    # No pass puts C's step on such a day, so neither side of the comparison gains or loses by
+    # where it starts, before a switch as after one. The fit still reads the A of before.
+    world, pair, _found, inputs, cycle = _base()
+    reads = _predictions(p_no_school=0.10, p_delay=0.2)
+    reads["districts"][0]["days"][0]["why"]["base"] = {
+        "kind": "class", "points": 10, "weather": "cold",
+    }  # fmt: skip
+    before = trial_issue.c_file(
+        _setup(), pair, reads, world.directory, _zips(world), inputs, cycle
+    ).rows
+    cold = _predictions(p_no_school=0.80, p_delay=0.1)
+    cold["districts"][0]["days"][0]["why"]["base"] = COLD_BASE
+    alone = _alone(pair, [[r.k, 10] for r in before])
+    switched = replace(_reading(), history=_history("2026-12-06T13:00:00Z"))
+    for setup in (_reading(), switched):
+        made = _check(world, pair, cold, inputs, cycle, alone, setup=setup)
+        assert [(r.klass, r.a, r.c, r.a_read) for r in made.rows] == [("cold", 80, 80, 10)]
+        assert [r.c_job for r in made.rows] == [r.c_job for r in before]
+        assert made.rows[0].c_job != 80
+
+
+def test_a_served_file_s_cold_start_day_has_no_step_and_is_no_fault() -> None:
+    cold = _predictions(p_no_school=0.80, p_delay=0.1)
+    day = cold["districts"][0]["days"][0]
+    day["why"]["base"] = COLD_BASE
+    world = _world(cold)
+    pair, _found, inputs, cycle = _parts(world, Issue.MORNING)
+    plain = trial_issue.c_file(_setup(), pair, cold, world.directory, _zips(world), inputs, cycle)
+    (row,) = plain.rows
+    assert row.c_job != row.a  # C would move it, were it not for where the day starts
+    body = _record(pair, plain, served="C", why="", **_v2())
+
+    def steps() -> list[str]:
+        made = _check(world, pair, cold, inputs, cycle, body)
+        return [f["why"] for f in made.passed["faults"] if "step" in f["why"]]
+
+    assert steps() == []
+    # A step there is a fault, even one that shows the record's C.
+    day["p_no_school"] = row.c_job / 100
+    day["why"]["reasons"] = [
+        {"kind": "trial", "points": row.c_job - row.a, "state": "NY", "days": 1}
+    ]
+    assert steps() == ["a step on a cold start day"]
