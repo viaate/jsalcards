@@ -651,8 +651,8 @@ enum AppWords {
     static let friendsSchoolStays = ShownText("We don’t keep your school with it. The link you send does name it. Up to ten people can be in a group.")
     /// Pending: the same, before one is joined.
     static let friendsSchoolNotKept = ShownText("We don’t keep your school with it.")
-    /// Pending: over the field a person types their name in.
-    static let friendsYourName = ShownText("Your name")
+    /// Pending: over the field a person types what the group calls them in. It asks for no real name.
+    static let friendsNameLabel = ShownText("Nickname")
     /// Pending: the button beside it, for a made-up one.
     static let friendsPickAnother = ShownText("Pick another")
     /// Pending: the line under it.

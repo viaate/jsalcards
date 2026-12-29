@@ -454,7 +454,7 @@ final class CallItTapTests: XCTestCase {
     @MainActor
     private static func nameField(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: XCUIElement.ElementType.any)
-            .matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Your name", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
+            .matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)", "Nickname", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue))
             .firstMatch
     }
 

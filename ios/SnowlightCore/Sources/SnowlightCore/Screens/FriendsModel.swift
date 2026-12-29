@@ -243,8 +243,8 @@ public struct FriendsForm: Equatable, Sendable {
     public let see: ShownText?
     /// Behind the "?" after it, and what VoiceOver calls that: all that is kept, and where.
     public let more: FriendsMore?
-    /// "Your name", over the field.
-    public let yourName: ShownText
+    /// "Nickname", over the field.
+    public let label: ShownText
     /// The letter of the name in the field, with each key.
     public let face: FriendMark
     /// "Frosty Penguin", what is in the field; nil with nothing in it.
@@ -306,7 +306,7 @@ public struct FriendsForm: Equatable, Sendable {
         self.school = school
         self.see = see
         more = stays.map { FriendsMore(name: AppWords.friendsMore, words: [AppWords.friendsSee, $0]) }
-        yourName = AppWords.friendsYourName
+        label = AppWords.friendsNameLabel
         name = FriendsLines.name(face)
         given = FriendGiven(FriendsLines.name(face.given))
         self.face = FriendMark(letter: FriendsLines.letter(face), color: FriendColors.color(face.color), side: nil, isMe: false)

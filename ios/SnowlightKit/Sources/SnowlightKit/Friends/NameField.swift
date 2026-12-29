@@ -36,7 +36,7 @@ struct NameField: View {
                     .foregroundStyle(Color.token(.ink4))
                     .accessibilityHidden(true)
             }
-            NameText(name: form.yourName, size: size, isUntouched: isUntouched, query: $query, letters: $query.typed, isTyping: $isTyping)
+            NameText(label: form.label, size: size, isUntouched: isUntouched, query: $query, letters: $query.typed, isTyping: $isTyping)
         }
         .typeStyle(.counts)
     }
@@ -44,7 +44,7 @@ struct NameField: View {
 
 private struct NameText: UIViewRepresentable {
     /// What VoiceOver calls the field.
-    let name: ShownText
+    let label: ShownText
     let size: CGFloat
     let isUntouched: Bool
     @Binding var query: SearchQuery
@@ -76,7 +76,7 @@ private struct NameText: UIViewRepresentable {
         view.returnKeyType = UIReturnKeyType.done
         // A long press on a chosen name is for Paste, and lifts nothing out of the field.
         view.textDragInteraction?.isEnabled = false
-        giveVoiceOverLabel(to: view, from: name)
+        giveVoiceOverLabel(to: view, from: label)
         return view
     }
 

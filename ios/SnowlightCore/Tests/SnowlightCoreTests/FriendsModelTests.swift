@@ -318,7 +318,7 @@ final class FriendsModelTests: XCTestCase {
         let form = FriendsForm(changing: face, problem: nil)
         XCTAssertEqual(
             shownTexts(in: form).map { $0.drawnString },
-            ["Change name", "Your name", "M", "Merry Badger", "Pick another", "Use a nickname, not your full name.", "Save", "Not now"]
+            ["Change name", "Nickname", "M", "Merry Badger", "Pick another", "Use a nickname, not your full name.", "Save", "Not now"]
         )
         XCTAssertTrue(form.canGo)
         let said: [(FriendsProblem, String)] = [

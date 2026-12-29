@@ -304,7 +304,7 @@ pending	proposed by lane real-join, Dec 27, 2026: friends in Call it: for a pers
 pending	proposed by lane friend-names, Dec 28, 2026: friends in Call it: before anything is sent	Your friends will see your name, your pick, your streak and your flakes. We keep them on our server until you leave or the school year ends.
 pending	proposed by lane real-join, Dec 27, 2026: friends in Call it: the same, before a group is made	We don’t keep your school with it. The link you send does name it. Up to ten people can be in a group.
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the same, before one is joined	We don’t keep your school with it.
-pending	proposed by lane friend-names, Dec 28, 2026: friends in Call it: over the field a person types their name in	Your name
+approved	the lead, Dec 29, 2026, in the brief of the joined app: friends in Call it: over the field a person types what the group calls them in	Nickname
 pending	proposed by lane friend-names, Dec 28, 2026: friends in Call it: under that field	Use a nickname, not your full name.
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button beside that field, for a made-up name	Pick another
 pending	proposed by lane real-friends, Dec 26, 2026: friends in Call it: the button	Make a group

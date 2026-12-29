@@ -338,7 +338,7 @@ struct FriendsFormView: View {
             FriendLetter(mark: form.face, size: 44, ground: Color.token(.fill))
             WordsAndValue(alignment: VerticalAlignment.center) {
                 VStack(alignment: .leading, spacing: 1) {
-                    ShownLabel(form.yourName)
+                    ShownLabel(form.label)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
                         .accessibilityHidden(true)
