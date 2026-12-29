@@ -447,7 +447,14 @@ describe('the door', () => {
   });
 
   it('answers a bad question with how to ask', async () => {
-    for (const bad of ['q=h&state=mi', 'q=pine&state=zz', 'state=mi', 'q=pine&state=michigann']) {
+    const long = `q=pine&state=${'m'.repeat(41)}`;
+    for (const bad of [
+      long,
+      'q=h&state=mi',
+      'q=pine&state=zz',
+      'state=mi',
+      'q=pine&state=michigann',
+    ]) {
       const r = await search(bad);
       assert.equal(r.status, 400, bad);
       assert.equal(r.body.error, 'bad_request');

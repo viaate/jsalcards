@@ -24,6 +24,8 @@ import { plainGrades } from './open/find';
 import { Reader, chancesOf, closingsOf, readPlaces, type Placed } from './open/source';
 import { isOutside, zoneOf } from './open/zones';
 
+/** The longest a state's name is read. */
+const STATE_MOST = 40;
 /** The most schools and districts one answer tells of. */
 export const MATCHES = 8;
 /** The most parts of the forecast one answer reads: 80 KB each, over a millisecond of the ten. */
@@ -461,5 +463,6 @@ export async function ask(
 /** A state by its two letters or its name; null for none given, undefined for no such state. */
 export function stateGiven(value: string | null): string | null | undefined {
   if (value === null || value.trim() === '') return null;
+  if (value.length > STATE_MOST) return undefined;
   return stateNamed(value) ?? undefined;
 }
