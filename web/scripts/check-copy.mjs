@@ -284,6 +284,9 @@ export const PROPER_NOUNS = new Set([
   // A state whose list bears out the starts raised this winter (src/copy-how.ts), as Rhode Island
   // does (WHOLE_NAMES).
   'Ohio',
+  // With Ohio and Missouri, the states whose schools' own cold warning days set the start of such a
+  // day where they are rare (src/copy-chance.ts, src/copy-how.ts).
+  'Illinois',
   // The two states the How page's test step says it does not cover (src/copy-how.ts, stage 2).
   'Alaska',
   'Hawaii',
@@ -310,11 +313,11 @@ export const IOS_NAMES = [
 
 /**
  * Names that keep their capitals only as the whole name: the agency whose forecast the chance's
- * forecast step reads, named apart from the test step's (DECISIONS2 12), and the state whose
- * districts' calendars the How page names (src/copy-how.ts). "Weather", "Service" or "Island"
- * alone is still Title Case.
+ * forecast step reads, named apart from the test step's (DECISIONS2 12), and the two states whose
+ * districts' calendars the How page names (src/copy-how.ts; North Dakota's the panel's cold warning
+ * days too). "Weather", "Service", "Island" or "North" alone is still Title Case.
  */
-export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island'];
+export const WHOLE_NAMES = ['National Weather Service', 'Rhode Island', 'North Dakota'];
 
 // Whole words by Unicode letters and digits, not just ASCII \b.
 const BEFORE = '(?<![\\p{L}\\p{N}_])';

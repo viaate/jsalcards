@@ -2519,11 +2519,11 @@ give tomorrow's chance and nothing about why.
 
 **What the site says.** The How page says that the two starts were raised this winter, from 10% to
 25% and from 45% to 57%, and why: Missouri's list, Ohio's list behind both, Rhode Island's behind
-the warning start only, with its 12% of advisory days beside it. It is the one exception to that
-page's rule of naming no number that moves: it says what we did, so it stays true when live storms
+the warning start only, with its 12% of advisory days beside it. With the starts of a cold warning day
+("Where an extreme cold warning day starts") it is the only exception to that page's rule of naming no number that moves: it says what we did, so it stays true when live storms
 move the starts after, and `test_why_steps.py` holds both numbers to `live_score.prior`. The page
 also says that the limit on a day with no alert and the test step still work from the starts before
-the raise, and says of the class order only what the forecast does (it never lifts an advisory day
+this winter's changes, and says of the class order only what the forecast does (it never lifts an advisory day
 above a storm warning day), since the district above keeps 29% whatever the forecast. The panel's
 line where a kind of day has no usual snow (the why's `fc` 8 or 9) now says that there is no usual
 snow to compare with, where it said there were no past forecasts: with `fc` 9 there are some, but
@@ -3023,12 +3023,33 @@ number stands on (`three_states`, `between`, `often`, `own` for North Dakota its
 set by hand); `run`, the cold days in a row with school held; `after`, no school the day before; `felt`
 where the start does not count in full (`part`, `none`, `unread`); and the day's `weather`, or the
 stronger `alert` beside it. Every other field is as it was, and the kind is new so that a reader from
-before it shows the chance and says nothing of where it starts: `web/src/data/forecast-detail.ts` and the
-iPhone app's reader both leave a base they do not know out. A chance that changed only because of the new
-rule gets no "Up from".
+before it shows the chance and says nothing of where it starts: the iPhone app's reader leaves a base it
+does not know out. A chance that changed only because of the new rule gets no "Up from".
+
+**What the site says.** `web/src/data/forecast-detail.ts` reads the base, and leaves the whole reason out
+where it does not know one of its values. The panel (`coldView` in `web/src/app/steps.ts`, the words in
+`web/src/copy-chance.ts`) then says the cold warning, one sentence of where the number comes from, and how
+many such days the place gets a winter (from the standing file; without it, only that they are rare or
+common):
+
+| `rests` | The sentence beside the number |
+|---|---|
+| `three_states` | "We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this." |
+| `between` | "We don't know yet how often schools close on such days here." |
+| `often` | "Schools in North Dakota get many of them and rarely close for one." |
+| `own` | "Schools in North Dakota rarely close for one." |
+| `winter` | "We set this start by what schools in this state did this winter." |
+
+A day after a day off says the share after a closing ("more than 9 in 10"), a run of cold days says how
+many of them had school, and a morning that will not feel that cold, or was not read, says that instead.
+A start this winter's days or the limit on days off moved by more than 5 points says that it is lower or
+higher than the share right before it. The How page has a section of its own, "Cold warning days", with
+the 80%, the 9%, the span the 80% could be in (65% to 90%), and what nobody has counted.
 
 "Districts like yours close on 8 in 10 such days" may be said of no place that has no record of its own.
 What is true: in Illinois, Ohio and Missouri, schools closed or went remote on about 8 in 10 such days.
+Where the file says that a cold warning is over (`why.alert_over`), only the cold warning is said to be:
+the file does not tell whether a stronger alert beside it is.
 
 **The switch.** `cold_start.serve: "off"` puts everything back: every cold day starts at its class level
 again, and the served file is the same byte for byte as from the code before
@@ -3060,7 +3081,8 @@ was. `serve.capped_most`, the number of districts held at 6 closings a winter pa
 **What holds it.** `test_cold_start.py` (the line and its edges, the switch, two alerts, private schools,
 the limit), `test_cold_days.py` (runs, proof, holidays, what teaches, the stop rule),
 `test_levels_check.py` and `test_trial_parity.py` (the class of each row), and the storm drill's
-`extcold` story.
+`extcold` story. `test_why_steps.py` holds every number the site's two pages name to `cold_start`;
+`forecast-detail.test.ts`, `steps.test.ts` and `copy-chance.test.ts` hold the reader and the words.
 
 ## The bus hour timing term (predict-next BUS-TIMING; off since TIMING-AUTO: the live switch's on arm)
 

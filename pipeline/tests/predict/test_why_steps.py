@@ -743,7 +743,7 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
         (adjust.chill_from, "Each degree under {} degrees at 7 AM adds a bit"),
         (zero_at, "down to {} degrees."),
         (adjust.ice_snow * 0.1, "Each 0.1 inch of ice counts like {} of snow."),
-        (plausible.district_max, "add up to more than {} days off a winter"),
+        (plausible.district_max, "add up to more than about {} days off a winter"),
         (plausible.district_max, "would take a district over {}, it is left out there"),
     ):  # fmt: skip
         shown = f"{round(setting, 6):g}"
@@ -757,25 +757,77 @@ def test_the_rule_numbers_the_steps_state_are_the_config_s() -> None:
 
 
 STARTS_RAISED = (
-    "This winter we raised two of the starts. The one for a winter advisory day went from 10% to"
-    " {advisory:.0f}%. The one for a storm warning day went from 45% to {warning:.0f}%."
+    "This winter we raised two of the storm starts. The one for a winter advisory day went from 10%"
+    " to {advisory:.0f}%. The one for a storm warning day went from 45% to {warning:.0f}%."
 )
 """The How page's words on the two starts raised on Dec 22, 2026 (live_score.prior)."""
 START_FROM_LISTS = "The start for a cold warning day still comes from them."
-"""The How page's words on the one start the closing lists still set."""
+"""What the How page said while the closing lists set the cold warning day's start too."""
+COLD_STARTS = (
+    "Where they are rare, the first day of a cold spell starts at {rare:.0f}%. Rare means up to"
+    " {rare_days:.0f} school days in 10 winters. Where they come on {often_from:g} or more school"
+    " days a winter, it starts at {often:.0f}%.",
+    "If school was off the day before, it starts higher, at up to {rare_after:.0f}%.",
+    "At {full:g} degrees below zero or colder, the start counts in full. At {none:g} degrees or"
+    " warmer, it does not count.",
+    "Every district in North Dakota starts there.",
+    "In between, we don\u2019t know yet how often schools close.",
+    "Earlier this winter, these days started at about {before:.0f}% in most places.",
+)
+"""The How page's words on where a cold warning day starts (``cold_start``)."""
 
 
 def test_the_how_page_says_the_starts_the_config_holds() -> None:
     """The one exception to the page's rule that no number that moves with the data is written on
     it: what the advisory and warning starts were raised from and to this winter. The new ones are
     the config's (``live_score.prior``), so the words never ship without the levels, and a later
-    change of either fails here until the page says it. The cold start is still the closing
-    lists' own (10%, corrected for how they were picked)."""
+    change of either fails here until the page says it. The cold start is the closing lists' own
+    (10%, corrected for how they were picked) only while ``cold_start`` is off."""
     words = (WEB / "copy-how.ts").read_text()
     prior = an.AnchorSettings.of(CONFIG).priors
     target = {klass: 100 * prior[klass].target for klass in CLASSES}
     assert STARTS_RAISED.format(**target) in words
-    assert (START_FROM_LISTS in words) is (round(target["cold"], 6) == 10.0)
+    assert CONFIG.cold_start is not None
+    assert (START_FROM_LISTS in words) is (CONFIG.cold_start.serve != "on")
+
+
+def test_the_how_page_and_the_panel_say_where_a_cold_warning_day_starts() -> None:
+    """Every number the page and the panel give of an extreme cold warning day is ``cold_start``'s
+    own (docs/predict.md, "Where an extreme cold warning day starts"): how often such days come, the
+    two starts and the one after a day off, and the two feels at 7 AM. With the switch off neither
+    may say them."""
+    found = CONFIG.cold_start
+    assert found is not None
+    how, panel = (WEB / "copy-how.ts").read_text(), (WEB / "copy-chance.ts").read_text()
+    often = found.states[found.often]
+    numbers = {
+        "rare_days": 10 * found.rare_until,
+        "often_from": found.often_from,
+        "rare": 100 * found.rare.first,
+        "rare_after": 100 * found.rare.after,
+        "often": 100 * often.first,
+        "full": -found.feels_full,
+        "none": found.feels_none,
+        "before": 100 * an.AnchorSettings.of(CONFIG).priors["cold"].target,
+    }
+    for sentence in COLD_STARTS:
+        said = sentence.format(**numbers)
+        assert (said in how) is (found.serve == "on"), said
+    assert found.often == "nd"  # the page names North Dakota for it
+    assert often.after == often.first  # "a day off alone does not raise the start"
+    assert not found.by_hand  # a state set by hand says so itself (`winter`)
+    for name, number in (
+        ("COLD_FULL", found.feels_full),
+        ("COLD_NONE", found.feels_none),
+        ("COLD_RARE", 100 * found.rare.first),
+        ("COLD_RARE_AFTER", 100 * found.rare.after),
+    ):
+        assert f"const {name} = {number:g};" in panel, name
+    # "about 8 in 10" and "more than 9 in 10" stand beside those two.
+    assert "about 8 in 10 days like this." in panel
+    assert abs(numbers["rare"] - 80) < 5
+    assert "more than 9 in 10 days like this." in panel
+    assert numbers["rare_after"] > 90
 
 
 NEXT_DAY: dict[world.Lent, tuple[str, ...]] = {
