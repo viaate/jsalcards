@@ -2846,16 +2846,16 @@ schools:
   address_checked_on: '2026-12-29'
   geocoded_address: 259 10TH AVE, NEW YORK, NY, 10001
   checked_on: '2026-12-29'
-- id: SN000159
+- id: SN000159  # the campus with its high school; its other campus is at 33 Central Park West in Manhattan
   name: ETHICAL CULTURE FIELDSTON SCHOOL
-  street: 33 CENTRAL PARK W
-  city: NEW YORK
+  street: 3901 FIELDSTON RD
+  city: BRONX
   state: NY
-  zip: '10023'
-  county_fips: '36061'
-  county_name: New York County
-  lat: 40.770798
-  lon: -73.980001
+  zip: '10471'
+  county_fips: '36005'
+  county_name: Bronx County
+  lat: 40.887639
+  lon: -73.906321
   grade_low: PK
   grade_high: '12'
   pss_grade_low: PK
@@ -2867,7 +2867,7 @@ schools:
   address_from: school-site
   address_url: https://www.ecfs.org
   address_checked_on: '2026-12-29'
-  geocoded_address: 33 CENTRAL PARK W, NEW YORK, NY, 10023
+  geocoded_address: 3901 FIELDSTON RD, BRONX, NY, 10471
   checked_on: '2026-12-29'
 - id: SN000160
   name: RIVERDALE COUNTRY SCHOOL
