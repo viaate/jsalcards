@@ -11,6 +11,7 @@ import { answerCopy } from './copy-answer.ts';
 import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
 import { findCopy, pagesCopy } from './copy-pages.ts';
+import { snowDayCopy } from './copy-snow-day.ts';
 
 export const frontLinksCopy = Object.freeze({
   /** To /schools/, the list of every state, its districts and its schools. */
@@ -31,6 +32,8 @@ export const frontLinksCopy = Object.freeze({
   what: aboutCopy.description,
   page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. On weekends and breaks, it says when the next chance shows. Example:',
   pageOne: 'A school’s page',
+  /** To /snow-day-chance/ (copy-snow-day.ts). */
+  chancePage: snowDayCopy.link,
   find: 'To find a school, pick its state, then its district:',
   byName:
     'Apps and other tools can find a school by name at snowlightmap.com/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters. Example:',

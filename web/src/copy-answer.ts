@@ -22,8 +22,11 @@ import { STATES } from './search/states.ts';
 /** The clock the answer tells its time by: most of the country's schools keep it. */
 export const ANSWER_ZONE = 'America/New_York';
 
-/** The most states one sentence names. */
+/** The most states one sentence names, and the most where the sentences would name over NAMED_ALL. */
 const NAMED_MOST = 10;
+const NAMED_FEW = 6;
+/** The names the front page has room for: each has its link, its count or its chance. */
+const NAMED_ALL = 14;
 
 /** The chance, in percent, a state is named over. */
 export const LOW_CHANCE = 5;
@@ -99,12 +102,12 @@ function postedKinds(kinds: readonly StatusKey[]): string {
   return kinds.includes('earlyDismissal') ? 'Remote days or early dismissals' : 'Remote days';
 }
 
-/** What no list says: whoever reads "none found" must know what it leaves out. */
-const LIMITS =
+/** What no list and no chance says: whoever reads "none found" or "5% or less" must know what it leaves out. */
+export const LIMITS =
   'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
 
 /** "Sun, Jan 3, 2027". */
-function dayYear(day: string): string {
+export function dayYear(day: string): string {
   return format.dateTimeFormat('dayFull', 'UTC').format(format.parseLocalDate(day));
 }
 
@@ -155,7 +158,7 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     rows: readonly (readonly [code: string, note: string])[],
     between = '',
   ): Piece[] => {
-    const first = rows.slice(0, NAMED_MOST).map(([code, note]): Piece[] => {
+    const first = rows.slice(0, namedMost).map(([code, note]): Piece[] => {
       const text = STATE_NAMES.get(code) ?? code;
       if (linked.has(code)) return [`${text}${note}`];
       linked.add(code);
@@ -173,6 +176,11 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   const postedIn = new Set(posted.flatMap((each) => each.states.map(([code]) => code)));
   const over =
     chance === null || chance.none ? [] : chance.over.filter(([code]) => !postedIn.has(code));
+  const lists = [...posted.map((each) => each.states.length), over.length];
+  const namedMost =
+    lists.reduce((sum, length) => sum + Math.min(length, NAMED_MOST), 0) > NAMED_ALL
+      ? NAMED_FEW
+      : NAMED_MOST;
   const chanceDays = chance === null || chance.none ? [] : chance.days;
   const chanceFor = (word: string): string => chanceDays.map(named).join(` ${word} `);
   const next = nextChance(today);
@@ -262,7 +270,7 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     );
   }
   // With a state left out of a list, nothing can be said of "every other": it is one of them.
-  if (over.length > NAMED_MOST || posted.some((each) => each.states.length > NAMED_MOST)) {
+  if (lists.some((length) => length > namedMost)) {
     say('For any other state, ', { text: 'open its page', href: '/schools/' }, '.');
   } else if (posted.length === 0) {
     say(`In every other state on the map it is ${LOW}.`);
@@ -277,7 +285,8 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   return trimmed(out);
 }
 
-const LOW = `${String(LOW_CHANCE)}% or less`;
+/** "5% or less". */
+export const LOW = `${String(LOW_CHANCE)}% or less`;
 
 /**
  * When the next chance comes, where there is none now, as the panel says it (copy-chance.ts
@@ -295,6 +304,12 @@ function nextComes(next: ReturnType<typeof nextChance>, today: string, kept: boo
 function trimmed(pieces: readonly Piece[]): Piece[] {
   const last = pieces.at(-1) === ' ' ? pieces.slice(0, -1) : [...pieces];
   return last.filter((piece) => piece !== '');
+}
+
+/** The same for a page that can be read on a later day, by the dates alone (/snow-day-chance/). */
+export function chancesBack(today: string): { readonly said: string; readonly shows: string } {
+  const next = nextChance(today);
+  return { said: nextComes(next, today, true), shows: dayYear(next.shows) };
 }
 
 export const answerFormat = /* @__PURE__ */ Object.freeze({ answer });

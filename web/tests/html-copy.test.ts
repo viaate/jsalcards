@@ -39,8 +39,9 @@ describe('renderHtmlCopy', () => {
     expect(
       [...rendered.matchAll(/<a href="(\/[^"]*)">([^<]*)<\/a>/gu)].map((link) => link.slice(1)),
     ).toEqual([
-      // The map in words (#words): the first for everyone, the rest for a reader that runs no
+      // The map in words (#words): the first two for everyone, the rest for a reader that runs no
       // script (tests/plain-readers.test.ts).
+      ['/snow-day-chance/', 'Snow day chances'],
       ['/schools/', 'Schools by state'],
       ['/schools/ca/hollywood-senior-high-062271003088/', frontLinksCopy.pageOne],
       ['/schools/ca/names/ho.txt', frontLinksCopy.byNameOne],

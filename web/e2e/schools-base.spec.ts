@@ -22,7 +22,11 @@ const FIXTURE = new URL('./fixtures/schools-base.json', import.meta.url);
 
 /** The heading as it is now, and the map in words after everything else on the page. */
 const HEADING = ['h1|||Snowlight', `h1|||Snowlight: ${answerCopy.headline}`] as const;
-const WORDS = [`h2|||${answerCopy.heading}`, `a|||${pagesCopy.schoolsByState}`];
+const WORDS = [
+  `h2|||${answerCopy.heading}`,
+  `a|||${pagesCopy.snowDays}`,
+  `a|||${pagesCopy.schoolsByState}`,
+];
 
 interface SchoolsState {
   layers: string[];

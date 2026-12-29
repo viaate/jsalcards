@@ -170,6 +170,30 @@ describe('the answer in words', () => {
     expect(text).not.toMatch(/nothing|found no|every other/u);
   });
 
+  it('names fewer in each list where three lists together are long, and says nothing of the rest', () => {
+    const of = (from: number, to: number): [string, number][] =>
+      STATES.slice(from, to).map(([code]) => [code, 3]);
+    const chance: AnswerChance = {
+      none: false,
+      days: ['2026-12-09'],
+      over: STATES.slice(20, 27).map(([code]) => [code, [30]]),
+    };
+    const long = said(
+      base({ chance, days: [day('2026-12-08', of(0, 8)), day('2026-12-09', of(10, 18))] }),
+    );
+    expect(long.match(/ and 2 more\./gu)).toHaveLength(2);
+    expect(long).toContain(
+      ' and 1 more: open the state’s page. For any other state, open its page.',
+    );
+    expect(long).not.toMatch(/every other/u);
+    // Fourteen names in all still stand whole.
+    const short = said(
+      base({ days: [day('2026-12-08', of(0, 7)), day('2026-12-09', of(10, 17))] }),
+    );
+    expect(short).not.toMatch(/ more\./u);
+    expect(short).toContain('In every other state on the map');
+  });
+
   it('says nothing of the others, and no chance, where the chances are not known', () => {
     const quiet = said(base({ chance: null }), false);
     expect(quiet).toBe(

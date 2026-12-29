@@ -71,6 +71,7 @@ export function siteOpen(input: SiteOpenInput): boolean {
 /** What a locked build never writes, and an open one always does (robots.txt aside). */
 export const PAGE_PATHS: readonly string[] = [
   'about',
+  'snow-day-chance',
   'schools',
   'districts',
   'sitemaps',

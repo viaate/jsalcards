@@ -93,6 +93,7 @@ describe('the words a plain reader gets', () => {
     [
       ['the front page', () => front, 120, 110],
       ['/about/', () => fileOf('/about/index.html'), 200, 150],
+      ['/snow-day-chance/', () => fileOf('/snow-day-chance/index.html'), 250, 200],
       ['/schools/', () => fileOf('/schools/index.html'), 90, 80],
       ['a state', () => fileOf('/schools/ks/index.html'), 30, 10],
       ['a state’s private schools', () => fileOf('/schools/ks/private/index.html'), 12, 5],
@@ -136,6 +137,7 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     expect(said).toContain('/schools/ids/<first seven digits of the id>.txt');
     const example = schoolPath('CA', 'Hollywood Senior High', EXAMPLE_ID);
     expect(links).toEqual([
+      '/snow-day-chance/',
       '/schools/',
       example,
       namesPath('CA', nameKey('Hollywood Senior High')),
@@ -180,6 +182,7 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     const script = served.querySelector('#words + script')?.textContent ?? '';
     runInNewContext(script, {
       document: served,
+      location: { hash: '' },
       Date: Object.assign((): string => '', { now: () => Date.parse(now), parse: Date.parse }),
     });
     return served.querySelector('#words');

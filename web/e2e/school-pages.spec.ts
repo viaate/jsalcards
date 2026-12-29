@@ -36,6 +36,7 @@ import { answerCopy } from '../src/copy-answer';
 import { aboutCopy } from '../src/copy-about';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { nearCopy, pagesCopy } from '../src/copy-pages';
+import { snowDayCopy } from '../src/copy-snow-day';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import {
@@ -392,6 +393,61 @@ test.describe('the open site', () => {
     await plain.close();
   });
 
+  test('/snow-day-chance/ gives the chances with no script, and its box opens the map without sending what was typed', async ({
+    browser,
+  }) => {
+    const plain = await browser.newContext({ javaScriptEnabled: false });
+    const still = await plain.newPage();
+    await still.goto(`${site}/`);
+    await still.locator('#words').getByRole('link', { name: snowDayCopy.link }).click();
+    await expect(still).toHaveURL(`${site}/snow-day-chance/`);
+    await expect(still.locator('h1')).toHaveText(snowDayCopy.heading);
+    await expect(still.locator('p.answer')).toContainText(/snow day chance/iu);
+    for (const { lines } of [snowDayCopy.how, snowDayCopy.when, snowDayCopy.cannot]) {
+      for (const line of lines) await expect(still.locator('main')).toContainText(line);
+    }
+    for (const width of [320, 393, 1280]) {
+      await still.setViewportSize({ width, height: 700 });
+      const small = await still.evaluate(() => ({
+        over: document.documentElement.scrollWidth - innerWidth,
+        low: [...document.querySelectorAll('a,summary,input,form button')]
+          .filter((one) => one.checkVisibility() && one.getBoundingClientRect().height < 44)
+          .map((one) => one.outerHTML),
+      }));
+      expect(small, String(width)).toEqual({ over: 0, low: [] });
+    }
+    // How the chance is made unfolds with no script, and is out of sight until then.
+    const how = still.getByText('Snowlight gives each school a chance');
+    await expect(how).toBeHidden();
+    await still.getByText(snowDayCopy.how.heading).click();
+    await expect(how).toBeVisible();
+    // The lists lead to it too, and a form sent with no script takes nothing typed with it.
+    for (const list of ['/schools/', '/schools/ks/', '/about/']) {
+      await still.goto(`${site}${list}`);
+      await still.locator('main').getByRole('link', { name: snowDayCopy.link }).click();
+      await expect(still).toHaveURL(`${site}/snow-day-chance/`);
+    }
+    await still.locator('.find input').fill('00000');
+    await still.locator('.find button').click();
+    await expect(still).toHaveURL(/\/\??$/u);
+    await plain.close();
+
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    const asked: string[] = [];
+    page.on('request', (request) => asked.push(request.url()));
+    await page.goto(`${site}/snow-day-chance/`);
+    await page.getByRole('searchbox', { name: copy.search.placeholder }).fill('Pine & 100% St');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('input.search-input')).toHaveValue('Pine & 100% St');
+    await expect(page).toHaveURL(`${site}/`);
+    expect(asked.filter((url) => /Pine|find/u.test(url))).toEqual([]);
+    await context.close();
+  });
+
   test('an address with no id: the 404 page goes to the one of that name, or offers the likely ones', async ({
     browser,
   }) => {
@@ -706,6 +762,7 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
 }) => {
   for (const address of [
     '/about/',
+    '/snow-day-chance/',
     '/schools/',
     EAST,
     '/sitemap.xml',

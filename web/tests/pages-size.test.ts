@@ -102,14 +102,14 @@ describe('a page’s markup without the bytes HTML does not need (src/pages/tigh
       }
     }
     // Twelve schools and a private one, six districts, /schools/, the state and its private schools,
-    // and /about/.
-    expect(compared).toBe(3 * 23);
+    // /about/ and /snow-day-chance/.
+    expect(compared).toBe(3 * 24);
   });
 
   it('leaves no element open: every start tag has its own end tag', () => {
     // As a reader without a browser's rules takes it: an end tag closes the last element opened,
     // and nothing is closed for it.
-    const EMPTY = new Set(['meta', 'link', 'br']);
+    const EMPTY = new Set(['meta', 'link', 'br', 'input']);
     const closed = new Map<string, number>();
     for (const inputs of CASES) {
       for (const [file, html] of [...files(inputs)].filter(isPage)) {
@@ -145,13 +145,16 @@ describe('a page with its head and body apart, and no class on its first lines',
       );
       const { head, body } = parse(html);
       const tags = [...head.children].map((element) => element.tagName);
-      expect(new Set(tags), file).toEqual(new Set(['META', 'SCRIPT', 'TITLE', 'LINK']));
+      // Rules of its own on the one page with a box to type in (snow-day.ts).
+      const own = file === 'snow-day-chance/index.html' ? ['STYLE'] : [];
+      expect(new Set(tags), file).toEqual(new Set(['META', 'SCRIPT', 'TITLE', 'LINK', ...own]));
       expect(head.querySelector('link[rel=canonical]'), file).not.toBeNull();
       expect(head.querySelector('script[type="application/ld+json"]'), file).not.toBeNull();
       expect(body.firstElementChild?.tagName, file).toBe('HEADER');
       expect(body.querySelector('meta,title,link,script[type]'), file).toBeNull();
       // One script may stand there, as the last thing on a page with rows to open: it opens them again.
-      const folds = body.querySelector('details') !== null;
+      // /snow-day-chance/ has rows to open and no script at all.
+      const folds = body.querySelector('details') !== null && file !== 'snow-day-chance/index.html';
       const scripts = [...body.querySelectorAll('script')];
       expect(scripts.length, file).toBe(folds ? 1 : 0);
       if (folds) expect(scripts[0], file).toBe(body.lastElementChild);
@@ -188,8 +191,8 @@ describe('a page with its head and body apart, and no class on its first lines',
       }
     }
     expect(count.own).toBeGreaterThan(15);
-    // /schools/, the state, its private schools, /about/ and 404.html.
-    expect(count.list).toBe(5);
+    // /schools/, the state, its private schools, /about/, /snow-day-chance/ and 404.html.
+    expect(count.list).toBe(6);
   });
 });
 

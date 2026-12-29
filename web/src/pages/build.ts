@@ -11,6 +11,7 @@
  *   every district (and the public schools outside one), with its private schools on a list of
  *   their own; /schools/, listing every state: so every school page is linked from another page;
  * - /about/, which says what the site is (about.ts);
+ * - /snow-day-chance/, where a snow day is most likely (snow-day.ts);
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
  *   its name;
@@ -34,15 +35,18 @@ import { parseMeta, parsePoints } from '../data/directory.ts';
 import type { Points } from '../data/directory.ts';
 import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import { STATES } from '../search/states.ts';
+import { parseInstant } from '../state/instant.ts';
 import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp, LocalDate } from '../types/generated/index.ts';
-import { unitKey } from '../data/answer.ts';
+import { chanceNow, unitKey } from '../data/answer.ts';
 import type { AnswerPlaces } from '../data/answer.ts';
 import { aboutKey, aboutPage, DEVELOPERS_PATH } from './about.ts';
-import { builtAnswer, frontAnswer, NOW_FILE, unitChances } from './answer.ts';
+import { builtAnswer, frontAnswer, NOW_FILE, stateChances, unitChances } from './answer.ts';
 import type { UnitChance } from './answer.ts';
+import { snowDayOf, snowDayPage } from './snow-day.ts';
+import type { UnitFacts } from './snow-day.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
@@ -57,6 +61,7 @@ import type { ListedUnit, StatePlace, UnitPosts } from './posted.ts';
 import {
   districtPage,
   gradesOf,
+  INDEX_ZONE,
   indexPage,
   listName,
   placeOf,
@@ -75,6 +80,7 @@ import type {
 } from './render.ts';
 import {
   ABOUT_PATH,
+  SNOW_DAY_PATH,
   districtPath,
   INDEX_PATH,
   nameKey,
@@ -659,9 +665,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   };
   const chances = unitChances(context, places);
   /** A district's or a school's name and page, and what the answer calls its place. */
-  const unitNamed = (
-    unit: UnitChance['unit'],
-  ): { name: string; path: string; place: string; schools: number } => {
+  const unitNamed = (unit: UnitChance['unit']): UnitFacts & { place: string; schools: number } => {
     const district = 'district' in unit ? refs.get(unit.district) : undefined;
     const school = 'school' in unit ? schools[unit.school] : undefined;
     const state = district?.state ?? school?.state ?? '';
@@ -670,6 +674,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     return {
       name: district?.name ?? school?.name ?? '',
       path: district?.path ?? school?.path ?? '',
+      town,
       place: town === null ? stateName : `${town}, ${stateName}`,
       schools: district?.schools ?? 1,
     };
@@ -688,17 +693,27 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   // Of the districts and schools still to decide: not of one with something posted for the day, for
   // at least half its schools.
   const decided = new Map<string, number>();
+  /** The states with something posted, by day. */
+  const postedIn = new Map<string, Set<string>>();
   for (const group of closingsAt(context) === null ? [] : (context.live.closings?.days ?? [])) {
     for (const school of decodedDay(group).schools) {
       const key = `${group.day} ${unitKey(school, places)}`;
       decided.set(key, (decided.get(key) ?? 0) + 1);
+      const district = places.districtOf(school);
+      const state = district < 0 ? places.stateOfSchool(school) : places.stateOfDistrict(district);
+      if (state === null) continue;
+      const inDay = postedIn.get(group.day);
+      if (inDay === undefined) postedIn.set(group.day, new Set([state]));
+      else inDay.add(state);
     }
   }
+  const isDecided = ({ unit, day }: UnitChance): boolean => {
+    const key = 'district' in unit ? `d${String(unit.district)}` : `s${String(unit.school)}`;
+    return 2 * (decided.get(`${day} ${key}`) ?? 0) >= unitNamed(unit).schools;
+  };
   const highest = new Map<string, UnitChance>();
   for (const each of chances ?? []) {
-    const { unit, day } = each;
-    const key = 'district' in unit ? `d${String(unit.district)}` : `s${String(unit.school)}`;
-    if (2 * (decided.get(`${day} ${key}`) ?? 0) >= unitNamed(unit).schools) continue;
+    if (isDecided(each)) continue;
     const known = highest.get(each.state);
     if (known === undefined || each.noSchool > known.noSchool) highest.set(each.state, each);
   }
@@ -828,11 +843,45 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const hubs: SitemapPage[] = [
     { path: '/', modified: null },
     { path: INDEX_PATH, modified: null },
+    { path: SNOW_DAY_PATH, modified: null },
     { path: ABOUT_PATH, modified: aboutModified },
     // A build of its own writes that page, after this one, so its day is not known here.
     ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
   write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
+  // A district has its town only where its state has another of its name, as in the state's list.
+  const listTowns = new Map(districts.map(({ path, listTown }) => [path, listTown]));
+  const snowUnit = (unit: UnitChance['unit']): UnitFacts => {
+    const { name, path, town } = unitNamed(unit);
+    return { name, path, town: town ?? listTowns.get(path) ?? null };
+  };
+
+  write(
+    fileOf(SNOW_DAY_PATH),
+    snowDayPage(
+      snowDayOf(
+        {
+          chances: chances ?? [],
+          states:
+            chances === null
+              ? null
+              : stateChances(chances, predictions?.days ?? [], statesOn, raw.builtAt),
+          decided: isDecided,
+          postedIn: (day) => postedIn.get(day) ?? new Set(),
+          unit: snowUnit,
+          state: (code) => ({ name: STATE_NAMES.get(code) ?? code, path: statePath(code) }),
+        },
+        chanceNow(answer.facts, raw.builtAt),
+        chances === null ? null : parseInstant(predictions?.generated_at ?? ''),
+        {
+          at: raw.builtAt,
+          today: format.localDay(raw.builtAt, INDEX_ZONE),
+          closings: closingsAt(context) !== null,
+        },
+      ),
+      css,
+    ),
+  );
   write(
     fileOf(INDEX_PATH),
     indexPage(states, schools.length, exampleOf(schools), css, answer.input),
