@@ -1,6 +1,8 @@
 // The sheets by which a person comes into a group of friends: what is sent stands on them before anything is (SnowlightCore's
-// FriendsForm) in one line, and whole behind its "?", with the made-up name; and once a group is made, its link, which the phone's own share sheet sends. And two
-// small windows that Settings and the Call it page share: the question before a person leaves, and what went wrong.
+// FriendsForm) in one line, and whole behind its "?", with the field for the person's name, which starts with a made-up one
+// (Friends/NameField.swift); and once a group is made, its link, which the phone's own share sheet sends. The same field
+// stands on the sheet by which they change the name, from Settings. And two small windows that Settings and the Call it page
+// share: the question before a person leaves, and what went wrong.
 
 import SnowlightCore
 import SwiftUI
@@ -15,18 +17,50 @@ struct FriendsMake: Identifiable {
     }
 }
 
+/// The name a person asks for on one of the three sheets, and what came of it.
+@MainActor private final class NameAsk: ObservableObject {
+    @Published var face: FriendFace?
+    @Published var problem: FriendsProblem?
+    @Published var isBusy = false
+
+    init(_ face: FriendFace?, problem: FriendsProblem? = nil) {
+        self.face = face
+        self.problem = problem
+    }
+
+    /// Asks for it, and says whether it was given. Until then what is in the field stays, but for a made-up name in whose place
+    /// the next was asked for. After a yes the sheet is busy until it says otherwise.
+    func send(_ ask: @MainActor (FriendFace) async -> FriendsProblem?) async -> Bool {
+        guard let shown = face, !isBusy else {
+            return false
+        }
+        isBusy = true
+        let said = await shown.asked(ask)
+        problem = said.problem
+        guard let why = said.problem else {
+            return true
+        }
+        if said.face != shown {
+            face = said.face
+        }
+        if let words = FriendsAsks().problem(why) {
+            sayAloud(words)
+        }
+        isBusy = false
+        return false
+    }
+}
+
 struct FriendsMakeSheet: View {
     private let game: FriendsGame?
 
     @ObservedObject private var friends = FriendsStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var face: FriendFace?
-    @State private var problem: FriendsProblem?
-    @State private var isBusy = false
+    @StateObject private var name: NameAsk
 
     init(make: FriendsMake) {
         game = make.game
-        _face = State(initialValue: make.face)
+        _name = StateObject(wrappedValue: NameAsk(make.face))
     }
 
     var body: some View {
@@ -35,28 +69,24 @@ struct FriendsMakeSheet: View {
                 FriendsReadyView(ready: ready) {
                     dismiss()
                 }
-            } else if let shown = face, let own = game {
-                FriendsFormView(form: FriendsForm(making: shown, problem: problem), isBusy: isBusy) {
-                    problem = nil
-                    face = shown.renamed()
-                } go: {
-                    make(own, shown)
+            } else if let own = game, let shown = name.face, let face = Binding($name.face) {
+                FriendsFormView(form: FriendsForm(making: shown, problem: name.problem), face: face, problem: $name.problem, isBusy: name.isBusy) {
+                    make(own)
                 } notNow: {
                     dismiss()
                 }
             }
         }
-        .interactiveDismissDisabled(isBusy)
+        .interactiveDismissDisabled(name.isBusy)
     }
 
-    private func make(_ own: FriendsGame, _ shown: FriendFace) {
-        isBusy = true
+    private func make(_ own: FriendsGame) {
         Task {
-            let said = await friends.make(own, as: shown)
-            problem = said
-            face = shown.answering(said)
-            isBusy = false
-            if said == nil, FriendsReady(friends.book, at: own.now) == nil {
+            guard await name.send({ face in await friends.make(own, as: face) }) else {
+                return
+            }
+            name.isBusy = false
+            if FriendsReady(friends.book, at: own.now) == nil {
                 dismiss()
             }
         }
@@ -70,73 +100,95 @@ struct FriendsJoinSheet: View {
     @ObservedObject private var schools: SchoolStore
     @ObservedObject private var friends = FriendsStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var face: FriendFace?
+    @StateObject private var name: NameAsk
     @State private var record: SchoolRecord?
     @State private var isLost = false
-    @State private var problem: FriendsProblem?
-    @State private var isBusy = false
 
     init(link: JoinLink, desk: AppDesk) {
         self.link = link
         self.desk = desk
         schools = desk.schools
-        var shown = FriendFace.byChance()
+        _name = StateObject(wrappedValue: FriendsJoinSheet.asks(for: link))
+    }
+
+    private static func asks(for link: JoinLink) -> NameAsk {
         #if DEBUG
         if TourFriends.invitation == link {
-            shown = TourFriends.face
+            return NameAsk(TourFriends.face, problem: TourFriends.problem)
         }
         #endif
-        _face = State(initialValue: shown)
+        return NameAsk(FriendFace.byChance())
     }
 
     var body: some View {
         FriendsSheet {
-            if let shown = face {
+            if let shown = name.face, let face = Binding($name.face) {
                 let form = FriendsForm(
-                    joining: link, record, isLost: isLost, isIn: friends.book.isIn && !isBusy, as: shown, schools.chosen, problem: problem
+                    joining: link, record, isLost: isLost, isIn: friends.book.isIn && !name.isBusy, as: shown, schools.chosen, problem: name.problem
                 )
-                FriendsFormView(form: form, isBusy: isBusy) {
-                    problem = nil
-                    face = shown.renamed()
-                } go: {
-                    join(form.row, shown)
+                FriendsFormView(form: form, face: face, problem: $name.problem, isBusy: name.isBusy) {
+                    join(form.row)
                 } notNow: {
                     dismiss()
                 }
             }
         }
-        .interactiveDismissDisabled(isBusy)
+        .interactiveDismissDisabled(name.isBusy)
         .task {
             record = await desk.record(link.school)
             isLost = record == nil
         }
     }
 
-    private func join(_ row: PickRow?, _ shown: FriendFace) {
-        isBusy = true
+    private func join(_ row: PickRow?) {
         Task {
-            let said = await friends.join(link, as: shown)
-            if said == nil {
-                if let school = row {
-                    desk.schools.add(school)
-                }
-                dismiss()
+            guard await name.send({ face in await friends.join(link, as: face) }) else {
                 return
             }
-            problem = said
-            face = shown.answering(said)
-            isBusy = false
+            if let school = row {
+                desk.schools.add(school)
+            }
+            dismiss()
         }
     }
 }
 
-extension FriendFace {
-    /// The person with a name that is free, once theirs was taken in the group.
-    fileprivate func answering(_ problem: FriendsProblem?) -> FriendFace {
-        if case .taken(let free)? = problem {
-            return renamed(free)
+/// Another name for somebody in a group, from Settings. The keyboard is up as it opens, since that is what it is for.
+struct FriendsNameSheet: View {
+    @ObservedObject private var friends = FriendsStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var name = NameAsk(FriendFace(of: FriendsStore.shared.book))
+
+    var body: some View {
+        FriendsSheet {
+            if let shown = name.face, let face = Binding($name.face) {
+                FriendsFormView(
+                    form: FriendsForm(changing: shown, problem: name.problem), face: face, problem: $name.problem, isBusy: name.isBusy, startsTyping: startsTyping
+                ) {
+                    save()
+                } notNow: {
+                    dismiss()
+                }
+            }
         }
-        return self
+        .interactiveDismissDisabled(name.isBusy)
+    }
+
+    private var startsTyping: Bool {
+        #if DEBUG
+        // The tour's picture is of the sheet alone.
+        return !TourFriends.changesName
+        #else
+        return true
+        #endif
+    }
+
+    private func save() {
+        Task {
+            if await name.send({ face in await friends.rename(as: face, at: DeviceClock.wall()) }) {
+                dismiss()
+            }
+        }
     }
 }
 
@@ -182,13 +234,18 @@ private struct FriendsSheet<Content: View>: View {
     }
 }
 
-/// What a sheet says before anything is sent, the person's name with the button for another, and the two answers.
+/// What a sheet says before anything is sent, the field with the person's name and the button for a made-up one, and the two
+/// answers. A name the server turned down stays in the field, with one line under it until something is typed.
 struct FriendsFormView: View {
     let form: FriendsForm
+    @Binding var face: FriendFace
+    @Binding var problem: FriendsProblem?
     let isBusy: Bool
-    let another: () -> Void
+    var startsTyping = false
     let go: () -> Void
     let notNow: () -> Void
+
+    @State private var isTyping = false
 
     var body: some View {
         ShownLabel(form.title)
@@ -205,23 +262,42 @@ struct FriendsFormView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
         }
-        HStack(spacing: 0) {
-            ShownLabel(form.see)
-                .typeStyle(.panelLine)
-                .foregroundStyle(Color.token(.ink2))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            MoreWords(name: form.more.name, words: form.more.words)
+        if let see = form.see {
+            HStack(spacing: 0) {
+                ShownLabel(see)
+                    .typeStyle(.panelLine)
+                    .foregroundStyle(Color.token(.ink2))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let more = form.more {
+                    MoreWords(name: more.name, words: more.words)
+                }
+            }
         }
         person
             .padding(.top, 12)
+            .onAppear {
+                isTyping = startsTyping
+            }
+            // An empty field has the name again that it was given.
+            .onChange(of: isTyping) {
+                if !isTyping {
+                    face = face.settled
+                }
+            }
+        ShownLabel(form.nickname)
+            .typeStyle(.sub)
+            .foregroundStyle(Color.token(.ink2))
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
         if let problem = form.problem {
             ShownLabel(problem)
                 .typeStyle(.panelLine)
                 .foregroundStyle(Color.token(.ink))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 16)
+                .padding(.top, 12)
         }
         CardButton(shown: form.go, spoken: form.go, act: go)
             .opacity(form.canGo && !isBusy ? 1 : 0.35)
@@ -231,22 +307,46 @@ struct FriendsFormView: View {
             .disabled(isBusy)
     }
 
-    /// By which name and letter the others will know the person, and the button for another.
+    /// What is typed. Why the last name was not taken goes with the first key.
+    private var field: Binding<SearchQuery> {
+        Binding {
+            face.field
+        } set: { now in
+            guard now != face.field else {
+                return
+            }
+            face.field = now
+            problem = nil
+        }
+    }
+
+    private func another() {
+        guard let name = FriendName.byChance() else {
+            return
+        }
+        face = face.named(name)
+        problem = nil
+        if let words = FriendsForm.name(in: face.named(name)) {
+            sayAloud(words)
+        }
+    }
+
+    /// By which name and letter the others will know the person, and the button for a made-up one. A tap beside the name is one
+    /// on it.
     private var person: some View {
         HStack(spacing: 12) {
             FriendLetter(mark: form.face, size: 44, ground: Color.token(.fill))
             WordsAndValue(alignment: VerticalAlignment.center) {
                 VStack(alignment: .leading, spacing: 1) {
-                    ShownLabel(form.yourName)
+                    ShownLabel(form.label)
                         .typeStyle(.sub)
                         .foregroundStyle(Color.token(.ink2))
-                    ShownLabel(form.name)
-                        .typeStyle(.counts)
-                        .foregroundStyle(Color.token(.ink))
+                        .accessibilityHidden(true)
+                    NameField(form: form, query: field, isUntouched: face.isUntouched, isTyping: $isTyping)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
+                .layoutPriority(1)
             } value: {
                 Button(action: another) {
                     CardPill(words: form.another)
@@ -260,6 +360,10 @@ struct FriendsFormView: View {
         .background {
             RoundedRectangle(cornerRadius: FriendLength.corner, style: RoundedCornerStyle.continuous)
                 .fill(Color.token(.fill))
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            isTyping = true
         }
     }
 }

@@ -114,7 +114,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    turned alerts on or joined friends; and the map engine, which reads the map's tiles.**
    (`core.network`, `tests.network`, `view.network`; the engine's part is at this rule's end.)
    The one that sends is `Net/ServerFetcher.swift`. It takes a `ServerCall` and nothing else, and only
-   `Files/ServerAddress.swift` of SnowlightCore makes one: eleven calls below one root, each with a method, a path, bytes for a body
+   `Files/ServerAddress.swift` of SnowlightCore makes one: twelve calls below one root, each with a method, a path, bytes for a body
    and a key of the server's own form (`core.server`, `net.server`; both files are held piece by piece, as they are written). Only
    the kit's `Alerts/` and `Friends/` may name it (`net.caller`) or read a key (`phone.keys`), and a launch
    of the picture tour sends nothing.
@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1202 today: 1201 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1212 today: 1211 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -386,8 +386,9 @@ change rarely.
 **A notice of iOS's own over a picture.** Some minutes after a simulator's first start iOS lays "Ready for Apple
 Intelligence" over the app for some seconds. In run 51870381920 it stood over `light-myschool-closed`, and its
 shadow darkened the school's marker. The tours (`tools/tour.sh`, `tools/duo.sh`) look at each picture for the
-notice's icon (`tools/notice.mjs`), say so in the log, and take the picture again until the notice is gone
-(`tools/notice.sh`); no color is held to less for it. No setting that keeps the notice away is known. The first
+notice's icon (`tools/notice.mjs`, in both looks: the icon without its edge, where the notice's own ground shows),
+say so in the log, and take the picture again until the notice is gone (`tools/notice.sh`); no color is held to
+less for it. No setting that keeps the notice away is known. The first
 time a run meets one, the log has what SpringBoard says of it. The iPad's pictures of the UI tests are only looked at.
 
 **A map picture that was "not idle after 20 s"** can be a Mac that stood still. In run 51849156237 the app's own
@@ -581,7 +582,7 @@ left and the top:
 | `<look>-myschool-{delayed,remote,early,nothing,beside,days,evening,early-posted,note,season}` (route steps 9 and 12 to 14: D2, D3, D1c, D4, D8, D7), and `light-myschool-delayed-next` (a delay with a forecast and all the cards) | 50%, 75% (3% where a card lies there); the tab points at 94%; 5%, 23%; 43%, 17%; 50%, 31% (34% under the chance, none on `-note`); 8% at each card; 6% at the big word | as on `-closed`; the marker's core within 12, each in its own color; on `-delayed-next` the box x 5% to 35%, y 57% to 60%, some point at least 60 from `sheet`: the forecast under the day; on `-delayed`, `-delayed-next`, `-remote` and `-early` across y 12%, x 30% to 70%, some point at least 60 from `mapBg`: the callout drawn; the big word's own ink within 12; on `-evening` across y 69%, x 5% to 45%, some point at least 60 from `sheet`: the line that says how new its files are, which moves what follows it down to there |
 | `<look>-callit-<state>` (R36) | 5%, 23%; 43%, 17%; 50%, 34%; the tab points at 94%; and what the state draws: the tiles at 6%, 53% and 93%, 53%; the amounts at 10%, 63% and 42%, 63%; the button at 10%, 70% (`-chosen`) or 10%, 68% (`-on`); the card over the question at 93%, 48% (`-won`, `-told`, `-detail`, `-back`, `-asks`); 3%, 86% (`-waits`, `-break`); on `-how` and `-rules` 5%, 75% alone | as on `-chance`, the closed marker's dot on `-waits` and `-won`; the bar over the `sheet`, since this page ends at its top edge; the picked tile's and the button's `solid`, the other tile's, the amounts' and the cards' `fill`, a tenth of `closed` on `-won`, and `sheet` inside the ring of the amount chosen and on what the "?" opens, each within 8. `-first-ax5`: the first two points alone |
 | `light-callit-friends-{unpicked,before,looked,ten,told}`, `dark-callit-friends-looked` | the same first points and tab points; the tiles at 6%, 53% and, on `-before`, 93%, 53%; on `-unpicked` both at 68%, under Monday's card at 93%, 48% | as above: the picked tile's `solid`; after a look or 9 PM the other tile is drawn paler and not read |
-| `light-callit-friends-{make,ready,join}` | 4%, 75% | the sheet's own `page`, within 8 |
+| `light-callit-friends-{make,ready,join,refused}`, `light-settings-rename` | 4%, 75% | the sheet's own `page`, within 8 |
 | `duo-closed-<look>-myschool-{loading,cant-reach}` (route step 8; taken in light only until route step 2, R35) | M1's Duo My School points but the season card's and the marker's; 38%, 13%; on `-loading` 15%, 26%, 40%, 32% and 32%, 26% | as on `-closed`; `mapBg` within 8 where the marker would be; the bones' `fill` within 8, and `sheet` right of the district line's |
 | `duo-closed-<look>-myschool-live` (route step 8; not taken until route step 2, R35) | `-closed`'s points; across y 67%, x 30% to 52% | as on `-closed`; some point at least 60 from `sheet`: the update line drawn |
 | every `duo-closed-*` but `-myschool-pick-first` and `-myschool-why` (their own rows) | x 90%, some point from 58% to 96% | at least 60 from the ground: the system's side controls drawn (tab icons, search glyph) |
@@ -2478,6 +2479,8 @@ All rules has every fact of the game, and the record after them:
 > Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 >
 > The flame is your streak of right picks in a row. Skip a day and it stays.
+>
+> Apple has no part in this game.
 
 The tests hold each line to the game: every number in them, the side each status of the map is, and the streak over a week without a pick and over the winter
 break; and that "no cash value" is one tap away on every state.
@@ -2565,16 +2568,24 @@ window, a finger high and over no other. None opens the share sheet, whose parts
 A group of two to ten people who call the same school, with no account. It is made by "Play with friends" and joined by a link, by nobody
 else: no contacts, no search, no strangers. `State/FriendsBook.swift` holds what the phone knows of the group, what it may ask of the
 server (docs/accounts.md, `/v1/friends`) and what each answer means; `Screens/FriendsModel.swift` is what is drawn, `Words/FriendsLines.swift` its lines,
-`Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift` sends, one call after another, and keeps the
-book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets, `FriendsSection.swift` "Leave the group" in
-Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
+`State/FriendFace.swift` the field a person types their name in, `Words/FriendNames.swift` the server's list of made-up names. In the kit `Friends/FriendsStore.swift`
+sends, one call after another, and keeps the book; `FriendsPart.swift` is the part of the Call it page, `FriendsSheets.swift` the sheets,
+`NameField.swift` the field on them (iOS's own text view, which asks before each key: SwiftUI's puts a name right a moment later, and quick keys got lost), `FriendsSection.swift` "Change name" and "Leave the group" in Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 
 - *What is seen.* Under the tiles a row for each friend: the letter, the name, the pick and the streak, and no sentence. One short line stands
   there only where a pick did not get to the friends. A friend's flakes are on their held row; VoiceOver reads the place and the flakes with
   the row. The sheet that makes a group and the one that joins it say in one line what friends see, and all of it behind the "?" (`FriendsMore`).
 - *What is sent.* Without a group, nothing. In one: the pick for the group's school alone, the streak, the right picks of the school year and
-  of how many, and the flakes, under a made-up name and a color; never the school, which stands in the link and stays on the phones. A name a
-  person gives a friend stays on their phone too.
+  of how many, and the flakes, under the name the person goes by and a color; never the school, which stands in the link and stays on the phones. A
+  name a person gives a friend stays on their phone too, and stands over the friend's own.
+- *The name.* A person types it, under the word "Nickname" and over "Use a nickname, not your full name.": it asks for no real name. The field starts with a made-up one, chosen whole as the keyboard comes up, so the first key takes its place, and "Pick
+  another" puts the next one in; a name that was typed goes on at its end. Letter and button follow each key; the color is the person's, by chance, and
+  stays. The field takes twenty letters and one line: a letter too many is not taken, of a longer text put in the start stays, with the mark behind it,
+  and an empty field has the name again that it was given. Nothing more is judged on the phone.
+- *A name the server turns down.* The server holds each to the list of words the site's usernames are held to, and says of which kind the no is: "2 to 20
+  letters.", "Use letters and up to 4 numbers.", "Try another name." or "Somebody has that name." The line stands under the field until the next key, and what was typed stays.
+  For a made-up name nobody touched the next one is asked for by itself, three times at most (`FriendFace.next`). In Settings "Change name" opens
+  the same field with the name the person has; the server takes ten changes a day.
 - *A look.* A person picks first. "See their picks" then shows what the others picked, and that person's side stays for the day ("Your pick is locked"; `looked`,
   `State/CallIt.swift`): the phone locks it only once the server has the look, so without a network nothing is lost and nothing is seen.
   Who does not look can change until 9 PM at the school, when everybody's picks show.
@@ -2591,8 +2602,9 @@ Settings, and `JoinPlace.swift` answers an invitation wherever the app stands.
 - *A report* is a mail the person sends, with the friend's code at the server; where no app writes mail a small window says what to write.
 
 **Pictures.** `-tour.friends <state>` with a state of `-tour.callit` (`Tour/TourFriends.swift`, whose stand-in answers for the server):
-`light-callit-friends-{unpicked,before,looked,ten,told}`, `-looked` in the dark look and at the largest text size too, and the three sheets,
-`-make`, `-ready` and `-join`. `TourWordsTests` holds their words. Three UI tests make a group and leave it, look at the others' picks, and name a friend.
+`light-callit-friends-{unpicked,before,looked,ten,told}`, `-looked` in the dark look and at the largest text size too, and the sheets,
+`-make`, `-ready`, `-join` and `-refused`, an invitation with a name somebody has; and `light-settings-rename`, the sheet of "Change name". `TourWordsTests` holds their
+words. Four UI tests make a group under a typed name and leave it, change the name in Settings, look at the others' picks, and name a friend.
 
 ## To the App Store
 
@@ -3039,7 +3051,7 @@ app with alerts (`FriendsStore.isThere`), the one with the right to ask iOS for 
 an invitation that opens it says "Friends isn't open right now.".
 
 **What is seen without a server.** `tools/server-check.sh` builds `Net/ServerFetcher.swift` as it is but for one line, which moves
-each call to a server on the same machine, and holds all eleven calls to their method, path, headers and body, and
+each call to a server on the same machine, and holds all twelve calls to their method, path, headers and body, and
 what the app makes of a refusal, a redirect (not followed), a page of another's, too long an answer and none. `iOS core` runs it on every push.
 
 **The form of the app with alerts.** `project-alerts.yml` is `project-widget.yml` whole, and adds the rights in
@@ -3785,16 +3797,32 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
 - *The way back* are the circles below. Where the graphics refuse one of the programs or have no room for the pictures, `MapGlow.choose`
   shows them instead: the one switch, in one place. While the programs are being made neither is drawn; after two seconds of that
   the circles are, until the light is there.
-- *The app's own, where the site has nothing to copy.* **One closed school alone by day**: the site's flat steps leave next to nothing of it over
-  the whole country, so there it has a small round mark from far out, which gives way as its light gets as big (zoom 5.5 to 9). The
-  shader looks at the light on four sides of the school, so in a town or a storm there is none. A thin storm shows the site's light in
-  specks and patches only, and the schools between them have the mark too: there it is as pale as the patches, or the storm's edge
-  would be its loudest part, as it was on the first pictures of the whole app. A mark is strong where nothing else is lit round its own town
-  and pale from six lit places on, squares of some 30 kilometers, so a town closed alone counts as alone (`GlowCompany`). **Tomorrow's chances**: the site
-  draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
-  one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
-  step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
-  What is posted covers the chances under it, or a closed school's blue would be mixed with their green.
+- *The app's own: all that differs from the site's light, and why.* Everything else is the site's, to the number.
+  1. **Few schools, seen from far out** (`GlowFewness` in `State/GlowFew.swift`; to zoom 5.5 by night, to 8 by day). The site's light is made for a storm. On a phone
+     that shows the whole country a point is twelve kilometers, and there thousands of schools add up to a field with a heart; some hundred
+     over a few states do not. By night each stays at the one faint brightness that a school alone is lifted to, and by day their light hovers
+     about the first flat step, which cuts it into slivers and crumbs with a stair-stepped white edge. The site has both faults on a phone too. So
+     each light is told how far it is one of few: wholly up to 400 on the whole map, not at all from 2,000, where nothing of this is left and the picture is
+     the site's. *By night* one of few shines up to six times stronger and is held less, so it has a heart and a soft edge in its own color: 201 of 255 at most
+     where a storm's hearts have 230 to 236. The more stand close together the less it is, down to nothing for a town, whose light has its heart by itself.
+     *By day* it is a small solid round dot, all of a group in one size and one strength with one white rim round them, and gives no flat light. As a storm grows
+     the flat light comes first and then the dots fade into it. Two forms were drawn before one was taken: one quiet flat shape for a group, and dots.
+     The shapes made some sixty schools a blot over half a state, as if all of it were closed, and what each had said a patch in it.
+  2. **A group far from a storm** is one of few by itself: up to 60 lit within some 700 kilometers, not at all from 160. A storm's own thin ends are the storm's.
+  3. **A town closed alone** is one place from far out however many schools it has, and by day one dot (up to 3 places lit round it, not at all from 15).
+  4. **One school alone**: by night it is the site's. By day the site leaves next to nothing of it over the whole country, so there it is a dot of its whole color,
+     a third bigger than a group's. It stays solid as the map comes closer and shrinks to the size of the light's own point, which takes its place between zoom 8 and 8.6; until
+     Dec 29, 2026 it grew pale while it was still bigger, from zoom 5.5 on, and stood round that point as a ring with a speck in it. Two schools side by side light one side of each other, at
+     one zoom and not at the next; their dots dropped to crumbs at zoom 6.6 and were back at 7.4. So a dot goes only where there is light all round it, and a group's stay, all alike.
+  5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
+     was on the first pictures of the whole app: pale from six lit places on, squares of some 30 kilometers (`GlowCompany`).
+  6. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
+     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above; by night they are
+     left as they were, or a few low ones would shine like high ones. The first try gave every
+     step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
+     What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
+  How far a light is one of few is counted where the lights are packed, off the main thread, and goes beside them to the shaders: 16 bytes a light and one struct more
+  (`GlowFew`). `GlowFewTests` holds the rules, and that from 1 to 1,000 lights and from zoom 2 to 9 nothing jumps.
 - *Measured* in the simulator, an iPhone 17 Pro with iOS 27 on a runner of GitHub, against the site's own build at the same places, zooms and
   looks, on the same made-up lights (runs 52341236510, 52357418885, 52372897708 and 52412633733 of `side/dots-proof`, Dec 28, 2026). What the lights add to the
   map, all of it and how wide the brighter half of it is, as the site has it and as the app has it:
@@ -3810,6 +3838,15 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   stops at an edge of its own, a little to the side), and up to zoom 7 the state lines stand out of a storm by 43 to 60 on both. By day the app
   has 1 to 4 of 100 more, at zoom 6 and 7 the pale marks between the patches. At zoom 11 and 13 the marks are the site's; where two overlap, the other one can lie on
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
+- *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of
+  `side/map-dots-try`, Dec 29, 2026). The painter on the runner's own graphics: for a storm of some 6,000, for 2,000 in one part of the country and for tomorrow's chances not one number of
+  the picture differs from the light as it was, by night and by day, in 13 views from zoom 2.3 to 8.6; for one school alone by night none by more than 2 of 255. 291 lights took these graphics
+  3.8 to 4.3 ms a frame, the middle one, a storm 3.9 to 4.2 and a map with no light 0.5. With closings coming in one by one,
+  from the first to the 45th, what was lit already changed by 6.4 of 255 at most by night and 7.8 by day, over all of it, and in a hundred steps
+  to 1,000 by 8.9 and 18.5, both where 15 lights become 18. The old light had the same slivers and stairs at two pixels a point as at three.
+  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by night and by
+  day, and 40 to 1,000 by night, differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
+  dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.
@@ -3818,9 +3855,20 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   23,379 chances (95 of 100 under 0.47), the circles 0.06 to 0.10, a map with no light the same. The main thread took 1.8 to 2.6 ms a frame (95
   of 100 under 8.4) against 1.4 to 2.0 (under 6.7). Chances with posted schools among them are two lights in one frame: 0.27 to 0.36 ms, and
   2.4 to 3.5 on the main thread (95 of 100 under 8 to 19). New lights cost the main thread once: 4 ms for a storm, 13 for the chances, to name the
-  lit schools to the plain dots' layer; the packing is off it. The programs take 0.6 to 2.8 s the first time. At rest no frame was drawn.
+  lit schools to the plain dots' layer; the packing is off it. The programs take 0.6 to 2.8 s the first time, off the main thread. At rest no frame was drawn.
   The app's memory was within 2 MB of the circles' for a storm and 13 to 27 MB under it for the chances; the light's pictures, some 20 MB by
   their size, are the graphics' own and may not be in that count.
+- *The programs and the first finger.* 120 starts on a runner (iOS 26, some with six other programs keeping every core busy; runs 52448444357 and
+  52459432911 of `side/map-dots-try`, Dec 29, 2026), the programs new to the graphics each time. They do not hold up the finger. One that came down
+  while they were made was heard 5 to 37 ms late (17 of them, the middle one 23), and 8 to 45 (17) where none were made at all. The longest wait of
+  the main thread as the map then begins to move was 155 to 295 ms (237) while they were made and 147 to 387 (223) without: that is the app's own, as
+  the map begins to move and the panel goes down. What holds the thread there is only half known. Apple's `sample`, run on six more starts (run
+  52466657915), found the main thread busy in two, and none of the six shows the drag itself: most of the busy time was the UI test asking the app
+  for all that is on its screen (29 and 40 of 100, which no phone in a hand has) and the map waiting for the simulator's next picture (57 and 13);
+  the light was in none of it. `testAFingerOnTheMapMovesTheMapAndTheButtonTakesItBack` failed once while four simulators ran; it held 4 times of 4
+  alone and 12 of 12 with six programs keeping every core busy, so why it failed is not known. The programs are made off the main thread, in a task of
+  the priority of what a person waits for, and nothing on the main thread waits for them but the light itself. Two other ways were tried and not kept:
+  a low priority made the light 2 to 4 s later, and making them only after the map's first picture 1 s later; no finger was heard sooner with either.
 - *What it may cost a phone.* The simulator's graphics times above are too small to be the whole of it. The app's painter alone, run on the same
   runner's own graphics (a Mac's, shared by virtual machines) at an iPhone 17 Pro's 1206 by 2622 with another camera in every frame, took
   3.9 to 4.9 ms a frame, the middle one (95 of 100 under 5.2 to 7.3, one of 31), against 0.4 with no light (run 52412633733). At 60 frames

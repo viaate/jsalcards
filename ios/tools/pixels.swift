@@ -924,7 +924,7 @@ func whyPagePoints(look dark: Bool, alert: Bool) -> [NamedPoint] {
 ///   - on the friends' pictures (-friends-<state>, Tour/TourFriends.swift) the map's points and the bar's, and the tiles as the
 ///     pick has them: on -unpicked the card with how Monday went, a pick that was right, and `fill` twice under it at 68%
 ///     (611.8 pt); both on -before; and on -looked, -ten and -told the picked one's alone, since the other can't be picked
-///     after a look or 9 PM; and on the three sheets (-make, -ready, -join) the sheet's own `page` in its margin at 4%,
+///     after a look or 9 PM; and on the sheets (-make, -ready, -join, -refused) the sheet's own `page` in its margin at 4%,
 ///     75%, within 8;
 ///   - on -how and -rules, what the "?" opens: its sheet at 5%, 75%, in its margin. The map and the dot are dimmed under it;
 ///   - on -first-ax5, the largest text size, the map's ground and the dot alone, as on
@@ -939,7 +939,7 @@ func callItPoints(look dark: Bool, variant: String) -> [NamedPoint] {
         return [NamedPoint(x: 5, y: 75, expect: .near(sheet, 8), what: "the sheet of How it works, sheet " + sheet.hex, judged: placesMeasuredHere)]
     }
     let friends = ["friends-unpicked", "friends-before", "friends-looked", "friends-ten", "friends-told"]
-    if ["friends-make", "friends-ready", "friends-join"].contains(variant) {
+    if ["friends-make", "friends-ready", "friends-join", "friends-refused"].contains(variant) {
         let page = dark ? Wanted.pageDark : Wanted.pageLight
         return [NamedPoint(x: 4, y: 75, expect: .near(page, 8), what: "the sheet's ground in its margin, page " + page.hex, judged: placesMeasuredHere)]
     }
@@ -1842,7 +1842,7 @@ func settingsFootBoxes(for picture: String) -> [ShadeBox] {
 /// Settings, and two of Pick's panel in the open Duo's room (`openPoints` says how the room is drawn).
 func shadeBoxes(for picture: String) -> [ShadeBox] {
     let parts = picture.split(separator: "-").map { String($0) }
-    if parts.count > 1 && parts[1] == "settings" && !isLargest(picture) {
+    if parts.count > 1 && parts[1] == "settings" && !isLargest(picture) && picture != "light-settings-rename" {
         return settingsFootBoxes(for: picture)
     }
     if picture == "light-myschool-open-first" || picture == "light-myschool-open-pick" {
@@ -2232,6 +2232,11 @@ func namedPoints(for picture: String) -> [NamedPoint] {
         // Settings with no school: its row that opens Pick stands over the tiles, which lie lower for it. Judged by
         // eye, and by its last row as every picture of Settings (`settingsFootBoxes`).
         return [NamedPoint(x: 3, y: 60, expect: .near(page.shade, 8), what: page.name, judged: true)]
+    }
+    if picture == "light-settings-rename" {
+        // The sheet that changes a person's name in their group, over Settings: its own ground, as on the friends' sheets of
+        // Call it (`callItPoints`), and nothing of the page under it.
+        return [NamedPoint(x: 4, y: 75, expect: .near(page.shade, 8), what: "the sheet's ground in its margin, " + page.name, judged: placesMeasuredHere)]
     }
     if picture == "light-map-moved" {
         return [NamedPoint(x: 50, y: 48, expect: .awayFrom(page.shade, 3), what: "the map of one state, not the page", judged: false)]

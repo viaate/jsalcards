@@ -104,8 +104,10 @@ public struct GlowFrame: Sendable {
     let share: SIMD2<Double>
     let bloom: GlowBloom
     let dense: Double
+    /// How far the whole map has few lights and no storm (`GlowSheet.calm`): the app's own, and nought is the site's picture.
+    let calm: Double
 
-    public init(_ view: GlowView, look: GlowLook) {
+    public init(_ view: GlowView, look: GlowLook, calm: Double = 0) {
         let room = view.size + 2 * GlowNumbers.margin
         let target = min(
             GlowNumbers.resolution,
@@ -114,6 +116,7 @@ public struct GlowFrame: Sendable {
         )
         self.view = view
         self.look = look
+        self.calm = calm
         self.target = target
         style = GlowStyle(zoom: view.zoom, lineGray: look.lineGray, target: target)
         width = max(1, Int((room.x * target).rounded(.up)))
@@ -226,7 +229,7 @@ public struct GlowFrame: Sendable {
         let along = down ? SIMD2(0, 1 / Float(at.height)) : SIMD2(1 / Float(at.width), 0)
         return GlowPass(
             step: SIMD4(along.x, along.y, Float(blur.sigma), Float(blur.radius)),
-            floor: SIMD4(down ? Float(blur.weight) : 1, down ? Float(blur.floorGain) : 1, down ? Float(blur.floorKnee) : 1, 0)
+            floor: SIMD4(down ? Float(blur.weight) : 1, down ? Float(blur.floorGain * lift.gain) : 1, down ? Float(blur.floorKnee * lift.knee) : 1, 0)
         )
     }
 
@@ -383,4 +386,16 @@ public struct GlowMarks: Equatable, Sendable {
 public struct GlowCover: Equatable, Sendable {
     let shape: SIMD4<Float>
     let color: SIMD4<Float>
+}
+
+/// The app's own, for few lights far out (`GlowFewness`): how far it holds, by night, and by day for the dots, for the flat light
+/// they stand for, and for a dot with no light round it; a dot's size in a group, whether each has its whole color, its size against
+/// the light's own point, and whether only the rims are drawn; at which shares of few a dot is there and the flat light is not; how
+/// much light round a dot it is kept in, and in how much no more; the ground's color.
+public struct GlowFew: Equatable, Sendable {
+    let share: SIMD4<Float>
+    let dot: SIMD4<Float>
+    let turn: SIMD4<Float>
+    let kept: SIMD4<Float>
+    let ground: SIMD4<Float>
 }

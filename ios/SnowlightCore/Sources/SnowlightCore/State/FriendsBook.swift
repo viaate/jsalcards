@@ -15,6 +15,7 @@ import Foundation
 // The last answer stays on the phone with the moment it came, so the rows stand with no network too. An answer of another
 // day than the one asked about says who is in the group and how they stand, and nothing of their picks (`on`).
 //
+// A person's own name in the group is what they typed, or a made-up one (State/FriendFace.swift), as the server keeps it.
 // What a person calls a friend is kept here, by the server's name for that friend, and is in no body.
 //
 // The moment is always a parameter (README rule 4).
@@ -52,7 +53,7 @@ struct Friend: Equatable, Sendable {
 
     init?(_ value: JSONValue?) {
         guard let fields = value?.fields, case .string(let ref)? = fields["ref"], isFriendRef(ref),
-              let name = wholeNumber(fields["name"]).flatMap({ FriendName(number: $0) }), let color = wholeNumber(fields["color"]), color < FriendColors.count,
+              case .string(let words)? = fields["name"], let name = FriendName(words), let color = wholeNumber(fields["color"]), color < FriendColors.count,
               case .bool(let picked)? = fields["picked"], case .bool(let fresh)? = fields["fresh"] else {
             return nil
         }
@@ -119,34 +120,6 @@ struct FriendsGroup: Equatable, Sendable {
             return self
         }
         return FriendsGroup(zone: zone, isKeeper: isKeeper, day: day, looked: false, me: me.unpicked, others: others.map { $0.unpicked })
-    }
-}
-
-/// A made-up name of two words, by its number in the server's list (Words/FriendNames.swift).
-public struct FriendName: Equatable, Hashable, Sendable {
-    /// 0 to 1,599: forty first words, forty second ones.
-    let number: Int
-
-    /// How many there are.
-    public static let count: Int = FriendNames.first.count * FriendNames.second.count
-
-    public init?(number: Int) {
-        guard number >= 0, number < FriendName.count else {
-            return nil
-        }
-        self.number = number
-    }
-}
-
-/// What a person is in a group before they are in it: a name and a color, both by chance.
-public struct FriendFace: Equatable, Sendable {
-    public let name: FriendName
-    /// 0 to 7.
-    public let color: Int
-
-    public init(name: FriendName, color: Int) {
-        self.name = name
-        self.color = min(max(color, 0), FriendColors.count - 1)
     }
 }
 
@@ -271,8 +244,14 @@ public enum FriendsProblem: Equatable, Sendable {
     case full
     /// No room for one more person in all.
     case fullHouse
-    /// Somebody in the group has the name; one that is free.
-    case taken(FriendName?)
+    /// A name of fewer than two letters or more than twenty.
+    case nameLength
+    /// A name with a letter or a sign the server does not take, or too many numbers.
+    case nameChars
+    /// A name the server does not let anybody have. It does not say why.
+    case nameBlocked
+    /// Somebody in the group has the name; a made-up one that is free.
+    case nameTaken(FriendName?)
     /// The person is in a group on the server already.
     case inGroup
     case removed
@@ -297,8 +276,14 @@ public enum FriendsProblem: Equatable, Sendable {
             self = .full
         case "full_house":
             self = .fullHouse
+        case "name_length":
+            self = .nameLength
+        case "name_chars":
+            self = .nameChars
+        case "name_blocked":
+            self = .nameBlocked
         case "name_taken":
-            self = .taken(said.free.first.flatMap { FriendName(number: $0) })
+            self = .nameTaken(said.free.compactMap { FriendName($0) }.first)
         case "in_group":
             self = .inGroup
         case "removed":
@@ -361,12 +346,22 @@ public struct FriendsBook: Equatable, Sendable {
 
     /// A new group for the school a game shows.
     public static func making(_ game: FriendsGame, as face: FriendFace, key: Data) -> ServerCall? {
-        return body(["zone": .text(game.zone), "name": .number(face.name.number), "color": .number(face.color)]).flatMap { ServerCall.friendsNew($0, key: key) }
+        return body(["zone": .text(game.zone), "name": .text(face.field.typed), "color": .number(face.color)]).flatMap { ServerCall.friendsNew($0, key: key) }
     }
 
     /// Joins the group of an invitation. Its school stays here.
     public static func joining(_ link: JoinLink, as face: FriendFace, key: Data) -> ServerCall? {
-        return body(["code": .text(link.code), "name": .number(face.name.number), "color": .number(face.color)]).flatMap { ServerCall.friendsJoin($0, key: key) }
+        return body(["code": .text(link.code), "name": .text(face.field.typed), "color": .number(face.color)]).flatMap { ServerCall.friendsJoin($0, key: key) }
+    }
+
+    /// Another name for the person, by which the group they are in knows them from then on.
+    public static func renaming(_ face: FriendFace, key: Data) -> ServerCall? {
+        return body(["name": .text(face.field.typed)]).flatMap { ServerCall.friendsName($0, key: key) }
+    }
+
+    /// Whether the group knows the person by that name already, so that nothing is to be asked.
+    public func hasName(_ face: FriendFace) -> Bool {
+        return group?.me.name.text == face.name
     }
 
     /// The group on the game's day; without a game of its school, on the last day asked about.
@@ -526,7 +521,7 @@ public struct FriendsBook: Equatable, Sendable {
         return book
     }
 
-    /// The book with a name of the person's own for a friend; the made-up one again for nothing typed.
+    /// The book with a name of the person's own for a friend; the friend's again for nothing typed.
     public func naming(_ friend: FriendRef, _ typed: SearchQuery) -> FriendsBook {
         var book = self
         book.names[friend.ref] = typed.name
@@ -607,7 +602,7 @@ extension CallItBook {
 
 private struct KeptFriend: Codable {
     let ref: String
-    let name: Int
+    let name: String
     let color: Int
     let picked: Bool
     let closed: Bool?
@@ -619,7 +614,7 @@ private struct KeptFriend: Codable {
 
     init(_ friend: Friend) {
         ref = friend.ref
-        name = friend.name.number
+        name = friend.name.text
         color = friend.color
         picked = friend.picked
         closed = friend.side.map { $0 == CallSide.closed }
@@ -631,7 +626,7 @@ private struct KeptFriend: Codable {
     }
 
     var friend: Friend? {
-        guard isFriendRef(ref), let name = FriendName(number: name), color >= 0, color < FriendColors.count,
+        guard isFriendRef(ref), let name = FriendName(name), color >= 0, color < FriendColors.count,
               [streak, right, told, flakes].allSatisfy({ $0 ?? 0 >= 0 }) else {
             return nil
         }

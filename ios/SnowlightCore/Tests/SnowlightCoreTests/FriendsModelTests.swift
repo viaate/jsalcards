@@ -40,13 +40,14 @@ final class FriendsModelTests: XCTestCase {
     /// A group with the counts and picks given, on the storm's evening, which the person has looked at.
     private func group(_ others: [(streak: Int?, right: Int?, side: CallSide?)], looked: Bool = true) throws -> FriendsBook {
         let refs = ["m4tb9w", "h8rn3c", "t5vz8g", "b2cd3f"]
+        let names = ["Zoë B", "Goalie 31", "Captain Snow", "DJ Frost"]
         let list = others.enumerated().map { at, one in
             let counts = one.streak.map { #","streak":\#($0)"# } ?? ""
             let right = one.right.map { #","right":\#($0)"# } ?? ""
             let side = one.side.map { #","closed":\#($0 == .closed)"# } ?? ""
-            return #"{"ref":"\#(refs[at])","name":\#(at),"color":1,"picked":\#(one.side != nil),"fresh":\#(one.side != nil)\#(counts)\#(right)\#(side)}"#
+            return #"{"ref":"\#(refs[at])","name":"\#(names[at])","color":1,"picked":\#(one.side != nil),"fresh":\#(one.side != nil)\#(counts)\#(right)\#(side)}"#
         }
-        let me = #"{"ref":"q7x2kd","name":523,"color":2,"picked":true,"closed":true,"fresh":true}"#
+        let me = #"{"ref":"q7x2kd","name":"Happy Robin","color":2,"picked":true,"closed":true,"fresh":true}"#
         let text = #"{"version":1,"school":"000000000002","zone":"America/Chicago","keeper":false,"day":"2027-01-05","looked":\#(looked),"me":\#(me),"others":[\#(list.joined(separator: ","))],"readAt":5}"#
         return try XCTUnwrap(FriendsBook.decode(Data(text.utf8)))
     }
@@ -74,7 +75,7 @@ final class FriendsModelTests: XCTestCase {
         let storm = try input("tour-callit-storm")
         let before = try model(friends("before"), start(), storm)
         XCTAssertEqual(before.rows.map { $0.isFresh }, [true, false, true, false])
-        XCTAssertEqual(before.rows.map { $0.name.drawnString }, ["Snowy Llama", "You", "Lucky Owl", "Sam"])
+        XCTAssertEqual(before.rows.map { $0.name.drawnString }, ["Zoë B", "You", "Goalie 31", "Sam"])
         XCTAssertEqual(try model(friends("before"), start().picking(.closed, in: storm), storm).rows.map { $0.isFresh }, [true, true, true, false])
         // The next day nobody has picked.
         let next = try model(friends("before"), start(), input("tour-callit"))
@@ -122,7 +123,7 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertEqual(looked.rows.map { $0.pick.drawnString }, ["Closed", "Closed", "Open", "No pick yet"])
         XCTAssertEqual(looked.rows.map { $0.flakes?.drawnString }, ["2,480 flakes", nil, "1,130 flakes", "960 flakes"], "on a held row")
         XCTAssertEqual(looked.count?.drawnString, "2 of 3 picked Closed")
-        XCTAssertEqual(looked.rows.first?.said.words.drawnString, "1. Snowy Llama. Picked Closed. 2,480 flakes. Streak 7.")
+        XCTAssertEqual(looked.rows.first?.said.words.drawnString, "1. Zoë B. Picked Closed. 2,480 flakes. Streak 7.")
     }
 
     /// No flakes, flakes on it, and flakes sold: the side stays in each, and flakes come and go as ever.
@@ -198,7 +199,7 @@ final class FriendsModelTests: XCTestCase {
     func testBeforeTheGameIsReadTheRowsAreTheServers() throws {
         let storm = try input("tour-callit-storm")
         let page = try XCTUnwrap(friendsModel(friends("looked"), nil, saved(school), FriendsNow(now: storm.now)))
-        XCTAssertEqual(page.rows.map { $0.name.drawnString }, ["Snowy Llama", "You", "Lucky Owl", "Sam"])
+        XCTAssertEqual(page.rows.map { $0.name.drawnString }, ["Zoë B", "You", "Goalie 31", "Sam"])
         XCTAssertEqual(page.ring.map { $0.isMe }, [true, false, false, false])
         XCTAssertNil(page.elsewhere)
         XCTAssertNotNil(friendsModel(try friends("looked"), nil, saved(HomeSchool(id: "000000000004")), FriendsNow(now: storm.now))?.elsewhere)
@@ -260,14 +261,16 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertEqual(face.color, 7)
         let making = FriendsForm(making: face, problem: nil)
         XCTAssertTrue(making.canGo)
-        XCTAssertEqual(making.name.drawnString, "Frosty Penguin")
+        XCTAssertEqual(making.name?.drawnString, "Frosty Penguin")
         XCTAssertEqual(making.face.letter.drawnString, "F")
         // One line, and all of it behind the "?", which no page draws before.
-        XCTAssertEqual(making.see.drawnString, "Friends see your pick, streak and flakes.")
-        XCTAssertEqual(making.more.words.count, 2)
-        XCTAssertTrue(making.more.words[0].drawnString.contains("on our server under a made-up name"))
-        XCTAssertTrue(making.more.words[1].drawnString.contains("The link you send does name it."))
-        XCTAssertFalse(shownTexts(in: making).contains(making.more.words[0]))
+        XCTAssertEqual(making.see?.drawnString, "Friends see your pick, streak and flakes.")
+        let more = try XCTUnwrap(making.more).words
+        XCTAssertEqual(more.count, 2)
+        XCTAssertTrue(more[0].drawnString.hasPrefix("Your friends will see your name, your pick, your streak and your flakes."))
+        XCTAssertTrue(more[1].drawnString.contains("The link you send does name it."))
+        XCTAssertFalse(shownTexts(in: making).contains(more[0]))
+        XCTAssertEqual(making.nickname.drawnString, "Use a nickname, not your full name.")
         XCTAssertEqual(FriendsForm(making: face, problem: .fullHouse).problem?.drawnString, "Friends is full right now.")
         let link = try XCTUnwrap(JoinLink(opened: "snowlight:" + "//join/K7QM2XWD9FTR.000000000002"))
         let record = try input("tour-callit").record
@@ -286,9 +289,46 @@ final class FriendsModelTests: XCTestCase {
         XCTAssertFalse(already.canGo)
         let ready = try XCTUnwrap(FriendsReady(friends("looked"), at: storm.now))
         XCTAssertEqual(ready.text.drawnString, "Send it only to people you know.")
-        for problem in [FriendsProblem.noAnswer, .notNow, .noCode, .full, .fullHouse, .taken(nil), .inGroup, .removed, .slowDown(1), .gone, .looked, .pickFirst, .closedNow] {
+        for problem in [FriendsProblem.noAnswer, .notNow, .noCode, .full, .fullHouse, .nameLength, .nameChars, .nameBlocked, .nameTaken(nil), .inGroup, .removed, .slowDown(1), .gone, .looked, .pickFirst, .closedNow] {
             XCTAssertNotNil(FriendsAsks().problem(problem))
         }
+    }
+
+    /// The letter and the button follow each key; the color is the person's and stays.
+    func testTheFieldsLetterAndButton() throws {
+        var face = FriendFace(name: try XCTUnwrap(FriendName(number: 0)), color: 3)
+        let ground = FriendsForm(making: face, problem: nil).face.color
+        let said: [(String, String, String?, Bool)] = [
+            ("Zoë B", "Z", "Zoë B", true), ("é", "É", "é", false), ("", "F", nil, false), ("  ", "F", nil, false), ("...", "F", nil, false), ("7", "7", "7", false),
+            ("31 Go", "3", "31 Go", true), ("_mo_", "M", "mo", true), ("\u{1F98A} fox", "F", "\u{1F98A} fox", true), ("ß7a", "S", "ß7a", true),
+        ]
+        for (typed, letter, name, canGo) in said {
+            face.field.typed = typed
+            let form = FriendsForm(making: face, problem: nil)
+            XCTAssertEqual(form.face.letter.drawnString, letter, typed)
+            XCTAssertEqual(form.name?.drawnString, name, typed)
+            XCTAssertEqual(form.canGo, canGo, typed)
+            XCTAssertEqual(form.face.color, ground, typed)
+            XCTAssertEqual(form.given.words.drawnString, "Frosty Penguin")
+        }
+    }
+
+    func testANameIsChangedOnASheetOfItsOwn() throws {
+        let face = try XCTUnwrap(FriendFace(of: friends("before")))
+        let form = FriendsForm(changing: face, problem: nil)
+        XCTAssertEqual(
+            shownTexts(in: form).map { $0.drawnString },
+            ["Change name", "Nickname", "M", "Merry Badger", "Pick another", "Use a nickname, not your full name.", "Save", "Not now"]
+        )
+        XCTAssertTrue(form.canGo)
+        let said: [(FriendsProblem, String)] = [
+            (.nameLength, "2 to 20 letters."), (.nameChars, "Use letters and up to 4 numbers."), (.nameBlocked, "Try another name."),
+            (.nameTaken(FriendName(number: 1)), "Somebody has that name."), (.slowDown(86_340_000), "Too many tries. Try again later."),
+        ]
+        for (problem, words) in said {
+            XCTAssertEqual(FriendsForm(changing: face, problem: problem).problem?.drawnString, words)
+        }
+        XCTAssertEqual(FriendsAsks().changeName.drawnString, "Change name")
     }
 
     /// The white letter is easy to read on every color, and none is a color that says something on the map.

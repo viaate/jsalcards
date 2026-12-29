@@ -1,5 +1,6 @@
-// The made-up names of a group of friends: two words by chance, as the server numbers them (api/src/friend-names.json, which
-// FriendsBookTests holds this list to). A name's number is its first word's place times 40 and its second word's.
+// The made-up names for a group of friends: two words by chance, one of which stands in the field before anything is typed. The
+// server gives names of the same list (api/src/friend-names.json, which FriendsBookTests holds this one to), so each of them
+// can be had. A name's number is its first word's place times 40 and its second word's; only the phone counts so.
 //
 // Not public: no code outside SnowlightCore can name this table.
 
@@ -20,8 +21,8 @@ enum FriendNames {
         "Snowshoe", "Lantern", "Comet", "Toboggan", "Blizzard", "Snowdrift", "Glacier", "Pinecone",
     ]
 
-    /// "Frosty Penguin"
-    static func whole(_ name: FriendName) -> String {
-        return first[name.number / second.count] + " " + second[name.number % second.count]
+    /// "Frosty Penguin"; 0 to 1,599.
+    static func whole(_ number: Int) -> String {
+        return first[number / second.count] + " " + second[number % second.count]
     }
 }

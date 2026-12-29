@@ -1,25 +1,25 @@
 include:
   - project.yml
-name: SnowlightBarProof
+name: SnowlightAllProof
 targets:
-  BarProof:
+  AllProof:
     type: bundle.ui-testing
     platform: iOS
     sources:
-      - path: ../proof/bar/BarProof.swift
+      - path: ../proof/all/AllProof.swift
     dependencies:
       - target: Snowlight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.barproof
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowlightmap.app.allproof
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: Snowlight
 schemes:
-  BarProof:
+  AllProof:
     build:
       targets:
         Snowlight: all
-        BarProof: [test]
+        AllProof: [test]
     test:
       targets:
-        - BarProof
+        - AllProof

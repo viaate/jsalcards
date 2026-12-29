@@ -398,17 +398,26 @@ jobs:
         run: swift test --package-path ios/SnowlightCore
 
   proof:
-    name: the bar, iOS ${{ matrix.system }}
-    # The app with the try's own ways into it (proof/bar/try.patch).
+    name: the joined screens, ${{ matrix.what }}
+    # Every tab and the friends' and alerts' screens on a small iPhone, in the open iPhone Duo's room and on the closed Duo (proof/all); and
+    # alerts turned on by hand in the form of the app that has them, against a server on this Mac (proof/alerts).
     strategy:
       fail-fast: false
       matrix:
         include:
-          - system: 26
+          - what: phones
             on: macos-26
             xcode: /Applications/Xcode_26.6.app/Contents/Developer
+            run: bash proof/all/run.sh phones
+          - what: duo
+            on: xcode-27
+            run: bash proof/all/run.sh duo
+          - what: alerts
+            on: macos-26
+            xcode: /Applications/Xcode_26.6.app/Contents/Developer
+            run: bash proof/alerts/run.sh turn
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 100
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         continue-on-error: true
@@ -417,12 +426,12 @@ jobs:
       - if: matrix.xcode != ''
         run: echo "DEVELOPER_DIR=${{ matrix.xcode }}" >> "$GITHUB_ENV"
       - continue-on-error: true
-        timeout-minutes: 85
-        run: git apply proof/bar/try.patch && bash proof/bar/run.sh ${{ matrix.system }}
+        timeout-minutes: 105
+        run: ${{ matrix.run }}
       - if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: bar-proof-${{ matrix.system }}
+          name: joined-screens-${{ matrix.what }}
           path: out
           retention-days: 7

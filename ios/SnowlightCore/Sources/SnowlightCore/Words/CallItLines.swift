@@ -365,10 +365,12 @@ enum CallItLines {
     static let steps = [AppWords.callItStepPick, AppWords.callItStepFlakes, AppWords.callItStepSell, AppWords.callItStepStreak]
 
     /// "All rules": when a pick is made and told, which side a posting is, when flakes can go on it, what they bring and
-    /// are sold for, when they are locked, what they are, and what the flame counts. CallItTests holds each to the game.
+    /// are sold for, when they are locked, what they are, what the flame counts, and last that Apple has no part in it, which
+    /// Apple asks the rules of a contest to say. CallItTests holds each to the game.
     static let rules = [
         AppWords.callItWorksPick, AppWords.callItWorksHours, AppWords.callItWorksSides, AppWords.callItWorksKnow, AppWords.callItWorksMissed,
         AppWords.callItWorksPut, AppWords.callItWorksWin, AppWords.callItWorksSold, AppWords.callItWorksLocked, AppWords.callItWorksPoints, AppWords.callItWorksStreak,
+        AppWords.callItWorksApple,
     ]
 
     /// "14 of 17 right", on the line of "Your picks": the person's picks of this school year.

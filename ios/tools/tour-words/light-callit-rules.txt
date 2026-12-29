@@ -37,5 +37,6 @@ After you sell, your pick still counts.
 If a closing was up for that day, flakes are locked. If our updates stop, flakes are paused.
 Flakes are points for this game only. You can’t buy them, and they have no cash value. If you run low, you’re back at 200.
 The flame is your streak of right picks in a row. Skip a day and it stays.
+Apple has no part in this game.
 Right this year: you 13 of 16, the forecast 14 of 16.
 Best streak 6

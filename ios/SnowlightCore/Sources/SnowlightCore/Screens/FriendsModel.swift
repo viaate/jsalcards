@@ -1,5 +1,6 @@
 // The model of the friends in Call it: what stands under the question (`FriendsModel`), their letters on the map, how many
-// picked a side over the school's marker, and the two sheets by which a person comes into a group (`FriendsForm`).
+// picked a side over the school's marker, and the sheets with a person's name, by which they come into a group or change it
+// (`FriendsForm`).
 //
 // A row is a name, a pick and a streak, and no sentence stands over or under the rows, but one short line where a pick did
 // not get to the friends. How many flakes a friend has is on their held row; VoiceOver hears it with the row, and the place.
@@ -228,25 +229,36 @@ private func row(_ friend: Friend, _ place: ShownText, seat: Int, own: String?) 
     )
 }
 
-/// A sheet by which a person comes into a group: the one they make, or the one of an invitation. What it says stands before
-/// anything is sent.
+/// A sheet with a person's name: of a group they make, of an invitation, or from Settings, where they change it. What it says
+/// stands before anything is sent.
+///
+/// The name itself is in a field (`FriendFace.field`), which starts with a made-up one, and the server may turn it down: then
+/// the sheet stays with what was typed and one line.
 public struct FriendsForm: Equatable, Sendable {
-    /// "Play with friends" or "Join this group?"
+    /// "Play with friends", "Join this group?" or "Change name"
     public let title: ShownText
     /// "Synthetic Middle School B", the invitation's.
     public let school: ShownText?
-    /// "Friends see your pick, streak and flakes."
-    public let see: ShownText
+    /// "Friends see your pick, streak and flakes."; nil for somebody in a group, who has read it.
+    public let see: ShownText?
     /// Behind the "?" after it, and what VoiceOver calls that: all that is kept, and where.
-    public let more: FriendsMore
-    public let yourName: ShownText
+    public let more: FriendsMore?
+    /// "Nickname", over the field.
+    public let label: ShownText
+    /// The letter of the name in the field, with each key.
     public let face: FriendMark
-    /// "Frosty Penguin"
-    public let name: ShownText
+    /// "Frosty Penguin", what is in the field; nil with nothing in it.
+    public let name: ShownText?
+    /// What stands in the field in gray while nothing is in it.
+    public let given: FriendGiven
+    /// "Pick another", for a made-up name.
     public let another: ShownText
+    /// "Use a nickname, not your full name."
+    public let nickname: ShownText
     public let go: ShownText
     public let notNow: ShownText
-    /// Whether it can be done: not without the school of an invitation, nor with no room for it on the phone.
+    /// Whether it can be done: not with fewer than two letters in the field, nor without the school of an invitation or room for it
+    /// on the phone.
     public let canGo: Bool
     /// Why it was not done, or can't be.
     public let problem: ShownText?
@@ -256,7 +268,7 @@ public struct FriendsForm: Equatable, Sendable {
     /// A group for the home school.
     public init(making face: FriendFace, problem: FriendsProblem?) {
         self.init(
-            AppWords.friendsPlay, school: nil, stays: AppWords.friendsSchoolStays, face, go: AppWords.friendsMake, canGo: true,
+            AppWords.friendsPlay, school: nil, see: AppWords.friendsSeeShort, stays: AppWords.friendsSchoolStays, face, go: AppWords.friendsMake, canGo: true,
             problem: problem.flatMap { FriendsLines.problem($0) }, row: nil
         )
     }
@@ -268,26 +280,56 @@ public struct FriendsForm: Equatable, Sendable {
         let hasRoom = schools.holds(link.school) || !schools.isFull
         let blocked = isIn ? AppWords.friendsInAGroup : !hasRoom ? AppWords.friendsFiveSchools : row == nil && isLost ? AppWords.friendsNoSchool : nil
         self.init(
-            AppWords.friendsJoinThis, school: row.map { PickLines.whole($0.name) }, stays: AppWords.friendsSchoolNotKept, face,
+            AppWords.friendsJoinThis, school: row.map { PickLines.whole($0.name) }, see: AppWords.friendsSeeShort, stays: AppWords.friendsSchoolNotKept, face,
             go: AppWords.friendsJoin, canGo: !isIn && hasRoom && row != nil,
             problem: blocked ?? problem.flatMap { FriendsLines.problem($0) }, row: row
         )
     }
 
-    private init(_ title: ShownText, school: ShownText?, stays: ShownText, _ face: FriendFace, go: ShownText, canGo: Bool, problem: ShownText?, row: PickRow?) {
+    /// What is in the field, for VoiceOver to say where a tap beside it changed it.
+    public static func name(in face: FriendFace) -> ShownText? {
+        return FriendsLines.name(face)
+    }
+
+    /// Another name for somebody in a group.
+    public init(changing face: FriendFace, problem: FriendsProblem?) {
+        self.init(
+            AppWords.friendsChangeName, school: nil, see: nil, stays: nil, face, go: AppWords.friendsSave, canGo: true,
+            problem: problem.flatMap { FriendsLines.problem($0) }, row: nil
+        )
+    }
+
+    private init(
+        _ title: ShownText, school: ShownText?, see: ShownText?, stays: ShownText?, _ face: FriendFace, go: ShownText, canGo: Bool, problem: ShownText?, row: PickRow?
+    ) {
         self.title = title
         self.school = school
-        see = AppWords.friendsSeeShort
-        more = FriendsMore(name: AppWords.friendsMore, words: [AppWords.friendsSee, stays])
-        yourName = AppWords.friendsYourName
-        name = FriendsLines.name(face.name)
-        self.face = FriendMark(letter: FriendsLines.letter(name), color: FriendColors.color(face.color), side: nil, isMe: false)
+        self.see = see
+        more = stays.map { FriendsMore(name: AppWords.friendsMore, words: [AppWords.friendsSee, $0]) }
+        label = AppWords.friendsNameLabel
+        name = FriendsLines.name(face)
+        given = FriendGiven(FriendsLines.name(face.given))
+        self.face = FriendMark(letter: FriendsLines.letter(face), color: FriendColors.color(face.color), side: nil, isMe: false)
         another = AppWords.friendsPickAnother
+        nickname = AppWords.friendsNickname
         self.go = go
         notNow = AppWords.notNow
-        self.canGo = canGo
+        self.canGo = canGo && face.isEnough
         self.problem = problem
         self.row = row
+    }
+}
+
+/// The name a field was given, for while nothing is in it. Until then it is not on the page (`shownTexts`).
+public struct FriendGiven: Equatable, Sendable, CustomReflectable {
+    public let words: ShownText
+
+    init(_ words: ShownText) {
+        self.words = words
+    }
+
+    public var customMirror: Mirror {
+        return Mirror(self, unlabeledChildren: [ShownText]())
     }
 }
 
@@ -327,6 +369,8 @@ public struct FriendsAsks: Equatable, Sendable {
     public let remove: ShownText
     public let removes: ShownText
     public let rename: ShownText
+    /// The button in Settings for the person's own name in the group.
+    public let changeName: ShownText
     public let save: ShownText
     public let notNow: ShownText
     public let report: ShownText
@@ -342,6 +386,7 @@ public struct FriendsAsks: Equatable, Sendable {
         remove = AppWords.friendsRemove
         removes = AppWords.friendsRemoves
         rename = AppWords.friendsNameOnlyYou
+        changeName = AppWords.friendsChangeName
         save = AppWords.friendsSave
         notNow = AppWords.notNow
         report = AppWords.friendsReport
