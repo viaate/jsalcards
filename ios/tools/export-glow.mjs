@@ -160,6 +160,18 @@ function heldToWatched() {
 }
 
 /**
+ * The night's two big functions have a caller beside the night's own, or the graphics' compiler builds them into it and a number of the
+ * black map here and there is another (`glow_never_fragment` says more).
+ */
+function nightProblems() {
+  const text = readFileSync(join(REPO, SHADERS_MSL), 'utf8');
+  return ['shown_light', 'toned'].flatMap((name) => {
+    const calls = [...text.matchAll(new RegExp(`(?<!^static float[34] )\\b${name}\\(`, 'gm'))].length;
+    return calls >= 2 ? [] : [`${SHADERS_MSL} calls ${name} in ${calls} ${calls === 1 ? 'place' : 'places'}: the black map stays to the last bit only while two shaders do`];
+  });
+}
+
+/**
  * What the shaders read and what the core hands them: each struct of glow.msl that is written `struct Glow...` and the public
  * one of the same name in GlowFrame.swift, the same fields in the same order, each four numbers.
  */
@@ -355,7 +367,7 @@ async function main(argv) {
   const checking = argv.length === 1;
   const started = Date.now();
   const site = await loadSite();
-  const problems = [...heldToWatched(), ...structProblems()];
+  const problems = [...heldToWatched(), ...structProblems(), ...nightProblems()];
   const files = [[NUMBERS_SWIFT, numbersSwift(site)], [NUMBERS_MSL, numbersMsl(site)]];
   for (const [path, text] of files) {
     const file = join(REPO, ...path.split('/'));

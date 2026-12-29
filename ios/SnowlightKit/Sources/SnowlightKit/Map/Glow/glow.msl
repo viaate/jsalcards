@@ -332,6 +332,14 @@ fragment float4 glow_night_fragment(Whole in [[stage_in]], texture2d<float> core
     return float4(clamp(c + (dither(in.at.xy) - 0.5) / 255.0, float3(0.0), float3(1.0)), hidden);
 }
 
+// Never drawn, and not to be taken out: it holds the black map to the last bit. A compiler builds a function with one caller into it and
+// joins its sums another way, and then a number of the night here and there is another by 1 of 255 (33 of 755 million, on a Mac). The
+// flat light by day was the other caller of `shown_light` and `toned` until there was water.
+fragment float4 glow_never_fragment(Whole in [[stage_in]], texture2d<float> cores [[texture(0)]], texture2d<float> spread [[texture(1)]],
+                                    constant GlowLaying &look [[buffer(0)]]) {
+    return float4(toned(shown_light(in.uv, cores, spread, look), look), 1.0);
+}
+
 // The light by day: water ------------------------------------------------------------------------------------------------------
 
 // The app's own (State/GlowWater.swift has its numbers, ios/README.md why it is not the site's). Every lit school is a drop, and drops
