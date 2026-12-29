@@ -69,14 +69,16 @@ struct SeasonCard: View {
 /// around (MySchool/NearbyCard.swift). On the open iPhone Duo's glass panel a card is a denser layer over
 /// the glass and runs a little past the column, to Apple's 16 from the panel's edge.
 struct PanelCard: ViewModifier {
-    /// Whether all it holds is one element. Not where it holds a button, which could not be reached then.
-    var joins: Bool = true
+    /// Whether all it holds is one element. Not where it holds a button, which could not be reached then. Nil where it is itself what a
+    /// button shows, which reads its words as one by itself: joined here too, they were now and then an element of their own in the
+    /// button's place, and what was found there was that and not the button.
+    var joins: Bool? = true
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.onGlass) private var onGlass
 
-    func body(content: Content) -> some View {
-        content
+    @ViewBuilder func body(content: Content) -> some View {
+        let card = content
             .padding(.top, CGFloat(Bands.length(Band.cardTop)))
             .padding(.horizontal, CGFloat(Bands.length(Band.cardSide)))
             .padding(.bottom, CGFloat(Bands.length(Band.cardBottom)))
@@ -85,7 +87,12 @@ struct PanelCard: ViewModifier {
                 CardGround(look: colorScheme == .dark ? ResolvedAppearance.dark : ResolvedAppearance.light, onGlass: onGlass)
             }
             .padding(.horizontal, onGlass ? -CGFloat(FloatingPlace.cardReach) : 0)
-            .accessibilityElement(children: joins ? AccessibilityChildBehavior.combine : AccessibilityChildBehavior.contain)
+        if let joins = joins {
+            card
+                .accessibilityElement(children: joins ? AccessibilityChildBehavior.combine : AccessibilityChildBehavior.contain)
+        } else {
+            card
+        }
     }
 }
 
