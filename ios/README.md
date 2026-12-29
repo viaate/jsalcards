@@ -508,7 +508,7 @@ left and the top:
 | Pictures | Point | Must be |
 |---|---|---|
 | all but the probe, the map and My School drawn from a fixture | 50%, 60% (50%, 75% on `<look>-callit`); not on the map | the `page` color of the look the screen is in: `#ffffff` light, `#131418` dark (the two forced pictures are in the opposite look; Dark-then-System is light) |
-| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, on iOS 26 still to be), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); over Call it's dark panel with the game on it, whose page ends at the bar, within 4 of `#1a1a1e` (run 52443277354) |
+| the tab screens but the map, whose three are printed only | 94% from the top, at x 10%, 47%, 69% (My School, Call it, Settings; measured on iOS 27.2, and right on iOS 26 too), inside each tab's capsule and clear of its symbol and name | the chosen tab's point at least 12 away from the page color (the system's capsule); the other two within 10 of it (the bar's glass), but on the dark Settings (`dark-settings`, `light-settings-forced-dark`), a page that scrolls: there within 4 of `#1f2126`, the lighter glass iOS draws over one (measured in run 51257986225); over Call it's dark panel with the game on it, whose page ends at the bar, within 4 of `#1a1a1e` (run 52443277354) |
 | `<look>-map` (no school picked), `<look>-map-offline`, `-updated`, `-unreached` (nothing on the map, and why) | 91%, 52% | the map's ground within 8, at the Atlantic: `mapBg` light, `#000000` dark. That it is the map of the whole country its facts say |
 | `<look>-callit` (no school picked) | the boxes from 42% to 58% across: 39% to 43%, 46% to 51%, 56% to 59% | at least 40, 60 and 60 from the `page` color: the tab's glyph, its words, the button that opens Pick |
 | settings but `-saved` and `-install` | 40%, 22% and 72%, 22% | the Light tile `#ffffff` and the Dark tile `#131418`, in either look |
@@ -2610,10 +2610,10 @@ words. Four UI tests make a group under a typed name and leave it, change the na
 
 `.github/workflows/ios-store.yml` builds the app on one of GitHub's Macs, signs it for the App Store and
 sends it to Apple. From there it goes to TestFlight, which puts it on the owner's phone, and the same build
-can be sent in for the App Store. What goes is `project-widget.yml`'s app: with the widgets and the
-live card in Messages. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
-there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from a
-copy of that file without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
+can be sent in for the App Store. What goes is `project-alerts.yml`'s app: with the widgets, the
+live card in Messages and what alerts need. **The switch for the card** is one line of `ios-store.yml`, `STORE_CARD: with`: with `without`
+there, the build has no card and no button for one, and nothing else of it changes. `tools/store.sh` then builds from
+copies of `project-alerts.yml` and `project-widget.yml` without the line `- project-card.yml`; the project itself, and so the app on the owner's phone, keeps
 the card. `tools/store-dry.sh` runs both ways on every push.
 **What of it is proven:** the unsigned build and every look at it run on every push (`tools/build.sh`), and
 the script's own steps run against stand-ins (`tools/store-dry.sh`). The signing and the sending are not
@@ -2658,8 +2658,10 @@ details at developer.apple.com/account, says which one it is.
    Profiles, Identifiers, the plus sign), in this order. The Account Holder or an Admin does it;
    under an individual's membership the Account Holder does this.
    - App Groups: `group.com.snowlightmap.app`.
-   - App IDs, App, "Explicit": `com.snowlightmap.app`, with **App Groups** ticked, and in its Configure that group.
-   - The same: `com.snowlightmap.app.widget`, with **App Groups** ticked and that group.
+   - App IDs, App, "Explicit": `com.snowlightmap.app`, with five boxes ticked: **App Groups**, and in its Configure that
+     group; **Push Notifications**, and under it **Broadcast Capability** (the storm card); **Time Sensitive Notifications**; and
+     **Declared Age Range**. All but Broadcast Capability, a setting at Apple alone, are in `App/Push.entitlements`.
+   - The same: `com.snowlightmap.app.widget`, with **App Groups** alone ticked and that group.
    - The same: `com.snowlightmap.app.card`, with no capability ticked. (Not needed for a build without the card.)
 3. Make the app in App Store Connect (Apps, the plus sign, New App). Apple takes no build for an app that is
    not there. Platforms: iOS. Name: `Snowlight: School Closings`. Primary Language: English (U.S.). Bundle ID:
@@ -2743,11 +2745,12 @@ iPad every screen has been seen and each tab tapped on a simulator ("On an iPad"
 on one, where the row that calls a school may do nothing. And
 `?support` and `?app-privacy` must be live on the site, with the owner's yes to their words.
 Apple's questions about the age rating ask of simulated gambling: Call it lets people put flakes on a pick, so the answer
-says what it is. The notes for the reviewer say that flakes are free, cannot be bought and have no cash value, that a pick
-can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
-is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in a text").
-Not proven yet on iOS 26: where the three tabs stand (47%, 69% and 10% of the width) and the chosen tab's glyph in `tools/pixels.swift` were
-measured on iOS 27.2 alone. GitHub's Macs have iOS 26: they are measured there when these commits come to it, and before the app goes to the App Store.
+says what it is. Friends compare their streaks, so contests are a yes too. Alerts and friends must be on at the server by
+then: their buttons show also while they are off, and then only say that they don't work. The notes for the reviewer
+say that flakes are free, cannot be bought and have no cash value, that a pick can be made only from 3:30 PM to 9 PM at the school before a school day, and that nobody signs in. And the build for review
+is the one with `STORE_CARD: without`, until two iPhones have shown the card ("The live card in Messages").
+Where the three tabs stand and the chosen tab's glyph are judged on every picture of GitHub's iOS 26 Macs, and hold there. On iOS 27 most
+colors are printed and not judged, the tab bar's among them, so somebody looks at those pictures before the app goes to the App Store.
 
 ## On your iPhone (M6)
 
