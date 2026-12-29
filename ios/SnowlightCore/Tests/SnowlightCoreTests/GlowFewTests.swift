@@ -69,6 +69,51 @@ final class GlowFewTests: XCTestCase {
         }
     }
 
+    /// And wherever it is: one high chance far from a group of lower ones is brighter than the group, at its middle too, where many lie on
+    /// each other. Told of the places round it, as a closing is, it had no strength at all, and was darker than sixty low ones.
+    func testAHighChanceFarFromTheOthersIsBrighterThanAll() {
+        let far = MapPlace(lat: 42, lon: -100)
+        for places in [groups[1].places, groups[2].places, groups[4].places] {
+            for (alone, group) in [(2, 0), (2, 1), (1, 0)] {
+                let sheet = lit([(step: group, places: places), (step: alone, places: [far])])
+                for zoom in stride(from: 2.3, through: 6.5, by: 0.1) {
+                    let one = bright(light(of: alone, sheet, .chances, zoom, close: 1, own: sheet.few.last?.y))
+                    // Close in a place of the group is a few schools, and not a whole town.
+                    let many = bright(light(of: group, sheet, .chances, zoom, close: zoom < 4.5 ? 5 : 2))
+                    XCTAssertGreaterThan(one, many * (alone == 2 ? 1.1 : 1.02), "step \(alone) far from \(places.count) of step \(group), zoom \(zoom): \(one) \(many)")
+                }
+            }
+        }
+    }
+
+    /// A city with one low chance for all of its schools takes nothing from a high one elsewhere, and is itself never as bright as a
+    /// closed school, however high its chance. Its many schools made the whole map one with a storm on it, where no step has more
+    /// strength than another and each its own most.
+    func testACitysChancesLeaveAHighOneItsLight() {
+        func city(_ count: Int) -> [MapPlace] {
+            return (0..<count).map { MapPlace(lat: 41.6 + Double($0 * 37 % 101) / 101 * 0.5, lon: -88 + Double($0 * 53 % 97) / 97 * 0.6) }
+        }
+        let town = (0..<4).map { MapPlace(lat: 40.1 + 0.02 * Double($0), lon: -85.2) }
+        // Nine hundred with a middle chance are nearly a storm's thin end by themselves, and as bright as four with a high one.
+        for (step, counts, more) in [(0, [100, 300, 600, 900], 1.15), (1, [100, 300, 600], 1.05)] {
+            for count in counts {
+                let sheet = lit([(step: step, places: city(count)), (step: 2, places: town)])
+                for zoom in [2.3, 3, 4] {
+                    let high = bright(light(of: 2, sheet, .chances, zoom, close: 4, own: sheet.few.last?.y))
+                    let wide = bright(light(of: step, sheet, .chances, zoom, close: Double(count) / 4))
+                    XCTAssertGreaterThan(high, wide * more, "\(count) of step \(step), zoom \(zoom): \(high) \(wide)")
+                }
+            }
+        }
+        for count in [100, 300, 600] {
+            let (high, closed) = (lit([(step: 2, places: city(count))]), lit(city(count)))
+            for zoom in stride(from: 2.3, through: 5, by: 0.1) {
+                let (chance, closing) = (light(of: 2, high, .chances, zoom, close: Double(count) / 4), light(of: 0, closed, .lights, zoom, close: Double(count) / 4))
+                XCTAssertLessThan(bright(chance), bright(closing) * 0.93, "\(count) high ones, zoom \(zoom)")
+            }
+        }
+    }
+
     /// The highest step has the palest color of the three, and dim it was the grayest: a gray patch where the chance is highest. Now
     /// it is as deep as the middle one's where it is dim, and pale only where it is bright, with few lit and with thousands.
     func testAHighChanceIsNeverGrayByNight() {
@@ -373,6 +418,11 @@ final class GlowFewTests: XCTestCase {
         return GlowSheet(kind, [MapLive.Drawn(light: light, near: 0, places: places, schools: Array(places.indices))], known: nil, now: 0)
     }
 
+    /// Chances of several steps on one map.
+    private func lit(_ steps: [(step: Int, places: [MapPlace])]) -> GlowSheet {
+        return GlowSheet(.chances, steps.map { MapLive.Drawn(light: 4 + $0.step, near: 0, places: $0.places, schools: Array($0.places.indices)) }, known: nil, now: 0)
+    }
+
     /// One alone, and groups over a few states, in no order.
     private var groups: [(count: Int, places: [MapPlace])] {
         return [1, 12, 60, 115, 300].map { count in
@@ -389,11 +439,12 @@ final class GlowFewTests: XCTestCase {
     }
 
     /// The light in the middle of a place with `close` lights of one status or step on it, each as strong as the middle one of its
-    /// sheet: gathered, lifted and toned as the shaders do it (`glow_light_vertex`, `floored` and `toned` in Map/Glow/glow.msl).
-    private func light(of status: Int, _ sheet: GlowSheet, _ kind: GlowSheet.Kind, _ zoom: Double, close: Double) -> SIMD3<Double> {
+    /// sheet or as `own` says: gathered, lifted and toned as the shaders do it (`glow_light_vertex`, `floored` and `toned` in
+    /// Map/Glow/glow.msl).
+    private func light(of status: Int, _ sheet: GlowSheet, _ kind: GlowSheet.Kind, _ zoom: Double, close: Double, own: Float? = nil) -> SIMD3<Double> {
         let look = GlowLook(.dark, kind)
         let frame = GlowFrame(view(zoom), look: look, calm: sheet.calm)
-        let own = sheet.few.map { $0.y }.sorted()[sheet.count / 2]
+        let own = own ?? sheet.few.map { $0.y }.sorted()[sheet.count / 2]
         let lights = close * (1 + Double(frame.few.share.x * own))
         // One lone light's own peak is what the site's lift begins at.
         let floor = SIMD4<Double>(frame.blurring(down: true).floor)

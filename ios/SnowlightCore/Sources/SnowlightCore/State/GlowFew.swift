@@ -8,8 +8,8 @@ import Foundation
 // hovers about the first flat step, which cuts it into slivers and crumbs. So each light is told how far it is one of few, by
 // how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night one of few
 // shines stronger, the more so the fewer are close by; by day it is a small round dot, one size and one strength in its group, and
-// gives no flat light. Tomorrow's chances are told the same; by night each shines as much stronger as its step says, a low one far
-// less than a high one, and none as much as a closed school.
+// gives no flat light. Tomorrow's chances are told the same by day; by night each shines as much stronger as its step says, a low
+// one far less than a high one wherever the two are, and none as much as a closed school.
 //
 // Where thousands are lit nothing of this is left: `few` is nought there, not small, and the picture is the site's to the last
 // bit. Closer in, where one school's light is big enough to be seen, it gives way to the site's own again.
@@ -39,7 +39,7 @@ enum GlowFewness {
     static let tones = (group: 0.8, crowd: 0.55)
     static let crowd = (from: 60.0, all: 600.0)
     /// How much of the night's strength each step of tomorrow's chances has, the lowest first.
-    static let steps: [Float] = [0.1, 0.3, 0.85]
+    static let steps: [Float] = [0.05, 0.4, 0.85]
 
     /// How far one of few (1) and not of a storm (0); how much of the night's strength it gets (0 to 1); how far one of a group
     /// (0 to 1), told by the places round it and not by the schools, so that a town closed alone is as strong as a school closed
@@ -91,6 +91,33 @@ enum GlowFewness {
             return told(few: few, lit: region.round(place), near: near, places: regionSpots.round(place))
         }
         return (few: few, calm: calm * bare(nearest))
+    }
+
+    /// The same for tomorrow's chances, whose steps are held against each other all over the map, by `calm` and by how much of the
+    /// night's strength each gets. One alone is one of a group as soon as lower ones are a group anywhere, and only those of its own
+    /// step are close by or share the strength with it. Told as closings are, a high one alone was darker than a group of low ones far
+    /// from it, and a high town darker than a city with one low chance for all of its schools.
+    static func chances(_ places: [SIMD2<Double>], steps: [Int], told: [SIMD4<Float>], calm: Double) -> [SIMD4<Float>] {
+        guard calm > 0 else {
+            return told.map { SIMD4($0.x, 0, $0.z, $0.w) }
+        }
+        let region = GlowCrowd(places, across: 256, reach: 0.0147)
+        var grown = places.map { GlowCurves.smooth(group.from, group.all, region.round($0)) }
+        var (strength, lower) = ([Double](repeating: 0, count: places.count), 0.0)
+        for step in GlowFewness.steps.indices {
+            let own = places.indices.filter { steps[$0] == step }
+            let alike = own.map { places[$0] }
+            let (wide, town) = (GlowCrowd(alike, across: 256, reach: 0.0147), GlowCrowd(alike, across: 2048, reach: 0.0026))
+            for at in own {
+                grown[at] = max(grown[at], lower)
+                strength[at] = grown[at] * bare(town.round(places[at])) * min(1, full / max(wide.round(places[at]), 1))
+            }
+            lower = own.reduce(lower) { max($0, grown[$1]) }
+        }
+        return places.indices.map { at in
+            let few = told[at]
+            return SIMD4(few.x, few.x * Float(calm * strength[at]) * GlowFewness.steps[steps[at]], few.z, few.w)
+        }
     }
 }
 

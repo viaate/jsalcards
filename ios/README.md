@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1219 today: 1218 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1221 today: 1220 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3809,9 +3809,12 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
      What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
      *By night few of them* were all held at the one faint brightness of a school alone until Dec 29, 2026, so that only their colors told the steps. The low ones were darker
      than the state lines, and the high ones, whose color is the palest of the three, were gray: a pale color shown dim is a gray one. Now each shines as much stronger as its
-     step says (`GlowFewness.steps`: 10, 30 and 85 of 100 of what one of few closings gets), and for so few each step has a light and a most of its own (`GlowLook.few`, the two
+     step says (`GlowFewness.steps`: 5, 40 and 85 of 100 of what one of few closings gets), and for so few each step has a light and a most of its own (`GlowLook.few`, the two
      lower ones a little more close in, where each is a point among the gray dots of all schools): the low ones in the chances' teal and not in the key's slate, the high ones
-     always under a closed school's. What is posted over so few hides more of them than of many, and keeps its colors (`GlowFrame.hiding`); under a storm that is posted, few
+     always under a closed school's. The steps are held against each other all over the map (`GlowFewness.chances`): how few there are is told by their number alone and not by
+     a whole city among them, only those of its own step share the strength with a school, and one alone is as strong as one of a group as soon as lower ones are a group
+     anywhere. Told as closings are, one high school far from sixty low ones was darker than they were, and so was a high town beside a city with one low chance for all
+     of its schools. What is posted over so few hides more of them than of many, and keeps its colors (`GlowFrame.hiding`); under a storm that is posted, few
      chances are as faint as they were. *However many there are*, the high step's light is as deep a teal as the middle one's where it is dim and turns into its own pale color
      as it gets bright (`GlowFrame.deep`, and `toned` in `glow.msl`). Thousands had the same gray patch where the chance is highest. Over the whole country it is now also up to
      1.4 times brighter there, by zoom 6.5 as bright as it was; the low and the middle ones of thousands are as they were. A group far from thousands shines no more than it
@@ -3835,11 +3838,13 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   top. One lone school by night: 53, 98, 111 and 45 on both at zoom 2.3, 3, 4 and 6.
 - *Tomorrow's chances by night, measured* (Dec 29, 2026, made-up places, the same shaders on Linux; no Mac has built it yet). How bright the middle of a place is, of 255, for
   the low, the middle and the high step. One school alone at zoom 2.3: 38, 62 and 75 before, 48, 59 and 70 now, a closed school there 76. 115 schools at zoom 2.3: 38, 70 and 89
-  before, 55, 96 and 156 now, closed ones 191; at zoom 4: 39, 72 and 89 before, 54, 90 and 144 now, closed ones 180; at zoom 6 the middle and the high step 124 and 155 before,
-  107 and 148 now, closed ones 178. How gray a high one is, its weakest color as a share of its strongest, where it is dim: 0.36 before, 0.21 now, the middle step's 0.19. The
+  before, 53, 98 and 156 now, closed ones 191; at zoom 4: 39, 72 and 89 before, 52, 92 and 145 now, closed ones 180; at zoom 6 the middle and the high step 124 and 155 before,
+  108 and 148 now, closed ones 178. How gray a high one is, its weakest color as a share of its strongest, where it is dim: 0.36 before, 0.21 now, the middle step's 0.19. The
   order is right in groups of 12, 60, 115 and 300, for low beside high, for one high or middle one among low ones, at zoom 2.3 to 6.5; only one low school among many high ones
-  is drowned in their light at zoom 2.3 (135 against 133) and told from them from zoom 3 on (119 against 133). While zooming, what is lit changes by 4.1 of 255 at most in a
-  twentieth of a zoom level; with one school more by 8.0 while fewer than 20 are lit, and by 0.6 past 40. Of 2,000 and 23,379 chances the high ones where they are dim are what
+  is drowned in their light at zoom 2.3 (135 against 133) and told from them from zoom 3 on (118 against 133). One high school 1,000 kilometers from 60 low ones is 128 at zoom 2.3 and
+  they are 76, from 60 middle ones 128 and they 107; four high ones in a town 147 and a city's 650 low ones 90. A city's 600 high ones are 177 and
+  closed ones there 212; before they were as bright. Only a city's 900 middle ones outshine one high school alone (138 against 129). While zooming, what is lit changes by 4.1
+  of 255 at most in a twentieth of a zoom level; with one school more by 8.0 while fewer than 20 are lit, and by 0.6 past 40. Of 2,000 and 23,379 chances the high ones where they are dim are what
   changed, by 23 and 19 of 255 at most. Closings (6 to 6,251, night and day) and chances by day (40 to 23,379) differ in no number from what they were, in eight views each from
   zoom 2.3 to 9. Half of the places posted over few chances changed by less than 2 or 3 of 255, and none by more than 16; without the hiding it was 11 and 20.
 - *A day with few closings, measured* (12, 60, 291 and 1,000 made-up lights in up to four parts of the country, zoom 2.3 to 8.6, against the site's own build and the light as it was; run 52459432911 of

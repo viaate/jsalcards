@@ -110,10 +110,8 @@ public struct GlowSheet: Sendable {
         // Few chances shine by night as few closings do, each as much stronger as its step says: a low one stays below a high one. A
         // group beside thousands of others does not: how bright a step gets is one number for the whole map, and there it is theirs.
         // Nor do few under a storm that is posted: they would shine through it.
-        let calm = kind == .lights ? told.calm : told.calm * quiet
-        few = kind == .lights ? told.few : told.few.enumerated().map { at, few in
-            SIMD4(few.x, few.y * Float(calm) * GlowFewness.steps[Int(packed[2 * at + 1].y)], few.z, few.w)
-        }
+        let calm = kind == .lights ? told.calm : GlowFewness.calm(places.count) * quiet
+        few = kind == .lights ? told.few : GlowFewness.chances(places, steps: places.indices.map { Int(packed[2 * $0 + 1].y) }, told: told.few, calm: calm)
         hasFew = told.few.contains { $0.x > 0 }
         self.calm = calm
         self.bounds = bounds
