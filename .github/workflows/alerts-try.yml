@@ -1,0 +1,43 @@
+name: Alerts turned on by hand
+
+# A try, on one branch only: the form of the app that has alerts, on GitHub's standard Macs, against a server on the same Mac. Alerts are
+# turned on from Settings and from My School by somebody old enough, by somebody too young and with no said to iOS, the wheels of the
+# question of age turned by a finger. Two Macs, the tests in another order on each. No signing identity, no account and no secret.
+on:
+  push:
+    branches: [side/dots-proof]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts-try-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODEGEN_VERSION: "2.46.0"
+  XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
+
+jobs:
+  alerts:
+    name: alerts, ${{ matrix.what }}
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [turn, school]
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash proof/alerts/run.sh ${{ matrix.what }}
+        timeout-minutes: 80
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: alerts-${{ matrix.what }}
+          path: out
+          retention-days: 7
