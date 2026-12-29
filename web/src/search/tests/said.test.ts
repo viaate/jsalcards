@@ -125,6 +125,14 @@ describe('a text', () => {
     expect(stateNamed('Ontario')).toBeNull();
   });
 
+  it('has a level before a comma, whatever town is after it', () => {
+    expect(readSaid(bare('Wrenwood High, Valley Quenby'))).toMatchObject({ levels: 'H' });
+  });
+  it('has words that every object has too', () => {
+    expect(readSaid('constructor high school').core).toEqual(['constructor']);
+    expect(readName('Constructor Academy').core).toEqual(['constructor', 'academy']);
+  });
+
   it.each([
     'Is Wrenwood High closed today?',
     'is wrenwood high delayed tomorrow',

@@ -133,6 +133,9 @@ for (const rule of ABBREVIATIONS) {
 for (const [short, long] of Object.entries(SAID)) LONG.set(short, long.split(' '));
 const PLACED = ABBREVIATIONS.filter((rule) => rule.place !== undefined);
 
+/** The one spelling of a word. Own words only: every object has a "constructor". */
+const sameAs = (word: string): string => (Object.hasOwn(SAME, word) ? (SAME[word] ?? word) : word);
+
 const isNumber = (word: string): boolean => /^\d+[a-z]?$/.test(word);
 
 /** What two spellings of one word share: "hills" and "hill". */
@@ -209,7 +212,7 @@ function spelledOut(tokens: readonly string[]): string[] {
     if (placed) out.push(...placed.long);
     else out.push(...(LONG.get(token) ?? [token]));
   }
-  return out.map((word) => SAME[word] ?? word);
+  return out.map(sameAs);
 }
 
 /** Reads a school's or a district's name, or a text that names one, from its tokens (tokenize). */
@@ -559,11 +562,7 @@ export function isWhole(said: Said, name: string, of: Candidate): boolean {
 
 /** The text with one of its words read as another, or two of them as one (the finder's last try). */
 export function reread(said: Said, at: number, word: string, two = false): Said {
-  const core = [
-    ...said.core.slice(0, at),
-    SAME[word] ?? word,
-    ...said.core.slice(at + (two ? 2 : 1)),
-  ];
+  const core = [...said.core.slice(0, at), sameAs(word), ...said.core.slice(at + (two ? 2 : 1))];
   const states = said.states
     .filter(({ from, to }) => to <= at || from > at + (two ? 1 : 0))
     .map((span) =>
