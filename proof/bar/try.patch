@@ -1,36 +1,37 @@
-diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
-index 3ff0611be..0f586f9ff 100644
---- a/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
-+++ b/ios/SnowlightKit/Sources/SnowlightKit/Map/MapCardView.swift
-@@ -137,7 +137,7 @@ private struct MapCardGap<Content: View>: View {
-             // Said here, it would bring back what a part that is out of sight has hidden.
-             .accessibilityHidden(true, isEnabled: isUnder || isAway)
-             // And handed on: a button that comes into the page under an open card is found all the same, but for one that knows.
--            .environment(\.partIsAway, isUnder || isAway)
-+            .environment(\.partIsAway, BarTry.isOldRow ? isAway : isUnder || isAway)
-     }
- }
- 
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
-index d9a63fed8..c4f32fdbd 100644
+index 44b068f67..063d3d5fe 100644
 --- a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
 +++ b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
-@@ -561,6 +561,9 @@ private struct RestingPanel<Content: View>: View {
+@@ -528,7 +528,7 @@ private struct RestingPanel<Content: View>: View {
+             .coordinateSpace(.named(PanelPage.whole))
+         }
+         .scrollBounceBehavior(.basedOnSize)
+-        .scrollEdgeEffectHidden(overBar > 0, for: Edge.Set.bottom)
++        .modifier(BarTryEdge(hides: overBar > 0, tall: size.height - insets.bottom - 1))
+         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
+         .modifier(KeepsScroll(kept, toTop: stand.pageToTop, room: size.height - insets.bottom, top: reach))
+         .onScrollGeometryChange(for: CGFloat.self) { room in
+@@ -562,10 +562,13 @@ private struct RestingPanel<Content: View>: View {
          guard endsAtBar else {
              return 0
          }
-+        if let bar = BarTry.bar {
-+            return bar[0] + bar[1]
++        if BarTry.has("was") {
++            return 0
 +        }
          if #available(iOS 27, *) {
              return 0
          }
-@@ -575,7 +578,7 @@ private struct RestingPanel<Content: View>: View {
+-        return CGFloat(MapSheetPlace.fade)
++        return CGFloat(MapSheetPlace.fade) + BarTry.over
+     }
+ 
+     /// The panel's ground again under the tab bar, over the page, which fades into it.
+@@ -576,7 +579,7 @@ private struct RestingPanel<Content: View>: View {
                  startPoint: UnitPoint.top,
                  endPoint: UnitPoint.bottom
              )
 -            .frame(height: overBar > 0 ? overBar : min(16, insets.bottom))
-+            .frame(height: BarTry.bar?[1] ?? (overBar > 0 ? overBar : min(16, insets.bottom)))
++            .frame(height: overBar > 0 ? overBar - BarTry.over : min(16, insets.bottom))
              Color.token(.sheet)
          }
          .frame(height: insets.bottom + overBar)
@@ -48,12 +49,12 @@ index 6421408e5..d1d70a9e1 100644
          #endif
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
 new file mode 100644
-index 000000000..b6c32487b
+index 000000000..fbe41fd2b
 --- /dev/null
 +++ b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
-@@ -0,0 +1,101 @@
-+// A try, on one branch only: how the page ends over the tab bar (-try.bar <over>,<fade>), the row under an open card as it was (-try.row old),
-+// and what VoiceOver is handed, written to the test's folder.
+@@ -0,0 +1,145 @@
++// A try, on one branch only: how the page ends over the tab bar and what the bar's glass is told of it (-try.way <words>), and what the
++// bar and the scroll views under it are made of, written to the test's folder.
 +
 +#if DEBUG
 +
@@ -61,12 +62,39 @@ index 000000000..b6c32487b
 +import UIKit
 +
 +@MainActor enum BarTry {
-+    /// How far over the bar's top edge the page is gone, and over how many points before that it fades. "-16,16" is as it was.
-+    static let bar: [CGFloat]? = {
-+        let said = UserDefaults.standard.string(forKey: "try.bar")?.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }
-+        return said?.count == 2 ? said : nil
-+    }()
-+    static let isOldRow: Bool = UserDefaults.standard.string(forKey: "try.row") == "old"
++    /// "was": the page fades behind the bar's first 16 points, as it did. "hidden": the page's scroll view has no edge effect at its foot.
++    /// "short": it ends just over the bar. "look": the bar is held in the page's look. "hold": the page is not drawn in the first seconds.
++    static let ways: Set<String>? = (UserDefaults.standard.string(forKey: "try.way")?.split(separator: "+").map(String.init)).map { Set($0) }
++
++    /// A number: so far over the bar's top edge the page is gone, after its fade.
++    static let over: CGFloat = CGFloat(ways?.compactMap { Double($0) }.first ?? 0)
++
++    static func has(_ word: String) -> Bool {
++        ways?.contains(word) ?? false
++    }
++}
++
++struct BarTryEdge: ViewModifier {
++    /// Whether the app itself, as it is, takes the edge effect away.
++    let hides: Bool
++    let tall: CGFloat
++
++    @Environment(\.colorScheme) private var look
++    @State private var isHeld = BarTry.has("hold")
++
++    func body(content: Content) -> some View {
++        content
++            .scrollEdgeEffectHidden(BarTry.ways == nil ? hides : BarTry.has("hidden"), for: Edge.Set.bottom)
++            .frame(height: BarTry.has("short") ? tall : nil)
++            .opacity(isHeld ? 0 : 1)
++            .task {
++                if isHeld {
++                    try? await Task.sleep(nanoseconds: 2_500_000_000)
++                    isHeld = false
++                }
++            }
++            .toolbarColorScheme(BarTry.has("look") ? look : nil, for: .tabBar)
++    }
 +}
 +
 +struct BarTryEar: UIViewRepresentable {
@@ -99,6 +127,9 @@ index 000000000..b6c32487b
 +        guard let window = window else {
 +            return
 +        }
++        var tree: [String] = []
++        BarTryView.tell(window, 0, false, &tree)
++        try? tree.joined(separator: "\n").write(toFile: out + ".tree", atomically: true, encoding: .utf8)
 +        var found: [NSObject] = []
 +        BarTryView.list(window, 0, &found)
 +        let go = out + ".go"
@@ -114,6 +145,20 @@ index 000000000..b6c32487b
 +            return [button, one.accessibilityLabel ?? "", String(describing: one.accessibilityFrame)].joined(separator: "\t")
 +        }
 +        try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
++    }
++
++    /// The tab bar and all in it, and each scroll view with its own children, but none of its content.
++    private static func tell(_ view: UIView, _ depth: Int, _ isIn: Bool, _ lines: inout [String]) {
++        let name = String(describing: type(of: view))
++        let tells: Bool = isIn || view is UITabBar || view is UIScrollView || name.contains("Pocket") || name.contains("Glass") || name.contains("Edge")
++        if tells {
++            let look = view.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
++            let place = view.convert(view.bounds, to: nil)
++            lines.append(String(repeating: " ", count: depth) + name + " " + look + " " + String(describing: place) + (view.isHidden || view.alpha == 0 ? " hidden" : ""))
++        }
++        for child in view.subviews {
++            tell(child, depth + 1, view is UITabBar || (isIn && !(view is UIScrollView)), &lines)
++        }
 +    }
 +
 +    private static func list(_ one: NSObject, _ depth: Int, _ found: inout [NSObject]) {

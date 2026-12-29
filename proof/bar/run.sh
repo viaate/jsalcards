@@ -1,5 +1,5 @@
 #!/bin/bash
-# A try, on one branch only: run.sh 26 or 27. The row under an open card, and the page's end over the tab bar in several ways. The pictures are in out/.
+# A try, on one branch only: run.sh 26. The page's end over the tab bar in several ways, and what the bar's glass is told of the page. The pictures are in out/.
 set -uo pipefail
 PART=${1:?26 or 27}
 PHONE="iPhone 17 Pro"
@@ -33,22 +33,22 @@ dress() {
   xcrun simctl status_bar "$UDID" override --time 6:55 --batteryState discharging --batteryLevel 85 --wifiBars 3 --cellularBars 4
 }
 dress
-prove() {  # prove <mark> <test>
-  TEST_RUNNER_OUT="$OUT" TEST_RUNNER_MARK="$1" TEST_RUNNER_WAYS="${WAYS:-}" xcodebuild test-without-building -project ios/SnowlightBarProof.xcodeproj -scheme BarProof -destination "id=$UDID" -configuration Debug \
-    -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:BarProof/BarProof/$2" > "out/$1$2.log" 2>&1
+prove() {  # prove <mark> <look>
+  xcrun simctl ui "$UDID" appearance "$2"
+  TEST_RUNNER_OUT="$OUT" TEST_RUNNER_MARK="$1" TEST_RUNNER_LOOK="$2" TEST_RUNNER_WAYS="$WAYS" xcodebuild test-without-building -project ios/SnowlightBarProof.xcodeproj -scheme BarProof -destination "id=$UDID" -configuration Debug \
+    -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:BarProof/BarProof/testTheBar" > "out/$1$2.log" 2>&1
   echo "[$SECONDS s] $1 $2: $?"
-  grep -E "bar-proof|error:|Test Case" "out/$1$2.log" | cut -c1-400
+  grep -E "error:|Test Case" "out/$1$2.log" | cut -c1-400
 }
-if [ "$PART" = 26 ]; then
-  prove "" testTheRow
-  WAYS="-16,16 0,8 0,16 4,8 8,8 15,8" prove "" testTheBar
-  small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation) || exit 0
-  xcrun simctl shutdown "$UDID"
-  UDID=$small
-  xcrun simctl boot "$UDID"
-  dress
-  WAYS="-16,16 0,8 15,8" prove "small-" testTheBar
-else
-  prove "" testTheRow
-  WAYS="-16,16 none 0,8" prove "" testTheBar
-fi
+WAYS="hidden+fade fade hidden+was was hold+fade short+fade look+fade hidden+look+fade"
+prove "" light
+WAYS="$WAYS hidden+4 hidden+8"
+prove "" dark
+small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation) || exit 0
+xcrun simctl shutdown "$UDID"
+UDID=$small
+xcrun simctl boot "$UDID"
+dress
+WAYS="hidden+fade hidden+was fade short+fade"
+prove "small-" light
+prove "small-" dark

@@ -159,7 +159,7 @@ final class MapMoveTests: XCTestCase {
         XCTAssertGreaterThan(stillTop(close), panel, "its card leaves the map free")
         XCTAssertLessThanOrEqual(first.frame.maxY, settings.frame.minY, "and clear of the tab bar")
         XCTAssertFalse(row(app).isHittable, "in the row's place")
-        XCTAssertFalse(row(app).exists, "and VoiceOver does not find the row under it")
+        XCTAssertFalse(row(app).exists, "and the row is out of the page while the card covers it")
         spot(MapMoveTests.empty, in: app).tap()
         goes(close, "a tap on empty map closes the card")
         let low = lowered(app, "and the row is there")
@@ -174,7 +174,7 @@ final class MapMoveTests: XCTestCase {
         spot(MapMoveTests.other, in: app).tap()
         XCTAssertTrue(saying("Synthetic Town School 3", in: app).waitForExistence(timeout: 20), "and moves no map: the other school's light is where it was")
         XCTAssertTrue(mySchool.isSelected)
-        XCTAssertFalse(row(app).exists, "and the row that was there is not found under that card either")
+        XCTAssertFalse(row(app).exists, "and the row that was there is out of the page under that card too")
         app.terminate()
     }
 

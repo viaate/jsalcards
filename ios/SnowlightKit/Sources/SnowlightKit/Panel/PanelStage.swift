@@ -528,6 +528,7 @@ private struct RestingPanel<Content: View>: View {
             .coordinateSpace(.named(PanelPage.whole))
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollEdgeEffectHidden(overBar > 0, for: Edge.Set.bottom)
         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
         .modifier(KeepsScroll(kept, toTop: stand.pageToTop, room: size.height - insets.bottom, top: reach))
         .onScrollGeometryChange(for: CGFloat.self) { room in
