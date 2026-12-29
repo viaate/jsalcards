@@ -524,7 +524,8 @@ starts no run here (GitHub does not chain those); the schedule covers it. Each r
    districts (the lead's ruling of Dec 25, 2026: `decides` says so), and under `beside` the verdict of
    the boards' own rows, which decides nothing. For each of the two (`fair`, `board`) it holds the
    counts, the floors still `missing`, both Brier scores with the change and its range, and the days
-   said at 50% or more. A choice short of a floor says counts alone. Where the two verdicts differ the
+   said at 50% or more. Rows of cold warning days are left out of it (the lead's ruling of Dec 29,
+   2026). A choice short of a floor says counts alone. Where the two verdicts differ the
    log has a warning line. The fair choice's sums by day and region stay in it (`days`: no district,
    school or ZIP code), as the host lets go of its days. From those sums a score could be worked out
    by hand before the floors are met; nothing does, and nobody should. Nothing served, no switch and
@@ -1050,7 +1051,7 @@ when there are any): the pass serves C only in a state with 3 alert days and an 
 
 | key on the live host | written by | content |
 |---|---|---|
-| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A as published, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning and `a_read`, the A that C read (files from before Dec 22, 2026 have no `a_read`: C read their A); an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
+| `v1/competitor/trial/days/<day>-<issue>.json` | `competitor run`, in the same publish as the pair | the issue, `issued_at`, the pair's `predictions_at`, C's blend `cycle` and the pair's (`pair_cycle`), the directory stamp, the model, the phase, the fit used, `served`, and a row per active district: index, LEAID, the LEAID's state, eligible schools, A as published, C and the job's C in whole percent, snow in hundredths of an inch, ice in thousandths, warning, `a_read`, the A that C read (files from before Dec 22, 2026 have no `a_read`: C read their A), and `class`, the class of the day's alert, `advisory`, `warning` or `cold` (none in files from before Dec 29, 2026); an empty list on a calm issue, which reads no blend of C's own (its `cycle` the newest C would read) |
 | `v1/competitor/trial/index.json` | `competitor run` | every C file made (with its active districts) and every issue that never gets one, with why |
 | `v1/competitor/trial/fits.json` | `competitor score` | every in-season fit, append-only |
 | `v1/competitor/trial/switch.json` | `competitor score` | the switch state and its history, and the newest parity verdicts (`parity`, never part of the rule) |
@@ -1107,7 +1108,9 @@ the issue, as any C that does not compute. The C file gains a `pass` block with 
   missing or under 20; every row with no in-season fit), or over the key bound; and a gate under
   the job's own settings (`least`'s days or effective count lower, or its key bound higher; each leg
 is the pass's own predicate, so a count, key or bound that is not a number fails it). A held
-  row's C is still compared with `c_job`; with no step it is no fault. The pass's other verdicts
+  row's C is still compared with `c_job`; with no step it is no fault. A day that starts at the cold
+  start (docs/predict.md, "Where an extreme cold warning day starts") is read the same way: no step
+  is expected there, and one is a fault. The pass's other verdicts
   (each state's own clauses, `district_max`) need its serving model, so the job carries them for
   the board and never trusts them for scoring.
 
@@ -1119,7 +1122,9 @@ winter, by its `through`: the pass refuses a switch of another winter) scores wh
 showed on every row, whatever its record says or if it is missing (a 404, a record that does not
 read, a record of another file, one that says A): the step's C where it has one, else A, held rows
 included. Before a switch nothing changes: `c_job`, so the rule is still earned on the whole
-country's C, as locked. A switch state that does not read makes no C file that run (the backfill
+country's C, as locked. One kind of day scores A on both sides, before a switch as after one: a day
+that starts at the cold start, where no pass shows C. Its `c_job` and `a_read` are kept, so the fits
+learn from it as before. A switch state that does not read makes no C file that run (the backfill
 makes it next run). The `pass` block of a schema-2 record also counts its `held` rows and gives
 each state's `[active, held at A, held inside a serving state, the pass's verdict]` (`states`). The score run puts the newest verdicts (day, issue, verdict, faults) in `switch.json`'s
 `parity` and in the scoreboard's `parity` with their counts, causes and the newest faults' rows,

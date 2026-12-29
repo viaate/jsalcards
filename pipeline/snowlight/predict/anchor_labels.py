@@ -42,8 +42,11 @@ from snowlight.predict.anchor import (
     Trials,
     earlier_priors,
     fit,
+    with_cold_start,
 )
 from snowlight.predict.artifact import ModelArtifact
+from snowlight.predict.cold_notes import with_notes
+from snowlight.predict.cold_start import line_of
 from snowlight.predict.config import PIPELINE_ROOT, LearnSettings, PredictConfig
 from snowlight.predict.exposure import CLASSES, EXPOSURE_PATH, Exposure
 from snowlight.predict.exposure import load as load_exposure
@@ -274,6 +277,10 @@ def serving_anchor(  # noqa: PLR0913 - the config, the model and where each file
         warn(f"anchor: the exposure file: {type(error).__name__}: serving the class levels alone")
         exposure = Exposure((), {}, {}, {}, {}, {})
     labels = read_labels(folder, since=settings.fit_from, warn=warn, excluded=config.learn)
+    line = line_of(config, exposure.f_ref["cold"]) if "cold" in exposure.f_ref else None
+    if line is not None:
+        settings = with_cold_start(settings, line)
+        labels = replace(labels, rows=with_notes(labels.rows, folder))
     anchor = fit(settings, exposure, labels, _places(artifact))
     for key, found in anchor.fits.items():
         if found.ramp is not None and found.ramp.built_error is not None:
@@ -313,7 +320,7 @@ def earlier_anchor(
     priors = earlier_priors(config)
     if priors is None:
         return None
-    settings = replace(served.settings, priors=priors)
+    settings = replace(served.settings, priors=priors, cold=None, cold_grid=None)
     found = fit(settings, served.exposure, served.labels, _places(artifact))
     return replace(found, climate=served.climate, adjust=served.adjust)
 

@@ -181,7 +181,7 @@ serve:
   neighbor_miles: 10
   min_district_share: 0.99    # fewer deployed districts than this in the model: dark
   alerts_max_age_minutes: 20  # the feed's updated older than this: dark
-  capped_most: 100            # a model build that holds more districts than this at 6 closings a winter (live_score plausibility district_max) warns; up to it, its log line says how many (88 at the levels of Dec 22, 2026 with no live label)
+  capped_most: 120            # a model build that holds more districts than this at 6 closings a winter (live_score plausibility district_max) warns; up to it, its log line says how many (with no live label 88 at the levels of Dec 22, 2026, 118 with the cold starts of Dec 29: cold_start; 100 until then)
   collapse_from: 50           # a pass with more winter alerts than this ...
   collapse_drop: 0.8          # ... followed by one with this much fewer: confirm first
   budget_raw_bytes: 16500000  # asserted worst cases (tests/predict/test_loop.py, counts from the committed model plus 5%): with no record days or previous chances and 9,000 private outlooks 16,326,296 bytes raw; with no record days and 2,000 outlooks 15,108,482; the committed model's whole file 16,446,182. A file over it steps down serve.Fit (docs/predict.md, Size)
@@ -607,3 +607,35 @@ live_score:
     bootstrap_resamples: 2000
     bound: 0.90
     tolerance: 0.005              # per district-time: overall gain at least 0, its lower bound and every class at least -tolerance
+
+# Where an extreme cold warning day starts (docs/predict.md, "Where an extreme cold warning day
+# starts"; the plan was signed and the one look at North Dakota taken on Dec 29, 2026). THE SWITCH
+# is its first line: "off" gives the class level of live_score.prior.cold (5% to 12%) back, byte for
+# byte. No hash above or below holds this block. A number here is a ruling: it changes only with a
+# new decision, never as a tuning. Missouri has its own record (model.alert_levels) and takes none
+# of it. No district is named here, only states.
+cold_start:
+  serve: "on"                       # on | off. Keep the quotes
+  # A district that gets up to rare_until such days a winter: what schools in Illinois, Ohio and
+  # Missouri did on a first day, and on the day after a day with no school. Our ruling on records
+  # already read, not a sealed proof: it could be anything from 65% to 90%.
+  rare: {first: 0.80, after: 0.96}
+  rare_until: 0.8
+  # One that gets often_from or more: what schools in North Dakota did (4,499 school days, winters
+  # ending 2017 to 2026 but for March 2020 to May 2021, looked at once). Between the two: the
+  # straight line, and we say that we don't know. North Dakota showed no number of its own for the
+  # day after a closing, so it is its first day's.
+  often_from: 2.0
+  often: nd
+  states:
+    nd: {first: 0.089, after: 0.089}
+  lean: 2.0                         # a run of cold days with school held: 80%, then 52%, 37%, 28%, 23%
+  run_gap: 4                        # days between two cold days of one run, at most
+  alpha_sd: 1.3                     # how fast live days move the line
+  alpha_grid: [-8.0, 10.0, 1201]
+  feels_full: -5                    # feels like this at 7 AM or colder: the start in full
+  feels_none: 15                    # feels like this or warmer: not at all, the level before
+  # The stop rule (Jan 4 to Mar 31, 2027). `predict learn` says it loudly when it is met and names
+  # the number; a person puts it here: {il: 0.55}, the mean of the state's districts. {} is none.
+  by_hand: {}
+  stop: {first_day: 2027-01-04, last_day: 2027-03-31, days: 100, said_high: 0.5, seen_low: 0.30, said_low: 0.30, seen_high: 0.70}

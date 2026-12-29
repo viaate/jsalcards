@@ -1900,6 +1900,82 @@ function andMoves(said: string, up: boolean, against: boolean): string {
     : `${said}, so the chance goes ${up ? 'up' : 'down'}.`;
 }
 
+/**
+ * An extreme cold warning day, as the words say it (the file's `cold_start` base; docs/predict.md,
+ * "Where an extreme cold warning day starts"): the start follows how many such days a place gets.
+ */
+export interface ColdStartInput {
+  readonly points: number;
+  /** What the number rests on: the records of Illinois, Ohio and Missouri where such days are rare
+   * (`three_states`), North Dakota's where they are common (`often`; `own` in the state itself),
+   * nothing anybody counted in between (`between`), or this winter's own days in the state, set by
+   * hand (`winter`). */
+  readonly rests: 'three_states' | 'between' | 'often' | 'own' | 'winter';
+  /** Cold warning days in a row just before with school on (9: 9 or more). */
+  readonly run?: number;
+  /** No school on the school day before. */
+  readonly after?: true;
+  /** The morning feels too warm for all of the start (`part`) or any (`none`), or was not read. */
+  readonly felt?: 'part' | 'none' | 'unread';
+  /** The stronger alert out beside the cold warning, by its kind or its weather. */
+  readonly alert?: AlertKind;
+  readonly weather?: CountedWeather;
+}
+
+/** The feel at 7 AM (F) from which on a cold warning day's start counts in full, and from which on
+ * it does not count: `feels_full` and `feels_none` of `cold_start` in pipeline/config/predict.yaml
+ * (held there by pipeline/tests/predict/test_why_steps.py). */
+const COLD_FULL = -5;
+const COLD_NONE = 15;
+/** Where a first such day starts where they are rare, and one after a day off, in points
+ * (`rare.first` and `rare.after` there): a start away from its number was moved by this winter's
+ * days or by the limit on days off. */
+const COLD_RARE = 80;
+const COLD_RARE_AFTER = 96;
+
+/** Where the number does not follow the cold but the old lists: the morning is too warm, or was not
+ * read. */
+function coldUnfelt(cold: ColdStartInput): boolean {
+  return cold.felt === 'none' || cold.felt === 'unread';
+}
+
+/** Whether a colder morning would raise this start for sure: not where it stands at North Dakota's
+ * low number, which is about what the day had, nor at one set by hand. */
+function coldFalls(cold: ColdStartInput): boolean {
+  return cold.felt === 'part' && (cold.rests === 'three_states' || cold.rests === 'between');
+}
+
+/** What the start of a cold warning day rests on, said under the chance. */
+function coldRests(cold: ColdStartInput): string {
+  const after = cold.after === true;
+  switch (cold.rests) {
+    case 'three_states':
+      return after
+        ? 'We look at Illinois, Ohio and Missouri. Schools there stayed closed or remote on more than 9 in 10 days like this.'
+        : 'We look at Illinois, Ohio and Missouri. Schools there closed or went remote on about 8 in 10 days like this.';
+    case 'between':
+      return `We don’t know yet how often schools ${after ? 'stay closed' : 'close'} on such days here.`;
+    case 'often':
+      return after
+        ? COLD_LOW
+        : 'Schools in North Dakota get many of them and rarely close for one.';
+    case 'own':
+      return after ? COLD_LOW : 'Schools in North Dakota rarely close for one.';
+    case 'winter':
+      return 'We set this start by what schools in this state did this winter.';
+  }
+}
+const COLD_LOW = 'Cold warning days start low here, even after a day off.';
+
+/** That a start is well away from the share of the three states said right before it: this winter's
+ * cold days moved it, or the limit on days off did (the start's row says so). */
+function coldApart(cold: ColdStartInput): readonly string[] {
+  if (cold.rests !== 'three_states' || cold.felt !== undefined) return [];
+  const [low, high] = cold.after === true ? [90, 100] : [COLD_RARE - 5, COLD_RARE + 5];
+  if (cold.points >= low && cold.points <= high) return [];
+  return [`This chance starts ${cold.points < low ? 'lower' : 'higher'} than that.`];
+}
+
 /** The snow or ice that raised a day with no alert of its own. */
 const SNOW_OR_ICE = 'The forecast has snow or ice';
 
@@ -1911,6 +1987,50 @@ function heldSaid(up: boolean): string {
     ? 'We raise this chance to bring it nearer to a typical district’s.'
     : 'Chances this high all winter would mean too many days off. So we lower this one.';
 }
+
+/** The cold warning days in a row with school on: "the last cold warning day", "the last 3 cold
+ * warning days"; the file counts to 9 and no further. */
+function coldRun(run: number): string {
+  if (!Number.isInteger(run) || run < 1 || run > 9) throw new RangeError('copy: a run is 1 to 9');
+  if (run === 1) return 'the last cold warning day';
+  return `${run === 9 ? 'at least ' : ''}the last ${String(run)} cold warning days`;
+}
+
+/** Whose cold warning days a start is said by: how many a winter, and whether they are its
+ * county's. */
+export interface ColdPlace {
+  readonly days: number | null;
+  readonly county: 'school' | 'district' | null;
+  readonly d: string;
+}
+
+/** How often cold warnings come: "Cold warnings come on about 4 school days in 10 winters here."
+ * Not known (no standing file): as often as the start's own kind of place gets them. */
+function coldCount(days: number | null, rests: ColdStartInput['rests']): string | null {
+  if (days === null) return COLD_OFTEN[rests];
+  const said = schoolDays(days);
+  if (said === null) return 'Cold warnings almost never come here.';
+  return `Cold warnings come on about ${String(said.n)} school ${said.n === 1 ? 'day' : 'days'} ${said.over} here.`;
+}
+const COLD_OFTEN = {
+  three_states: 'Cold warnings are rare here.',
+  between: 'Cold warnings come now and then here.',
+  often: 'Cold warnings are common here.',
+  own: null,
+  winter: null,
+} as const satisfies Record<ColdStartInput['rests'], string | null>;
+
+/** Where the number comes from, said after how often such days come. */
+const COLD_FROM = {
+  three_states: 'So we go by what schools did in Illinois, Ohio and Missouri.',
+  between: 'So we start between the numbers for places with few and places with many.',
+  often: 'So we go by what schools in North Dakota did.',
+  own: 'We go by what schools in North Dakota did.',
+  winter: 'This winter’s cold days in this state made us change our old start.',
+} as const satisfies Record<ColdStartInput['rests'], string>;
+/** A first day away from the number of the three states. The limit only ever lowers one. */
+const COLD_HIGHER = 'This winter’s cold days moved it up.';
+const COLD_LOWER = 'This winter’s cold days or our limit on days off moved it down.';
 
 /** The headline reason (WHY-PLAIN 3b): the part that moved the chance most, in its own words. */
 const headline = {
@@ -2077,6 +2197,33 @@ const headline = {
     was: string | null = null,
   ) =>
     `${after ? `School was off ${closedWhen(day)}. ` : ''}${alertSaid(named, null, was)} In ${recordName(state)}, ${levelShare(p)} districts have no school on days like this.`,
+  /** An extreme cold warning day (a ``cold_start`` base): the alert, then what its number comes
+   * from: another state's schools, that nobody has counted here, the days in a row with school, or
+   * the forecast where the morning is not that cold. `was`: as alertSaid's, of the cold warning. A
+   * stronger alert beside it is the row's to say: the file does not tell whether that one is over. */
+  coldStart: (day: string, cold: ColdStartInput, was: string | null = null) => {
+    const { run, felt } = cold;
+    const alert = alertSaid('cold', null, was);
+    const start = cold.after === true ? `School was off ${closedWhen(day)}. ${alert}` : alert;
+    if (felt === 'none') {
+      return `${start} It will feel like ${degreesSaid(COLD_NONE)} or warmer at 7 AM. So the chance starts low.`;
+    }
+    if (felt === 'unread') {
+      return `${start} We have no forecast of how cold it will feel at 7 AM. So the chance starts low.`;
+    }
+    if (run !== undefined) {
+      return `${start} School was on for ${coldRun(run)}. So this chance starts lower.`;
+    }
+    return [
+      start,
+      coldRests(cold),
+      ...(coldFalls(cold)
+        ? [
+            `It will feel warmer than ${degreesSaid(COLD_FULL)} at 7 AM. So this chance starts lower.`,
+          ]
+        : coldApart(cold)),
+    ].join(' ');
+  },
   /** An alert day right after a winter closing at a state's record of the day after (its
    * ``floor`` of ``day_after``): what happened the school day before, the alert, how often that
    * state's districts stay closed the next day, and then that the chance starts at that number or
@@ -2276,6 +2423,54 @@ const row = {
    * them. `again`: they are days right after a day off. */
   ordRecordShare: (points: number, again: boolean) =>
     `School was off ${again ? 'again ' : ''}on ${shareWords(points)} of them.`,
+  /** The start of an extreme cold warning day: how often they come here (`days` a winter, from the
+   * standing file; null: not known), what the number is where they come that often, and what else
+   * moved it. `county`: they are its county's, for a private school or for `d`, a district of only
+   * charter or online schools. */
+  coldStart: (
+    cold: ColdStartInput,
+    { days, county, d }: ColdPlace = { days: null, county: null, d: '' },
+  ): string => {
+    const { points: at, rests, run, felt } = cold;
+    if (coldUnfelt(cold)) {
+      return [
+        // The days in a row may hold the number under the lists' own.
+        ...(run === undefined ? ['This start comes from past school closing lists.'] : []),
+        felt === 'none'
+          ? `It goes up only when it feels colder than ${degreesSaid(COLD_NONE)} at 7 AM.`
+          : 'A forecast for that hour can raise it.',
+      ].join(' ');
+    }
+    // A stronger alert beside it (never where the cold does not count: that alert's own start is the
+    // higher one then).
+    const other = cold.alert ?? (cold.weather === 'cold' ? null : (cold.weather ?? null));
+    const beside =
+      other === null
+        ? []
+        : [`${anAlert(alertOf(other))} would start lower. So the cold sets this chance.`];
+    // Only a start that counts in full, with no days in a row, is said against the three states'.
+    const full = rests === 'three_states' && run === undefined && felt === undefined;
+    const moved = !full
+      ? 0
+      : cold.after === true
+        ? Math.min(at - COLD_RARE_AFTER, 0)
+        : at - COLD_RARE;
+    return [
+      ...(county === 'school' ? [row.placeCountyPrivate] : []),
+      ...(county === 'district' ? [row.placeCountyWhy(d)] : []),
+      coldCount(days, rests),
+      COLD_FROM[rests],
+      ...(Math.abs(moved) > 2 ? [moved > 0 ? COLD_HIGHER : COLD_LOWER] : []),
+      ...(felt === 'part' && rests !== 'often' && rests !== 'own'
+        ? [
+            `The colder it feels at 7 AM, the more this counts. It counts in full at ${degreesSaid(COLD_FULL)}.`,
+          ]
+        : []),
+      ...beside,
+    ]
+      .filter((text) => text !== null)
+      .join(' ');
+  },
   /** An ice storm or blizzard warning day at a state record's advisory days' share, said right
    * after that share ("With an ice storm warning, the chance starts at least that high."). */
   ordFloor: (alert: FloorAlert) => startsThatHigh(alert),
@@ -2925,6 +3120,8 @@ const build = {
       ? `${often} ${nws}’s ${what} does not change it.${usual}`
       : `${nws}’s ${what} does not change the chance.${usual}`;
   },
+  /** The quiet line of an extreme cold warning day: its forecast counts by the cold alone. */
+  coldStill: 'The National Weather Service forecast’s snow and ice do not change this chance.',
   /** The district's past days of the kind (the habit box), what is different first. */
   recordTitle: (d: string, k: StepClass) => `${d}’s past ${words(k).days}`,
   recordLead: (noSchool: number, of: number) => {

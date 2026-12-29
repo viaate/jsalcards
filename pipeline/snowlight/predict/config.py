@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from datetime import date, time
 from pathlib import Path
 from typing import Annotated, Final, Literal
@@ -537,6 +538,76 @@ and no C changed).
 A test holds the two equal, so none of them changes without this."""
 
 
+class ColdNumbers(_Settings):
+    """What a kind of place starts at on a cold warning day (:class:`ColdStartSettings`)."""
+
+    first: float = Field(gt=0, lt=1)
+    """On a first day."""
+    after: float = Field(gt=0, lt=1)
+    """On a day right after a day with no school."""
+
+
+class ColdStopSettings(_Settings):
+    """When the learn step says a state's cold start does not fit (:class:`ColdStartSettings`)."""
+
+    first_day: date
+    last_day: date
+    days: int = Field(ge=1)
+    """Known district-days on true first days a state needs before anything is said."""
+    said_high: float = Field(gt=0, lt=1)
+    seen_low: float = Field(gt=0, lt=1)
+    """Said at ``said_high`` or more, and under ``seen_low`` of them had no school."""
+    said_low: float = Field(gt=0, lt=1)
+    seen_high: float = Field(gt=0, lt=1)
+    """Said at ``said_low`` or less, and over ``seen_high`` of them had no school."""
+
+
+class ColdStartSettings(_Settings):
+    """Where an extreme cold warning day starts (docs/predict.md, "Where an extreme cold warning day
+    starts"; :mod:`snowlight.predict.cold_start`). Off, or with no block: the class level of
+    ``live_score.prior.cold``, byte for byte as before."""
+
+    serve: Literal["on", "off"] = "off"
+    rare: ColdNumbers
+    """A district that gets up to ``rare_until`` such days a winter."""
+    rare_until: float = Field(gt=0)
+    often_from: float
+    """A district that gets this many or more starts at ``often``'s own numbers, at most the rare
+    place's; one between the two on the straight line between them."""
+    often: str = Field(pattern=r"^[a-z]{2}$")
+    states: dict[str, ColdNumbers]
+    """A state's own numbers, which its own districts take as they are."""
+    lean: float = Field(gt=0)
+    """The spread a run of cold days with school held is worked out with."""
+    run_gap: int = Field(ge=1, le=7)
+    """The most days between two cold days of one run."""
+    alpha_sd: float = Field(gt=0)
+    alpha_grid: tuple[float, float, int]
+    feels_full: int
+    feels_none: int
+    """The feel at 7 AM (degrees F) at which the start counts in full, and from which it does not
+    count at all."""
+    by_hand: dict[str, float] = {}
+    """A state's start set by hand under the stop rule (``stop``): the mean of its districts."""
+    stop: ColdStopSettings
+
+    @model_validator(mode="after")
+    def _check(self) -> "ColdStartSettings":
+        if not self.rare_until < self.often_from:
+            raise ValueError("cold_start rare_until is not under often_from")
+        if not self.feels_full < self.feels_none:
+            raise ValueError("cold_start feels_full is not under feels_none")
+        if self.often not in self.states:
+            raise ValueError("cold_start often names a state with no numbers in states")
+        low, high, count = self.alpha_grid
+        if not low < high or count < 2:  # noqa: PLR2004
+            raise ValueError("cold_start alpha_grid is not a low end, a high end and a count")
+        for state, start in self.by_hand.items():
+            if not re.fullmatch("[a-z]{2}", state) or not 0 < start < 1:
+                raise ValueError(f"cold_start by_hand {state}: a state and a share under 1")
+        return self
+
+
 class PredictConfig(_Settings):
     """Every setting of ``config/predict.yaml``."""
 
@@ -548,6 +619,9 @@ class PredictConfig(_Settings):
     learn: LearnSettings
     each_school: EachSchoolSettings = EachSchoolSettings()
     """Each school's own record (``each_school:``, each-school 10.4)."""
+    cold_start: ColdStartSettings | None = None
+    """Where an extreme cold warning day starts (``cold_start:``); ``None`` or its switch off: the
+    class level."""
     live_score: dict[str, dict[str, ScoreValue]]
     """The live scoring rules, pre-registered (advisory-sane L0): the class anchor
     (:mod:`snowlight.predict.anchor`) serves by them with ``serve.anchor`` on, and the live
@@ -560,6 +634,17 @@ class PredictConfig(_Settings):
         found = self.live_score.get("call_time", {}).get("serve", "off")
         if found != "off":
             raise ValueError(f"live_score.call_time.serve is off only, not {found!r}")
+        return self
+
+    @model_validator(mode="after")
+    def _check_cold_start(self) -> "PredictConfig":
+        # A state whose own record serves its cold days takes no other number (its record moves
+        # only with model.alert_levels).
+        kept = {s for s, r in (self.model.alert_levels or {}).items() if "cold" in r.classes()}
+        found = self.cold_start
+        named = kept & ({*found.states, *found.by_hand} if found is not None else set())
+        if named:
+            raise ValueError(f"cold_start names a state with its own record: {sorted(named)}")
         return self
 
     @model_validator(mode="after")

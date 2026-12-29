@@ -181,6 +181,14 @@ window_total` since)."""
 SOLVED: Final = 1e-6
 """How near its class level a place's adjusted days must average for its usual snow to count."""
 
+ROUNDED: Final = 0.002
+"""What the national limits leave a day for publishing the adjusted chances in hundredths
+(:class:`snowlight.predict.anchor.OnTop`). A district's usual snow is solved so that its average
+day of a class is the class level itself, before its chances are published; publishing can put one
+district's average up to half a hundredth over its level, but over the whole country the ups and
+downs nearly cancel: at every level tried this is about twice the most that was left
+(docs/predict.md, "Room under the national limits")."""
+
 
 class Term(StrEnum):
     """The adjustment's terms, in the order lines are given at equal points."""

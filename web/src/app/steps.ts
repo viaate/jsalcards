@@ -12,7 +12,7 @@
 
 import { chanceFormat } from '../copy-chance';
 import type { StepClass, Zones } from '../copy-chance';
-import type { ForecastDetail, ReasonDetail, WhyDetail } from '../data/forecast-detail';
+import type { BaseDetail, ForecastDetail, ReasonDetail, WhyDetail } from '../data/forecast-detail';
 import type { LocalDate, StandingFile, WatchKind } from '../types/generated';
 
 const plain = chanceFormat.plain;
@@ -382,7 +382,12 @@ export function stepsView(input: StepsInput): PlainWhyView | null {
     }
   }
   const attempts = [
-    () => (why.base.kind === 'class' ? classView(input) : ordinaryView(input)),
+    () =>
+      why.base.kind === 'class'
+        ? classView(input)
+        : why.base.kind === 'cold_start'
+          ? coldView(input, why.base)
+          : ordinaryView(input),
     () => (why.base.kind === 'class' ? fallbackView(input) : null),
   ];
   for (const attempt of attempts) {
@@ -1073,6 +1078,49 @@ function fallbackView(input: StepsInput): PlainWhyView | null {
   );
 }
 
+// The extreme cold warning day --------------------------------------------------------------
+
+/**
+ * An extreme cold warning day (docs/predict.md, "Where an extreme cold warning day starts"): one
+ * start, which how often such days come here sets, with the days before and the feel at 7 AM in it.
+ * No row of the forecast's stands beside it but the word that school is on, so the start is the
+ * chance. How often they come is from the standing file; without it the row says the rest.
+ */
+function coldView(
+  input: StepsInput,
+  base: Extract<BaseDetail, { kind: 'cold_start' }>,
+): PlainWhyView | null {
+  const why = input.detail.why;
+  if (why === null) return null;
+  const percent = Math.round(input.chance * 100);
+  const d = input.district;
+  const source = input.source;
+  const unit = source === null ? null : unitOf(source, 'cold', d);
+  const was = why.alertOver === true ? chanceFormat.weekday(input.day) : null;
+  const saidOpen = why.reasons.some((line) => line.kind === 'said_open');
+  return finish(
+    percent,
+    saidOpen ? headline.saidOpen(d) : headline.coldStart(input.day, base, was),
+    habitView(unit, 'cold', { own: false, day: dayNamed(input), percent }, d),
+    [
+      {
+        key: 'start',
+        number: plain.startLabel(base.points),
+        points: base.points,
+        title: build.startTitle('cold'),
+        text: row.coldStart(base, {
+          days: unit?.winter?.[CLASSES.indexOf('cold')] ?? null,
+          county: unit?.school === true ? 'school' : unit?.borrowed === true ? 'district' : null,
+          d,
+        }),
+        parts: null,
+      },
+      ...why.reasons.map((line, k) => lineRow(input, line, k, d)),
+    ],
+    build.coldStill,
+  );
+}
+
 // The ordinary day -------------------------------------------------------------------------
 
 /**
@@ -1120,7 +1168,7 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const why = input.detail.why;
   if (why === null) return null;
   const base = why.base;
-  if (base.kind === 'class') return null;
+  if (base.kind === 'class' || base.kind === 'cold_start') return null;
   const percent = Math.round(input.chance * 100);
   const d = input.district;
   const school = base.kind === 'pooled' && base.of === 'private_schools';
