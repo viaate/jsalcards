@@ -2,7 +2,7 @@
 //
 // Behind everything is the map's window, the one full-bleed surface (MySchool/MapWindow.swift).
 // Over it the panel rests where SnowlightCore's PanelPlace puts it. On a phone, in the system's own
-// scroll view: it runs on to the window's bottom edge under the tab bar, and the content, which
+// scroll view: it runs on to the window's bottom edge (under iOS 26's tab bar the ground alone does, below), and the content, which
 // never fills the room at the standard text size, scrolls at larger ones (RD-22;
 // `.scrollBounceBehavior(.basedOnSize)`): that scroll lifts the panel to the top of the screen, and
 // stops there or back at the rest, never between. From the rest a finger lets the panel down until
@@ -17,13 +17,14 @@
 //
 // Between the map and the scroll view lies the panel's ground once more, `sheet` in the
 // panel's own outline from its top edge to the window's bottom edge (lead ruling R21, B2):
-// the system's scroll edge effect under the tab bar (RD-16) dissolves the panel onto what
+// the system's scroll edge effect at the foot of the scroll view (RD-16) dissolves the panel onto what
 // lies behind the scroll view, and so onto the sheet's color, as the draft draws it (rows 8
 // and 16d), never onto the map's ground. Where the page springs back below its rest, that ground goes down with it,
 // out of sight under the panel's own: it never stays behind as a second panel.
 //
 // My School's page and Call it's end at the bar's top edge (`endsAtBar`), as Call it's pictures with flakes have it: no word,
-// number or button is half read behind the bar's glass, and the glass has one ground, on which the chosen tab is read.
+// number or button is half read behind the bar's glass, and the glass has one ground, on which the chosen tab is read. On iOS 26
+// their scroll view itself ends there (`end`), since that system's glass goes by what lies in it, out of sight too.
 // On the closed iPhone Duo, whose bar stands at the side, they end over the home indicator, where a line was cut in half.
 
 import SnowlightCore
@@ -513,13 +514,13 @@ private struct RestingPanel<Content: View>: View {
                         .allowsHitTesting(one != nil)
                         .accessibilityHidden(true)
                 }
-                Panel(width: width, minHeight: size.height - top, grip: grip(heights)) {
+                Panel(width: width, minHeight: end - top, grip: grip(heights)) {
                     page(heights, top: top)
                         .readableColumn()
                         .padding(.top, CGFloat(Bands.length(Band.contentTop)))
                         .padding(.leading, insets.leading + CGFloat(place.margin))
                         .padding(.trailing, trailing)
-                        .padding(.bottom, insets.bottom + max(foot, overBar))
+                        .padding(.bottom, max(foot, overBar) + end - (size.height - insets.bottom))
                 }
                 // The panel and all it holds go as one: else a line that is laid out anew on the way is at its end before the rest.
                 .geometryGroup()
@@ -528,7 +529,7 @@ private struct RestingPanel<Content: View>: View {
             .coordinateSpace(.named(PanelPage.whole))
         }
         .scrollBounceBehavior(.basedOnSize)
-        .scrollEdgeEffectHidden(overBar > 0, for: Edge.Set.bottom)
+        .frame(height: overBar > 0 ? end : nil)
         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
         .modifier(KeepsScroll(kept, toTop: stand.pageToTop, room: size.height - insets.bottom, top: reach))
         .onScrollGeometryChange(for: CGFloat.self) { room in
@@ -555,9 +556,16 @@ private struct RestingPanel<Content: View>: View {
         }
     }
 
-    /// How far over the tab bar's top edge the page begins to fade: at that edge it is gone, and all of the bar has one ground. iOS 26
-    /// gives its whole glass the tone of whatever lies behind any of it: a black card under the bar's first points turned it gray, with white tabs.
-    /// iOS 27's does not, and the page fades behind it.
+    /// How far down the window the page's scroll view reaches: to its foot. On iOS 26 to the tab bar's top edge, a point clear of the bar's
+    /// own box: that system's glass takes its tone, and whether it is dark or light, from the scroll view that lies behind it, and goes
+    /// by what that view holds, not by the ground drawn over it. So a black card under that ground turned the bar gray over a white
+    /// page, with white tabs, and a hill of snow turned it light over a dark one.
+    private var end: CGFloat {
+        overBar > 0 ? size.height - insets.bottom - 1 : size.height
+    }
+
+    /// How far over that edge the page then begins to fade, so that it is gone where the bar begins. iOS 27's glass goes by what is
+    /// seen: there the page runs on, and fades behind the bar's first points.
     private var overBar: CGFloat {
         guard endsAtBar else {
             return 0

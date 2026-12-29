@@ -1,40 +1,3 @@
-diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
-index 44b068f67..063d3d5fe 100644
---- a/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
-+++ b/ios/SnowlightKit/Sources/SnowlightKit/Panel/PanelStage.swift
-@@ -528,7 +528,7 @@ private struct RestingPanel<Content: View>: View {
-             .coordinateSpace(.named(PanelPage.whole))
-         }
-         .scrollBounceBehavior(.basedOnSize)
--        .scrollEdgeEffectHidden(overBar > 0, for: Edge.Set.bottom)
-+        .modifier(BarTryEdge(hides: overBar > 0, tall: size.height - insets.bottom - 1))
-         .scrollTargetBehavior(SettlesPanel(kept: kept, reach: reach))
-         .modifier(KeepsScroll(kept, toTop: stand.pageToTop, room: size.height - insets.bottom, top: reach))
-         .onScrollGeometryChange(for: CGFloat.self) { room in
-@@ -562,10 +562,13 @@ private struct RestingPanel<Content: View>: View {
-         guard endsAtBar else {
-             return 0
-         }
-+        if BarTry.has("was") {
-+            return 0
-+        }
-         if #available(iOS 27, *) {
-             return 0
-         }
--        return CGFloat(MapSheetPlace.fade)
-+        return CGFloat(MapSheetPlace.fade) + BarTry.over
-     }
- 
-     /// The panel's ground again under the tab bar, over the page, which fades into it.
-@@ -576,7 +579,7 @@ private struct RestingPanel<Content: View>: View {
-                 startPoint: UnitPoint.top,
-                 endPoint: UnitPoint.bottom
-             )
--            .frame(height: overBar > 0 ? overBar : min(16, insets.bottom))
-+            .frame(height: overBar > 0 ? overBar - BarTry.over : min(16, insets.bottom))
-             Color.token(.sheet)
-         }
-         .frame(height: insets.bottom + overBar)
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift b/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
 index 6421408e5..d1d70a9e1 100644
 --- a/ios/SnowlightKit/Sources/SnowlightKit/Shell/RootView.swift
@@ -49,53 +12,17 @@ index 6421408e5..d1d70a9e1 100644
          #endif
 diff --git a/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
 new file mode 100644
-index 000000000..fbe41fd2b
+index 000000000..1afd5206e
 --- /dev/null
 +++ b/ios/SnowlightKit/Sources/SnowlightKit/Tour/BarTry.swift
-@@ -0,0 +1,145 @@
-+// A try, on one branch only: how the page ends over the tab bar and what the bar's glass is told of it (-try.way <words>), and what the
-+// bar and the scroll views under it are made of, written to the test's folder.
+@@ -0,0 +1,171 @@
++// A try, on one branch only: at a word of the test, what the app finds at a place of the window, for VoiceOver and for a finger, and how
++// long the app stood still.
 +
 +#if DEBUG
 +
 +import SwiftUI
 +import UIKit
-+
-+@MainActor enum BarTry {
-+    /// "was": the page fades behind the bar's first 16 points, as it did. "hidden": the page's scroll view has no edge effect at its foot.
-+    /// "short": it ends just over the bar. "look": the bar is held in the page's look. "hold": the page is not drawn in the first seconds.
-+    static let ways: Set<String>? = (UserDefaults.standard.string(forKey: "try.way")?.split(separator: "+").map(String.init)).map { Set($0) }
-+
-+    /// A number: so far over the bar's top edge the page is gone, after its fade.
-+    static let over: CGFloat = CGFloat(ways?.compactMap { Double($0) }.first ?? 0)
-+
-+    static func has(_ word: String) -> Bool {
-+        ways?.contains(word) ?? false
-+    }
-+}
-+
-+struct BarTryEdge: ViewModifier {
-+    /// Whether the app itself, as it is, takes the edge effect away.
-+    let hides: Bool
-+    let tall: CGFloat
-+
-+    @Environment(\.colorScheme) private var look
-+    @State private var isHeld = BarTry.has("hold")
-+
-+    func body(content: Content) -> some View {
-+        content
-+            .scrollEdgeEffectHidden(BarTry.ways == nil ? hides : BarTry.has("hidden"), for: Edge.Set.bottom)
-+            .frame(height: BarTry.has("short") ? tall : nil)
-+            .opacity(isHeld ? 0 : 1)
-+            .task {
-+                if isHeld {
-+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-+                    isHeld = false
-+                }
-+            }
-+            .toolbarColorScheme(BarTry.has("look") ? look : nil, for: .tabBar)
-+    }
-+}
 +
 +struct BarTryEar: UIViewRepresentable {
 +    func makeUIView(context: Context) -> BarTryView {
@@ -105,59 +32,121 @@ index 000000000..fbe41fd2b
 +    func updateUIView(_ view: BarTryView, context: Context) {}
 +}
 +
-+/// Writes what the window hands VoiceOver, over and over; and does what VoiceOver's double tap does to the element a file names.
 +final class BarTryView: UIView {
-+    private var teller: Task<Void, Never>?
++    private var ear: Task<Void, Never>?
++    private var pulse: Task<Void, Never>?
++    /// The times the main thread was late, and by how much.
++    private var late: [(at: Date, by: TimeInterval)] = []
 +
 +    override func didMoveToWindow() {
 +        super.didMoveToWindow()
-+        teller?.cancel()
++        ear?.cancel()
++        pulse?.cancel()
 +        guard window != nil, let out = ProcessInfo.processInfo.environment["SPEAK_OUT"] else {
 +            return
 +        }
-+        teller = Task { @MainActor [weak self] in
++        ear = Task.detached(priority: .background) { [weak self] in
 +            while !Task.isCancelled {
-+                self?.look(out)
-+                try? await Task.sleep(nanoseconds: 700_000_000)
++                if let asked = try? String(contentsOfFile: out + ".at", encoding: .utf8) {
++                    try? FileManager.default.removeItem(atPath: out + ".at")
++                    let numbers: [Double] = asked.split(separator: " ").compactMap { Double($0) }
++                    if numbers.count == 2 {
++                        let said: String = await self?.told(CGPoint(x: numbers[0], y: numbers[1])) ?? "gone"
++                        try? said.write(toFile: out + ".hit", atomically: true, encoding: .utf8)
++                    }
++                }
++                try? await Task.sleep(nanoseconds: 100_000_000)
++            }
++        }
++        guard ProcessInfo.processInfo.environment["SPEAK_PULSE"] != nil else {
++            return
++        }
++        pulse = Task { @MainActor [weak self] in
++            var before = Date()
++            while !Task.isCancelled {
++                try? await Task.sleep(nanoseconds: 10_000_000)
++                let now = Date()
++                let by: TimeInterval = now.timeIntervalSince(before) - 0.01
++                if by > 0.04 {
++                    self?.late.append((at: now, by: by))
++                }
++                before = now
 +            }
 +        }
 +    }
 +
-+    private func look(_ out: String) {
++    private typealias Hit = @convention(c) (NSObject, Selector, CGPoint, UIEvent?) -> Unmanaged<AnyObject>?
++
++    private func told(_ place: CGPoint) -> String {
 +        guard let window = window else {
-+            return
++            return "no window"
 +        }
-+        var tree: [String] = []
-+        BarTryView.tell(window, 0, false, &tree)
-+        try? tree.joined(separator: "\n").write(toFile: out + ".tree", atomically: true, encoding: .utf8)
-+        var found: [NSObject] = []
-+        BarTryView.list(window, 0, &found)
-+        let go = out + ".go"
-+        if let wanted = try? String(contentsOfFile: go, encoding: .utf8) {
-+            try? FileManager.default.removeItem(atPath: go)
-+            let one = found.first { ($0.accessibilityLabel ?? "").hasPrefix(wanted) && $0.accessibilityTraits.contains(.button) }
-+            let said: String = one.map { $0.accessibilityActivate() ? "activated" : "refused" } ?? "not there"
-+            try? said.write(toFile: out + ".done", atomically: true, encoding: .utf8)
-+            return
++        var lines: [String] = []
++        for name in ["accessibilityHitTest:withEvent:", "_accessibilityHitTest:withEvent:"] {
++            let selector = NSSelectorFromString(name)
++            guard window.responds(to: selector), let method = window.method(for: selector) else {
++                lines.append(name + " none")
++                continue
++            }
++            let found = unsafeBitCast(method, to: Hit.self)(window, selector, place, nil)?.takeUnretainedValue() as? NSObject
++            lines.append(name + " " + BarTryView.said(found))
++            var above = found.flatMap { BarTryView.container($0) }
++            var steps = 0
++            while let one = above, steps < 6 {
++                lines.append("    in " + BarTryView.said(one))
++                above = BarTryView.container(one)
++                steps += 1
++            }
 +        }
-+        let lines: [String] = found.map { one in
-+            let button = one.accessibilityTraits.contains(.button) ? "button" : "-"
-+            return [button, one.accessibilityLabel ?? "", String(describing: one.accessibilityFrame)].joined(separator: "\t")
++        var touched: UIView? = window.hitTest(place, with: nil)
++        var steps = 0
++        while let one = touched, steps < 14 {
++            lines.append((steps == 0 ? "a finger " : "    in ") + BarTryView.said(one))
++            touched = one.superview
++            steps += 1
 +        }
-+        try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
++        BarTryView.scrolls(window, &lines)
++        var all: [NSObject] = []
++        BarTryView.list(window, 0, &all)
++        for one in all where one.accessibilityFrame.contains(place) || one.accessibilityTraits.contains(.button) {
++            lines.append("handed " + BarTryView.said(one))
++        }
++        let now = Date()
++        for one in late where now.timeIntervalSince(one.at) < 12 {
++            lines.append(String(format: "late %.2f s ago by %.3f s", now.timeIntervalSince(one.at), one.by))
++        }
++        return lines.joined(separator: "\n")
 +    }
 +
-+    /// The tab bar and all in it, and each scroll view with its own children, but none of its content.
-+    private static func tell(_ view: UIView, _ depth: Int, _ isIn: Bool, _ lines: inout [String]) {
-+        let name = String(describing: type(of: view))
-+        let tells: Bool = isIn || view is UITabBar || view is UIScrollView || name.contains("Pocket") || name.contains("Glass") || name.contains("Edge")
-+        if tells {
-+            let look = view.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
-+            let place = view.convert(view.bounds, to: nil)
-+            lines.append(String(repeating: " ", count: depth) + name + " " + look + " " + String(describing: place) + (view.isHidden || view.alpha == 0 ? " hidden" : ""))
++    private static func container(_ one: NSObject) -> NSObject? {
++        guard one.responds(to: NSSelectorFromString("accessibilityContainer")) else {
++            return nil
++        }
++        return one.value(forKey: "accessibilityContainer") as? NSObject
++    }
++
++    private static func said(_ one: NSObject?) -> String {
++        guard let one = one else {
++            return "nothing"
++        }
++        let kind: String = String(String(describing: type(of: one)).prefix(70))
++        let label: String = String((one.accessibilityLabel ?? "").prefix(60))
++        let frame: String = String(describing: one.accessibilityFrame)
++        let isOne: String = one.isAccessibilityElement ? "an element" : "no element"
++        let hides: String = one.accessibilityElementsHidden ? "hides" : ""
++        return [kind, "'\(label)'", "at", frame, isOne, hides].joined(separator: " ")
++    }
++
++    private static func scrolls(_ view: UIView, _ lines: inout [String]) {
++        if let one = view as? UIScrollView {
++            let place = one.convert(one.bounds, to: nil)
++            lines.append("scroll \(type(of: one)) \(place) offset \(one.contentOffset) of \(one.contentSize) held \(one.isTracking) \(one.isDragging) \(one.isDecelerating)")
++            for hand in one.gestureRecognizers ?? [] {
++                lines.append("    hand \(type(of: hand)) \(hand.state.rawValue) \(hand.isEnabled)")
++            }
 +        }
 +        for child in view.subviews {
-+            tell(child, depth + 1, view is UITabBar || (isIn && !(view is UIScrollView)), &lines)
++            scrolls(child, &lines)
 +        }
 +    }
 +

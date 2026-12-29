@@ -1,5 +1,6 @@
 #!/bin/bash
-# A try, on one branch only: run.sh 26. The page's end over the tab bar in several ways, and what the bar's glass is told of the page. The pictures are in out/.
+# A try, on one branch only: run.sh 26. The tab bar over the page as the app has it, and two steps of the UI tests over and over, idle and with the machine
+# at work. The pictures and notes are in out/.
 set -uo pipefail
 PART=${1:?26 or 27}
 PHONE="iPhone 17 Pro"
@@ -33,22 +34,30 @@ dress() {
   xcrun simctl status_bar "$UDID" override --time 6:55 --batteryState discharging --batteryLevel 85 --wifiBars 3 --cellularBars 4
 }
 dress
-prove() {  # prove <mark> <look>
+prove() {  # prove <mark> <look> <test> [turns]
   xcrun simctl ui "$UDID" appearance "$2"
-  TEST_RUNNER_OUT="$OUT" TEST_RUNNER_MARK="$1" TEST_RUNNER_LOOK="$2" TEST_RUNNER_WAYS="$WAYS" xcodebuild test-without-building -project ios/SnowlightBarProof.xcodeproj -scheme BarProof -destination "id=$UDID" -configuration Debug \
-    -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:BarProof/BarProof/testTheBar" > "out/$1$2.log" 2>&1
-  echo "[$SECONDS s] $1 $2: $?"
-  grep -E "error:|Test Case" "out/$1$2.log" | cut -c1-400
+  TEST_RUNNER_OUT="$OUT" TEST_RUNNER_MARK="$1" TEST_RUNNER_LOOK="$2" TEST_RUNNER_TURNS="${4:-10}" xcodebuild test-without-building -project ios/SnowlightBarProof.xcodeproj -scheme BarProof -destination "id=$UDID" -configuration Debug \
+    -derivedDataPath "$RUNNER_TEMP/dd" "-only-testing:BarProof/BarProof/$3" > "out/$1$2-$3.log" 2>&1
+  echo "[$SECONDS s] $1 $2 $3: $?"
+  grep -E "error:|Test Case" "out/$1$2-$3.log" | cut -c1-400
+  [ -f "out/$1notes.txt" ] && grep -E "^(turn|flick)|finger on" "out/$1notes.txt"
 }
-WAYS="hidden+fade fade hidden+was was hold+fade short+fade look+fade hidden+look+fade"
-prove "" light
-WAYS="$WAYS hidden+4 hidden+8"
-prove "" dark
+prove "" light testTheBar
+prove "" dark testTheBar
+prove idle- light testTheCardAround 24
+prove idleflick- light testTheFlick 14
+LOAD=""
+for one in 1 2 3 4 5 6; do
+  yes > /dev/null &
+  LOAD="$LOAD $!"
+done
+prove busy- light testTheCardAround 14
+prove busyflick- light testTheFlick 14
+kill $LOAD
 small=$(make com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation) || exit 0
 xcrun simctl shutdown "$UDID"
 UDID=$small
 xcrun simctl boot "$UDID"
 dress
-WAYS="hidden+fade hidden+was fade short+fade"
-prove "small-" light
-prove "small-" dark
+prove "small-" light testTheBar
+prove "small-" dark testTheBar
