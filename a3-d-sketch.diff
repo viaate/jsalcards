@@ -1,0 +1,19 @@
+1759a1760,1777
+>         if (
+>             reason in WEEKDAY_HELD
+>             and entry.pred is None
+>             and entry.earliest is not None
+>             and entry.earliest < entry.hi <= entry.earliest + self.rules.longest_interval
+>             and self._watched(entry.earliest)
+>         ):
+>             whole = self._read(
+>                 station,
+>                 entry,
+>                 seen=seen,
+>                 base=base,
+>                 zones=zones,
+>                 times=samples(entry.earliest, entry.hi, zones, self.rules.sample_step),
+>                 stamped=False,
+>             )
+>             if whole.withheld is None and whole.claims and not whole.opens and whole.dissent is None:
+>                 return replace(whole, announced_at=None, dated_by="weekday")
