@@ -2,7 +2,8 @@
 //
 //     -tour.finger told   a clear point in the window's corner, "tour-finger" to a UI test, whose value says how many fingers the
 //                         app has heard and, of the last, the seconds from the moment it went down, by its touch's own time,
-//                         until the app heard of it ten points from there, or heard that it was up again: "3 0.071"
+//                         until the app heard of it ten points from there, or heard that it was up again: "3 0.071".
+//                         The notes tell each finger's whole story: where, when made, when heard, and what took it
 //
 // A row that can be held and dragged to its place, and drawn aside to its Delete button, is held once a finger has rested on it for 0.35
 // seconds. For the system a finger rests until the app has heard of its moves, and a busy Mac's app hears of them late, all at once:
@@ -52,6 +53,10 @@ final class TourEar: UIGestureRecognizer, UIGestureRecognizerDelegate {
     let point = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
     private var down: (place: CGPoint, made: TimeInterval)?
     private var fingers = 0
+    /// The finger's own story for the notes: where it was, when its touch was made and when the app heard of it, and what had taken it by then.
+    private var story: [String] = []
+    private var start: TimeInterval = 0
+    private var taken = ""
 
     func listen(in window: UIWindow) {
         cancelsTouchesInView = false
@@ -86,13 +91,18 @@ final class TourEar: UIGestureRecognizer, UIGestureRecognizerDelegate {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         if let touch = touches.first {
             down = (touch.location(in: nil), touch.timestamp)
+            story = []
+            taken = ""
+            start = touch.timestamp
+            keep("down", touch)
         }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let touch = touches.first, let from = down?.place {
+        if let touch = touches.first {
+            keep("moved", touch)
             let now: CGPoint = touch.location(in: nil)
-            if hypot(now.x - from.x, now.y - from.y) >= TourEar.rest {
+            if let from = down?.place, hypot(now.x - from.x, now.y - from.y) >= TourEar.rest {
                 tell()
             }
         }
@@ -100,11 +110,13 @@ final class TourEar: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         tell()
+        close("up", touches.first)
         state = .failed
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         tell()
+        close("taken back", touches.first)
         state = .failed
     }
 
@@ -118,6 +130,49 @@ final class TourEar: UIGestureRecognizer, UIGestureRecognizerDelegate {
         let took: TimeInterval = ProcessInfo.processInfo.systemUptime - made
         point.accessibilityValue = "\(fingers) \(took)"
         Tour.note("finger \(fingers) was heard on its way, or up, after \(Int(took * 1000)) ms")
+    }
+
+    private func keep(_ word: String, _ touch: UITouch) {
+        let place: CGPoint = touch.location(in: nil)
+        let made = Int((touch.timestamp - start) * 1000)
+        let heard = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        story.append("\(word) \(Int(place.x)),\(Int(place.y)) made \(made) heard \(heard)")
+        // State 1 is begun, 2 changed, 3 ended, 4 cancelled.
+        let others: [UIGestureRecognizer] = (touch.gestureRecognizers ?? []).filter { one in
+            one !== self && (1...4).contains(one.state.rawValue)
+        }
+        let now: String = others.map { one in "\(type(of: one)) \(one.state.rawValue)" }.joined(separator: " + ")
+        if now != taken {
+            taken = now
+            story.append("[\(now.isEmpty ? "nothing" : now)]")
+        }
+    }
+
+    /// The whole story at the finger's end, and whether a row stands open then, half a second and two seconds later.
+    private func close(_ word: String, _ touch: UITouch?) {
+        if let last = touch {
+            keep(word, last)
+        }
+        let number = fingers
+        let look: String = view?.traitCollection.userInterfaceStyle == .dark ? "dark" : "light"
+        Tour.note("finger \(number)'s story, in ms, in the \(look) look: " + story.joined(separator: ", "))
+        for later in [0, 500, 2000] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(later)) { [weak self] in
+                MainActor.assumeIsolated {
+                    if let window = self?.view {
+                        Tour.note("finger \(number), \(later) ms on: \(TourEar.opened(in: window)) rows open")
+                    }
+                }
+            }
+        }
+    }
+
+    /// How many rows of the lists under a view are drawn aside to their buttons.
+    private static func opened(in view: UIView) -> Int {
+        if let list = view as? UICollectionView {
+            return list.visibleCells.filter { cell in cell.configurationState.isSwiped }.count
+        }
+        return view.subviews.reduce(0) { sum, child in sum + opened(in: child) }
     }
 }
 
