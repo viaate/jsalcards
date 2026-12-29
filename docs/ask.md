@@ -25,6 +25,7 @@ takes two letters or the full name, and may be left out.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
+  Another district with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well: `several`.
 - Up to 120 letters and 12 words, and 200 letters with the question around it. A longer text finds nothing: cut
   short, it could lose its town.
 
@@ -34,9 +35,16 @@ quenby". The question comes off as whole phrases at the two ends (`api/src/quest
 
 - Names have such words too (Snow, Friday, Open, Will). Where the word next to the name could be its own, the text
   with it is looked up first, and counts only if a school has the two words side by side.
-- Where nothing fits, small words come off the ends one by one ("yo", "any word on"). One word that is left of a
-  sentence is no name.
+- Where nothing fits, all other words that a question can have come off the two ends ("yo", "any word on"). Those that
+  names have too go last. One word that is left is a name only where the question is about a school's day.
+- "In", "or", "ok" and "me" are states right after a name or a town, and small words everywhere else ("open tomorrow
+  or closed").
+- The name can own what is asked for ("oak glen high school's snow day chance").
 - "School closings" after a name are a district's as well as a school's, so both are looked for.
+- A question about all schools of a town ("are schools closed in quenby", "school closings quenby") is answered with the
+  town's district, never with one school of it. Where no district is called so, or another state has a town of that
+  name, the answer asks for the name. So it does for "snow day chance quenby" where one school is called by the town.
+  Which names are towns is known from the schools there, so a few small ones are missed.
 - A question that names no school ("is school closed tomorrow", "are any schools closed in Michigan") is `none`, and
   the answer asks for the name, city and state.
 - Not every wording is known. One that is not finds nothing, and says so.
@@ -129,10 +137,12 @@ eight words is not read again for a slip, and of the names that can only be clos
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
 Reading the question (measured in Node on Dec 29, 2026, the finder alone, all files in memory, 1,500 real names, before
-and after): a question 0.3 ms before and 0.1 after in the middle, 3.3 and 2.5 at the 99th, as it no longer looks for
-its words in 9 files but in 3. A name alone 0.1 ms and 0.1, 1.9 and 2.3. The worst texts we could write (200 letters,
-twelve of the most common words) went from 8 to 12 ms at most to 12 to 17. All the names one text is read as have 28 words together at most
-(`READINGS_MOST`), and 200 schools at most are read without their campus (`PARTS_MOST`).
+and after): a question 0.3 ms before and 0.1 after in the middle, 3.1 and 1.5 at the 99th, as it no longer looks for
+its words in 10 files but in 3. A name alone 0.1 ms and 0.1, 1.0 and 1.3. The slowest texts are nine or more of the
+most common words: a program that searches for the slowest found 27 to 37 ms in five runs, where the code before had
+19 to 29. All the names one text is read as have 28 words together at most
+(`READINGS_MOST`), but the shortest of them is always looked up: without it "no such school" could be untrue. And 200
+schools at most are read without their campus (`PARTS_MOST`).
 
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
 lower `READINGS_MOST`, `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.

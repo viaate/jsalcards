@@ -6,7 +6,7 @@ import { TEXT_MOST, find, readAs, type Finding } from '../src/finder.ts';
 import { withoutPart } from '../src/part.ts';
 import { readings } from '../src/question.ts';
 
-type Row = readonly [name: string, town: string, state: string];
+type Row = readonly [name: string, town: string | null, state: string];
 const SCHOOLS: readonly Row[] = [
   ['Wrenwood High School', 'Two Rivers', 'MI'],
   // The same name in two states, one of them by its campus.
@@ -43,33 +43,38 @@ const DISTRICTS: readonly Row[] = [
   ['Pine Hollow Area Schools', 'Pine Hollow', 'MI'],
   ['Two Rivers Public Schools', 'Two Rivers', 'MI'],
 ];
-const listed: Listed[] = [
-  ...SCHOOLS.map(([name, city, state], position) => ({
-    ...{ id: `2699990${String(position).padStart(5, '0')}`, position, name, city, state },
-    ...{ grades: null, low: null, high: null, first: null, schools: null },
-    ...{ district: null, districtName: null },
-  })),
-  ...DISTRICTS.map(([name, city, state], position) => ({
-    ...{ id: `269999${position}`, position, name, city, state },
-    ...{ grades: null, low: null, high: null, first: 0, schools: 3 },
-    ...{ district: null, districtName: null },
-  })),
-];
-const files = packFind(listed, {
-  generated_on: '2026-10-14',
-  schools: SCHOOLS.length,
-  districts: DISTRICTS.length,
-});
 
 let asked = 0;
-const ask = (text: string, state: string | null = null): Promise<Finding> =>
-  find(text, state, (name) => {
-    asked++;
-    return Promise.resolve(files.get(name) ?? null);
+type Ask = (text: string, state?: string | null) => Promise<Finding>;
+/** A finder over a few schools and districts. */
+function finderOf(schools: readonly Row[], districts: readonly Row[]): Ask {
+  const listed: Listed[] = [
+    ...schools.map(([name, city, state], position) => ({
+      ...{ id: `2699990${String(position).padStart(5, '0')}`, position, name, city, state },
+      ...{ grades: null, low: null, high: null, first: null, schools: null },
+      ...{ district: null, districtName: null },
+    })),
+    ...districts.map(([name, city, state], position) => ({
+      ...{ id: `269999${position}`, position, name, city, state },
+      ...{ grades: null, low: null, high: null, first: 0, schools: 3 },
+      ...{ district: null, districtName: null },
+    })),
+  ];
+  const files = packFind(listed, {
+    generated_on: '2026-10-14',
+    schools: schools.length,
+    districts: districts.length,
   });
+  return (text, state = null) =>
+    find(text, state, (name) => {
+      asked++;
+      return Promise.resolve(files.get(name) ?? null);
+    });
+}
+const ask = finderOf(SCHOOLS, DISTRICTS);
 /** The match, and the names that fit alike with their towns. */
-async function told(text: string, state: string | null = null): Promise<string[]> {
-  const { match, found, alike } = await ask(text, state);
+async function told(text: string, state: string | null = null, by: Ask = ask): Promise<string[]> {
+  const { match, found, alike } = await by(text, state);
   const fit = found.slice(0, alike).map(({ entry }) => `${entry.name}, ${entry.town}`);
   return [match, ...fit.sort()];
 }
@@ -148,6 +153,29 @@ can you tell me if X will be closed tomorrow
 hey is X closed tomorrow
 when will X open
 why is X closed today
+is X open tomorrow or closed
+is X closed tomorrow or not
+is X closed today or tomorrow
+did X cancel school tomorrow
+is X cancelling school tomorrow
+when will X call off classes
+did X call a snow day
+do kids at X have school tomorrow
+do students at X have school
+do X students have school tomorrow
+is X delayed 2 hours tomorrow
+X delayed 2 hours
+X opening an hour and a half late tomorrow
+is X closed all day
+X closed for the day
+is X closed on christmas
+X weather delay
+is X in person tomorrow
+how many snow days has X had
+X tmrw closed or nah
+anyone know if X is closed tomorrow
+should i expect X to be closed tomorrow
+yo is X closed lol
 `
   .trim()
   .split('\n');
@@ -247,6 +275,168 @@ describe('a question', () => {
   });
 });
 
+/** The same name in five states, four of which are small words too, and towns with their schools. */
+const PLACES = finderOf(
+  [
+    ...['OK', 'OR', 'IN', 'ME', 'OH'].map(
+      (state) => ['Larkfell High School', 'Larkfell', state] as const,
+    ),
+    // A town with a district, and one without.
+    ['Quenby High School', 'Quenby', 'MI'],
+    ['Fern Hollow School', 'Fern Hollow', 'OH'],
+    // Two towns of one name, and a district in one of them.
+    ['Harrow Fen Elementary', 'Harrow Fen', 'AR'],
+    ['Harrow Fen Middle School', 'Harrow Fen', 'OH'],
+    // A name of one word.
+    ['Peddlar School', 'Two Rivers', 'MI'],
+    ['Tarn High School', 'Tarn', 'MS'],
+    ['Tarn Middle School', 'Quenby', 'MI'],
+    ['Tarn Middle and High School', 'Tarn', 'MS'],
+    ['Michigan School', 'Tarn', 'OH'],
+    // Campuses in one town, and a school there with a level.
+    ['Bramble Charter School - North Campus', 'Two Rivers', 'IL'],
+    ['Bramble Charter School - South Campus', 'Two Rivers', 'IL'],
+    ['Bramble Charter Middle School', 'Two Rivers', 'IL'],
+  ],
+  [
+    // As the site's own files have them: a district has no town.
+    ['Quenby Area Schools', null, 'MI'],
+    ['Harrow Fen School District', null, 'AR'],
+    ['Tarn Public School District', null, 'MS'],
+    ['Two Rivers City', null, 'KS'],
+    ['Two Rivers City 33', null, 'MO'],
+    ['Dunmere', null, 'KS'],
+    ['Dunmere School District', null, 'MI'],
+    ['Vannockby R-I', null, 'MO'],
+    ['Vannockby R-II', null, 'MO'],
+  ],
+);
+const ofPlaces = (text: string): Promise<string[]> => told(text, null, PLACES);
+
+describe('a question about a town', () => {
+  /** X is the town. */
+  const TOWN = [
+    'are schools closed in X tomorrow',
+    'are any schools closed in X',
+    'is there a snow day in X tomorrow',
+    'chance of a snow day in X tomorrow',
+    'school closings X',
+  ];
+
+  it('is answered with its district, and never with one of its schools', async () => {
+    for (const form of TOWN) {
+      for (const town of ['quenby', 'quenby mi'])
+        assert.deepEqual(
+          await ofPlaces(form.replace('X', town)),
+          ['one', 'Quenby Area Schools, null'],
+          form,
+        );
+      for (const town of ['fern hollow', 'fern hollow oh', 'fern hollow, ohio']) {
+        const { match, name } = await PLACES(form.replace('X', town));
+        assert.deepEqual([match, name], ['none', null], form);
+      }
+    }
+    for (const text of ['fern hollow snow day chance', 'snow day chance fern hollow oh'])
+      assert.equal((await PLACES(text)).match, 'none', text);
+    // The school by its name, and not the town.
+    for (const text of ['is fern hollow closed tomorrow', 'snow day chance fern hollow school'])
+      assert.deepEqual(await ofPlaces(text), ['one', 'Fern Hollow School, Fern Hollow'], text);
+  });
+
+  it('is not sure of a district where another town is called so', async () => {
+    for (const form of TOWN) {
+      assert.equal((await PLACES(form.replace('X', 'harrow fen'))).match, 'none', form);
+      assert.deepEqual(
+        await ofPlaces(form.replace('X', 'harrow fen ar')),
+        ['one', 'Harrow Fen School District, null'],
+        form,
+      );
+      // Two districts, one of them with a number in its name.
+      assert.deepEqual(
+        await ofPlaces(form.replace('X', 'two rivers city')),
+        ['several', 'Two Rivers City 33, null', 'Two Rivers City, null'],
+        form,
+      );
+    }
+    assert.deepEqual(await ofPlaces('two rivers city mo'), ['one', 'Two Rivers City 33, null']);
+  });
+
+  it('ends in a state, whatever else "in" and "ms" are', async () => {
+    assert.notEqual((await PLACES('dunmere in')).match, 'one');
+    assert.deepEqual(await ofPlaces('dunmere ks'), ['one', 'Dunmere, null']);
+    assert.deepEqual(await ofPlaces('are schools closed in tarn ms tomorrow'), [
+      'one',
+      'Tarn Public School District, null',
+    ]);
+    assert.deepEqual(await ofPlaces('is tarn ms closed tomorrow, quenby mi'), [
+      'one',
+      'Tarn Middle School, Quenby',
+    ]);
+  });
+});
+
+describe('small words of a question', () => {
+  it('are states after a name or a town, and only there', async () => {
+    for (const [word, state] of [
+      ['ok', 'OK'],
+      ['or', 'OR'],
+      ['in', 'IN'],
+      ['me', 'ME'],
+    ] as const)
+      for (const name of [`larkfell high school larkfell ${word}`, `larkfell high school ${word}`])
+        for (const form of [
+          'is X closed tomorrow',
+          'anyone know if X is closed tomorrow',
+          'yo is X closed tmrw lol',
+        ]) {
+          const { match, found } = await PLACES(form.replace('X', name));
+          assert.deepEqual([match, found[0]?.entry.state], ['one', state], form + name);
+        }
+    for (const text of [
+      'is larkfell high school open tomorrow or closed',
+      'is larkfell high school closed today or tomorrow',
+      'is larkfell high school closed tomorrow or is it open',
+      'is larkfell high school closed tomorrow ok',
+      'is larkfell high school closed tomorrow let me know',
+    ])
+      assert.equal((await ofPlaces(text)).length, 6, text);
+  });
+
+  it('have a "school" of their own after a name with its state', async () => {
+    for (const text of [
+      'tarn high school tarn ms school cancelled?',
+      'is tarn high tarn ms closed',
+    ])
+      assert.deepEqual(await ofPlaces(text), await ofPlaces('tarn high school tarn ms'), text);
+    // And a school can be called by a state.
+    assert.deepEqual(await ofPlaces('is michigan school closed tomorrow'), [
+      'one',
+      'Michigan School, Tarn',
+    ]);
+    assert.equal((await PLACES('michigan school closings')).name, null);
+  });
+
+  it('leave a district its number', async () => {
+    for (const form of ['X', 'should i send my kids to X tomorrow', 'is X back open tomorrow'])
+      for (const [name, whole] of [
+        ['vannockby r-i', 'Vannockby R-I, null'],
+        ['Vannockby R I', 'Vannockby R-I, null'],
+        ['vannockby r-ii', 'Vannockby R-II, null'],
+      ] as const)
+        assert.deepEqual(await ofPlaces(form.replace('X', name)), ['one', whole], form + name);
+  });
+
+  it('come off around a name of one word', async () => {
+    for (const text of [
+      'anyone know if peddlar school is closed tomorrow',
+      'anyone know if peddlar is closed tomorrow',
+      'yo is peddlar closed tmrw',
+      'do kids at peddlar have school tomorrow',
+    ])
+      assert.deepEqual(await ofPlaces(text), ['one', 'Peddlar School, Two Rivers'], text);
+  });
+});
+
 describe('the name in a question', () => {
   const name = (text: string): string | undefined => readings(text).names[0]?.name;
 
@@ -285,6 +475,26 @@ describe('the name in a question', () => {
     ]);
   });
 
+  it('can own what is asked for', async () => {
+    for (const name of ["Wrenwood High's", 'Wrenwood High School’s', 'wrenwood high schools'])
+      for (const text of [
+        `what is ${name} snow day chance tomorrow`,
+        `whats ${name} chance of a snow day`,
+        `${name} snow day odds`,
+      ])
+        assert.deepEqual(await told(text), ['one', 'Wrenwood High School, Two Rivers'], text);
+  });
+
+  it('is looked up without the question, however many ways the text can be read', async () => {
+    const text =
+      'so will wrenwood high school be closed in two rivers michigan? winter storm news again';
+    const { names, least } = readings(text);
+    const texts = new Set([...names, ...least].map(({ name: each }) => each));
+    // More words than are looked up for one question (READINGS_MOST).
+    assert.ok([...texts].reduce((sum, each) => sum + readAs(each).core.length, 0) > 28);
+    assert.deepEqual(await told(text), ['one', 'Wrenwood High School, Two Rivers']);
+  });
+
   it('has a level before a comma, whatever town is after it', () => {
     assert.equal(readAs(name('Wrenwood High, Valley Quenby')!).levels, 'H');
   });
@@ -320,6 +530,17 @@ describe('a school listed by its campus', () => {
       assert.deepEqual(await told(text), both, text);
     for (const text of ['creekside academy south campus', 'creekside academy south, two rivers'])
       assert.deepEqual(await told(text), ['one', both[2]], text);
+  });
+
+  it('is one of all in its town, also where another there has a level that was not said', async () => {
+    const all = [
+      'several',
+      'Bramble Charter Middle School, Two Rivers',
+      'Bramble Charter School - North Campus, Two Rivers',
+      'Bramble Charter School - South Campus, Two Rivers',
+    ];
+    for (const text of ['bramble charter two rivers', 'is bramble charter two rivers il closed'])
+      assert.deepEqual(await ofPlaces(text), all, text);
   });
 
   it('comes after the school that has the name, once its place is said', async () => {
