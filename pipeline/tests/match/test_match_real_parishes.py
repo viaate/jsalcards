@@ -59,6 +59,14 @@ and county: Marshall's (Saline County, Missouri), Topeka's (Shawnee County,
 Kansas) and Ottawa's (Franklin County, Kansas). A Kansas City list may name
 either, so the counties leave neither the listing's."""
 
+SAME_NAME_PAST: dict[str, tuple[str, str]] = {
+    "Sacred Heart": ("SN000075", "'SACRED HEART SCHOOL', in Pettis County, MO"),
+}
+"""Parish names a second school just past the counties bears word for word, and how the
+detail names it: Sedalia's, from the directory's supplement. A listing that does not say
+Catholic is as near to it as to the parish's own school, so the detail names it and not
+the one in ``JUST_PAST``."""
+
 TOWNS_ELSEWHERE = frozenset({"St. Peter's", "St. Elizabeth"})
 """Parish names that are also towns elsewhere in Missouri (St. Peters, St.
 Elizabeth): alone, they name a place, whose district is none of the market's."""
@@ -189,6 +197,9 @@ def test_a_school_of_the_name_just_past_the_counties_sends_it_to_the_queue(
     stray_id, stray_name, _county = JUST_PAST[parish]
     assert ranked[0] == school_id
     assert stray_id in ranked
+    if parish in SAME_NAME_PAST and "Catholic" not in form:
+        same_id, stray_name = SAME_NAME_PAST[parish]
+        assert same_id in ranked
     assert stray_name in result.detail
 
 
