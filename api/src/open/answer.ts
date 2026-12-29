@@ -28,7 +28,7 @@ export const REASON_WORDS = [
   'power_outage',
 ] as const;
 export type StatusWord = (typeof STATUS_WORDS)[number];
-type Counts = Record<StatusWord, number>;
+export type Counts = Record<StatusWord, number>;
 
 export const SITE = 'https://snowlightmap.com';
 const CREDIT = 'Closings from Snowlight, https://snowlightmap.com';

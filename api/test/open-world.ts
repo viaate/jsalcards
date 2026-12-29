@@ -444,7 +444,7 @@ export class Host {
   /** Answers an address its own way: a status, a text, or 'hang' for no answer at all. */
   readonly odd = new Map<string, number | string | 'hang'>();
   readonly asked: { url: string; etag: string | null; answered: number }[] = [];
-  private files = siteFiles(NAMES, STAMP);
+  files = siteFiles(NAMES, STAMP);
 
   /** Puts up another build of the site, its files under other names. */
   rebuild(names: Names, directory = STAMP): void {

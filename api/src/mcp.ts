@@ -46,6 +46,10 @@ export const LIMITS = { minute: 60, day: 2_000, all: 10_000 };
 const MOST_NETWORKS = 2_000;
 const DAY_MS = 86_400_000;
 
+/** Whom a brake counts as one. IPv6 is given out by the /48, which has 65,536 of networkOf's /64. */
+export const askerOf = (ip: string): string =>
+  networkOf(ip).replace(/^([^:]+:[^:]+:[^:]+):[^:]+::\/64$/u, '$1::/48');
+
 let day = -1;
 let all = 0;
 const networks = new Map<string, { minute: number; now: number; today: number }>();
@@ -275,7 +279,7 @@ async function callTool(params: Fields, now: number, wait: number | null): Promi
     );
   let answer: Asked;
   try {
-    ({ answer } = await ask(school.slice(0, SAID_MOST), state, now));
+    ({ answer } = await ask(school.trim().slice(0, SAID_MOST + 1), state, now));
   } catch (error) {
     // A constant word, never what was asked.
     console.error('mcp', error instanceof Unreadable ? error.message : 'failed');
@@ -465,7 +469,7 @@ export async function mcp(request: Request, now: number): Promise<Response> {
       errorOf(undefined, new Refused(405, INVALID_REQUEST, 'This address takes only POST')),
       { Allow: 'POST, OPTIONS' },
     );
-  const wait = tooMany(networkOf(clientIp(request)), now);
+  const wait = tooMany(askerOf(clientIp(request)), now);
   const later: Record<string, string> = wait === null ? {} : { 'Retry-After': String(wait) };
   let sent: unknown;
   try {

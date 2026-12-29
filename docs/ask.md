@@ -23,6 +23,9 @@ takes two letters or the full name, and may be left out.
 - "St." and "Saint", "Mt" and "Mount", "PS" and "P.S.", "the", dots, accents, "&" and "and" make no difference.
 - One letter wrong is forgiven, and only when nothing else fits.
 - Every word has to belong to the school: its name, its town, its district or its state.
+- A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
+- A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
+- Up to 120 letters and 12 words. A longer text finds nothing: cut short, it could lose its town.
 
 `match` says how sure it is:
 
@@ -47,6 +50,12 @@ takes two letters or the full name, and may be left out.
 | `closed`, `delayed`, `remote`, `early_dismissal` | what is posted. For a district: most of its schools       |
 | `some_schools`                                   | a district with some schools closed or delayed, not most  |
 | `no_report`                                      | the lists could not be read, or are over 90 minutes old   |
+
+Where not every school of a district has the same posted, the sentence and `text` say how many: "10 of 12 schools
+closed". They never say "is closed" of the whole district then, though `code` is `closed`.
+
+On a day with so many closings that their file is over 196,608 bytes (about 8,000 schools on each of two days),
+`code` is `no_report` for everybody, as in the API (docs/open-api.md, How big a storm can be).
 
 **`chance`**: `available`, `percent` (1 to 99, of no school that day), `for_date`, `updated_at`, `text`. Without a
 chance `percent` is null, `reason` says why and `next_available_date` when the next one shows, for `next_for_date`:
@@ -90,11 +99,15 @@ taken off.
 | the first question of a fresh copy                   | 14 ms, 16 at most                 |                         |
 
 The answer times are without the way to our hosts and back, which was three or four trips. About 4 in 100 went over
-10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a very common name
-without a state ("Park Elementary School"), a long name with a slip in it, and a fresh copy's first question.
+10 ms, most of them once and not again (the runtime tidying its memory). Always near it or over: a fresh copy's first
+question.
+
+These are from before the work below was bounded. A text is looked up by eight of its words at most, one of more than
+eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
+in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
-lower `TRIES` and `MISTYPED_WORDS` in `api/src/finder.ts`.
+lower `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.
 
 ## The tool server at /mcp
 
@@ -111,6 +124,9 @@ all. A question over the limit gets a polite "ask again in 20 seconds", which a 
 running copy of the Worker alone, as a question never writes to the database, and Cloudflare can run several copies and
 start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. If somebody
 does harm, switch it off.
+
+An IPv6 network is counted by its /48, as one connection can have all of that. Somebody with five networks can still use
+up everybody's day in one copy.
 
 An AI service asks for all its users from a few networks. If its users are refused, raise the first two.
 

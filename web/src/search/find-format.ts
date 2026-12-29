@@ -167,21 +167,33 @@ export function stampOfFind(text: string): DirectoryStamp | null {
     : null;
 }
 
-/** The files' names a text's words are in. */
-export function filesFor(said: Said): string[] {
-  return [...new Set(lookedUpBy(said).map((key) => wordFile(bucketOf(key))))];
+/**
+ * The most words a text is looked up by. Whatever it names has every one of them, in its name or
+ * its place, and no place has as many: some word of its name is among any eight.
+ */
+const KEYS_MOST = 8;
+
+/** The keys a text is looked up by, and the names of the files they are in. */
+export function keysFor(said: Said, must: readonly string[]): { keys: string[]; files: string[] } {
+  const all = lookedUpBy(said);
+  const keys =
+    all.length <= KEYS_MOST
+      ? all
+      : [...all].sort((a, b) => Number(must.includes(b)) - Number(must.includes(a)));
+  const kept = keys.slice(0, KEYS_MOST);
+  return { keys: kept, files: [...new Set(kept.map((key) => wordFile(bucketOf(key))))] };
 }
 
 /**
- * Hands `each` every line filed under `key` that has all of `must` in it. A common word has over a
- * thousand lines and a request 10 ms, so only those are taken apart.
+ * Hands `each` every line filed under `key` that has all of `must` in it, whole and with its state.
+ * A common word has over a thousand lines and a request 10 ms, so few are taken apart (entryOf).
  */
 export function linesUnder(
   text: string,
   key: string,
   state: string | null,
   must: readonly string[],
-  each: (entry: Entry) => void,
+  each: (line: string, state: string) => void,
 ): void {
   const head = `\n@${key}\n`;
   const at = text.indexOf(head);
@@ -202,7 +214,7 @@ export function linesUnder(
       }
     } else {
       const line = text.slice(from, to);
-      if (must.every((word) => line.includes(word))) each(entryOf(line, inState));
+      if (must.every((word) => line.includes(word))) each(line, inState);
     }
     from = to + 1;
   }
@@ -224,7 +236,8 @@ export function wordsOf(
   }
 }
 
-function entryOf(line: string, state: string): Entry {
+/** A line taken apart. */
+export function entryOf(line: string, state: string): Entry {
   const [core, joined, city, district, soft, levels, id, position, name, town, grades, ...rest] =
     line.split('\t') as [string, string, string, string, string, string, string, ...string[]];
   const [low = '', high = '', place = '', schools = ''] = rest;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import {
   CLOSINGS,
+  NAMES,
   PARTS,
   STAMP,
   closings,
@@ -140,6 +141,22 @@ describe('the finder', () => {
     );
     const pair = await told('q=pine+hollow+schools');
     assert.equal(pair.match, 'one');
+  });
+
+  it('takes a district’s whole name for the district, not for its schools', async () => {
+    const { match, matches } = await told('q=Two+Zones+County');
+    assert.deepEqual([match, matches[0].id], ['one', '2199990']);
+  });
+
+  it('reads no part of a text that is too long: its town could be the part left out', async () => {
+    const long = `${'pine '.repeat(25)}hollow high school`;
+    assert.equal((await told(`q=${encodeURIComponent(long)}`)).match, 'none');
+    const cut = await told(`q=${encodeURIComponent(`${'x'.repeat(119)}\u{1f600}`)}`);
+    assert.equal(cut.query, 'x'.repeat(119));
+  });
+
+  it('has a word that every object has too', async () => {
+    assert.equal((await told('q=constructor+high+school')).match, 'none');
   });
 
   it('says when nothing has just that name', async () => {
@@ -326,9 +343,22 @@ describe('the answer', () => {
     assert.equal(most.status.code, 'closed');
     // Ten of twelve are closed that day: a chance for it would speak against that.
     assert.equal(most.chance.reason, 'closing_posted');
+    // Two of its schools are not closed: the sentence never says that all of it is.
+    assert.match(most.answer, /\(MI\) has 10 of 12 schools closed on Tue, Jan 12 \(as of/);
+    assert.equal(most.status.text, '10 of 12 schools closed for Tue, Jan 12');
     const some = (await told(district, { '2027-01-12': all.slice(0, 3) }, off)).matches[0];
     assert.equal(some.status.code, 'some_schools');
     assert.deepEqual([some.chance.percent, some.chance.for_date], [43, '2027-01-12']);
+    assert.match(some.answer, /has 3 of 12 schools closed on Tue/);
+    const late = all.slice(3, 5).map((row) => ({ ...row, status: 1 as const, shift: 120 }));
+    const both = (await told(district, { '2027-01-12': [...all.slice(0, 3), ...late] }, off))
+      .matches[0];
+    assert.match(
+      both.answer,
+      /has 3 of 12 schools closed and 2 of 12 with a delayed start on Tue, Jan 12 \(/,
+    );
+    const whole = (await told(district, { '2027-01-12': all }, off)).matches[0];
+    assert.match(whole.answer, /\(MI\) is closed on Tue/);
   });
 });
 
@@ -380,6 +410,51 @@ describe('what is not known', () => {
   });
 });
 
+describe('two questions at once', () => {
+  it('keep the newer closings, though the one that waited hears that its own are unchanged', async () => {
+    const source = await moduleOf<typeof import('../src/open/source')>('open/source.ts');
+    const now = ms(AT);
+    const read = (at: number) => source.closingsOf(new source.Reader(at), STAMP);
+    const file = (at: string) =>
+      Promise.resolve(Response.json(closings(at, {}), { headers: { ETag: at } }));
+    let unchanged = (_: Response) => {};
+    const slow = new Promise<Response>((resolve) => (unchanged = resolve));
+    const answers = [file('2027-01-12T11:00:00Z'), slow, file('2027-01-12T11:05:00Z')];
+    const real = globalThis.fetch;
+    globalThis.fetch = () => answers.shift()!;
+    try {
+      await read(now);
+      const waits = read(now + 240_000);
+      await read(now + 240_100);
+      unchanged(new Response(null, { status: 304 }));
+      await waits;
+      assert.equal((await read(now + 250_000)).generated_at, '2027-01-12T11:05:00Z');
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
+
+describe('another build of the site', () => {
+  it('is looked for when a school’s file is gone, though another one is still kept', async () => {
+    await told('q=Sunny+Valley+High&state=ca');
+    const names = Object.entries(NAMES).map(([name, file]) => [name, file.replace(/\.0/, '.9')]);
+    world.host.rebuild(Object.fromEntries(names) as typeof NAMES);
+    world.host.look();
+    // The same minute: the site's list of files is still believed.
+    const at = new Date(ms(AT) + (minute - 1) * 120_000 + 1_000).toISOString();
+    const { body } = await search('q=Harbor+Light+Academy+Sunny+Valley&state=ca', at);
+    assert.equal(body.match, 'one');
+    // The first question after a deploy, where the site has no such files yet.
+    for (const name of world.host.files.keys())
+      if (name.includes('/schools/find/')) world.host.files.delete(name);
+    world.host.look();
+    await told('q=pinne+holow+quiett+lakke+uppper+rivvers+valeyy+suny&state=mi');
+    assert.ok(world.host.look().length <= 50);
+    world.host.rebuild(NAMES);
+  });
+});
+
 describe('the door', () => {
   it('is open to any origin and keeps an answer for a minute', async () => {
     const r = await search('q=pine+hollow+high&state=mi');
@@ -388,7 +463,14 @@ describe('the door', () => {
   });
 
   it('answers a bad question with how to ask', async () => {
-    for (const bad of ['q=h&state=mi', 'q=pine&state=zz', 'state=mi', 'q=pine&state=michigann']) {
+    const long = `q=pine&state=${'m'.repeat(41)}`;
+    for (const bad of [
+      long,
+      'q=h&state=mi',
+      'q=pine&state=zz',
+      'state=mi',
+      'q=pine&state=michigann',
+    ]) {
       const r = await search(bad);
       assert.equal(r.status, 400, bad);
       assert.equal(r.body.error, 'bad_request');
@@ -409,5 +491,8 @@ describe('the door', () => {
     // The most a question can ask for, with every word of it mistyped: a request may have 50.
     await told('q=pinne+holow+quiett+lakke+uppper+rivvers+valeyy+suny+mesaa+harbr&state=mi');
     assert.ok(world.host.look().length <= 40);
+    // Many words are not each looked for with a slip too.
+    await told('q=aa1+bb2+cc3+dd4+ee5+ff6+gg7+hh8+ii9+jj1+kk2+ll3&state=mi');
+    assert.ok(world.host.look().length <= 16);
   });
 });

@@ -447,10 +447,13 @@ export const NOT_FOUND_FINDER = '/pages/not-found.js';
  *   looked up in the state's name list for its first two letters, with and without "The" (nameLists,
  *   which also has a name that starts with "The" under both), and in the longer list a long one
  *   points to. A district's is looked up in the state's page, which links every one of them.
- * - Where exactly one has exactly that name, it goes there. Else it offers the five most like it,
+ * - Where exactly one has exactly that name, with or without "School" at its end, it goes there, but
+ *   not when the address has an id of another district: that was another school, maybe one that is
+ *   gone. Else it offers the five most like it,
  *   at most: by the pairs of letters they share, the words that many schools have ("elementary",
  *   "high") left out first, so "hollywood-high-school" finds Hollywood Senior High and no Hoover High.
- * - An address whose id is right is left to NOT_FOUND_SCRIPT.
+ * - An address whose id is right is left to NOT_FOUND_SCRIPT, but for the forms that one does not
+ *   read (the state by its name, ".html" at the end).
  */
 export function notFoundFinder(
   states: readonly { readonly code: string; readonly name: string }[],
@@ -483,7 +486,8 @@ if (kind === 'schools') {
   if (id) {
     const key = id.toUpperCase();
     const lines = await read('${INDEX_PATH}ids/' + key.slice(0, key.length === 12 ? ${String(ID_KEY_PUBLIC)} : ${String(ID_KEY_OTHER)}) + '.txt');
-    if (lines.includes('\n' + key + ' | ')) return;
+    const line = lines.split('\n').find((line) => line.startsWith(key + ' | '));
+    if (line) return /^\/schools\/[a-z]{2}\/[^/]*\d\/?$/i.test(location.pathname) ? undefined : go(new URL(line.split(' | ').pop(), location.href).pathname);
   }
   const look = async (name, length) => {
     const key = name.slice(0, length);
@@ -511,8 +515,9 @@ const pages = [...found].filter(([path]) => path.startsWith('/' + kind + '/' + s
   return { path, name, town, slug: folder.slice(0, cut), id: folder.slice(cut + 1) };
 });
 const same = pages.filter((page) => id && page.id === id);
-const exact = same.length ? same : pages.filter((page) => page.slug === want);
-if (exact.length === 1) return go(exact[0].path);
+const short = (slug) => slug.replace(/-schools?$/, '');
+const exact = same.length ? same : pages.filter((page) => short(page.slug) === short(want));
+if (exact.length === 1 && (!id || exact[0].id.slice(0, 7) === id.slice(0, 7))) return go(exact[0].path);
 const pairs = (text) => { const all = text.replace(/-/g, ''); return [...all].map((_, i) => all.slice(i, i + 2)).slice(0, Math.max(1, all.length - 1)); };
 const alike = (a, b) => {
   const left = pairs(b);

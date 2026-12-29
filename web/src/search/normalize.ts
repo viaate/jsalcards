@@ -69,6 +69,7 @@ const FORMAT = /\p{Cf}/u;
  * tokens. Results can mix, such as '1 2' for '½'.
  */
 const foldCache = new Map<number, string>();
+const FOLDS_KEPT = 4096;
 
 function foldCodePoint(cp: number): string {
   const cached = foldCache.get(cp);
@@ -92,7 +93,8 @@ function foldCodePoint(cp: number): string {
       if (out.length === 0) out = ' ';
     }
   }
-  foldCache.set(cp, out);
+  // The Worker reads anybody's letters for days on end: what it keeps of them has an end.
+  if (foldCache.size < FOLDS_KEPT) foldCache.set(cp, out);
   return out;
 }
 

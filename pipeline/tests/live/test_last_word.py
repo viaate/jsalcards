@@ -1004,6 +1004,33 @@ def test_no_status_is_lit_that_the_last_words_of_its_listing_do_not_say(
 # --- the season counts ------------------------------------------------------------------------
 
 
+def test_a_closing_stamped_before_the_read_that_first_showed_the_open_does_not_replace_it() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "4:30"), "Open", before=t(TUE, "4:00"))
+    lists.say(t(TUE, "4:35"), row(NAME, "Closed", row_stamp=t(TUE, "4:10")))
+    assert lists.shown() == {}
+
+
+@pytest.mark.parametrize("copy", ["Closed due to snow", "Closed today"])
+def test_a_closing_taken_back_stays_dark_when_it_comes_back_soon_in_other_words(copy: str) -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "Closed")
+    lists.say(t(TUE, "5:20"), "Open")
+    lists.say(t(TUE, "5:25"), copy)
+    assert lists.shown() == {}
+
+
+def test_an_old_copy_stays_dark_after_a_line_that_once_had_two_rows() -> None:
+    lists = Lists()
+    lists.say(t(TUE, "5:00"), "On Time")
+    lists.say(t(TUE, "5:05"), "On Time", "2 Hour Delay")
+    lists.say(t(TUE, "5:20"), "Closing canceled")
+    lists.say(t(TUE, "5:30"), "Closed")
+    lists.say(t(TUE, "5:40"), "On Time")
+    lists.say(t(TUE, "5:45"), "Closed")
+    assert lists.shown() == {}
+
+
 def _final(
     lists: Lists, root: Path, play: Sequence[tuple[datetime, Callable[[], None]]]
 ) -> Mapping[str, Status]:

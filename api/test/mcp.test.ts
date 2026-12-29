@@ -412,6 +412,13 @@ describe('the door', () => {
     assert.equal((await send('tools/list', {}, { ip, headers: later })).status, 200);
   });
 
+  it('counts everybody of one connection as one', async () => {
+    const { askerOf } = await moduleOf<typeof import('../src/mcp.ts')>('mcp.ts');
+    assert.equal(askerOf('2001:db8:77:1::1'), askerOf('2001:db8:77:ffff::9'));
+    assert.notEqual(askerOf('2001:db8:77:1::1'), askerOf('2001:db8:78:1::1'));
+    assert.equal(askerOf('203.0.113.9'), '203.0.113.0/24');
+  });
+
   it('has a most a day, for a network and for all', async () => {
     const { LIMITS, tooMany } = await moduleOf<typeof import('../src/mcp.ts')>('mcp.ts');
     const start = ms('2027-02-01T00:00:00Z');
