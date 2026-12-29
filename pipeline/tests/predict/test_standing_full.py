@@ -149,7 +149,7 @@ def test_a_record_file_that_does_not_read_never_stops_the_pass_and_no_chance_mov
     finally:
         standing.full_records.cache_clear()
     assert found == {}
-    assert said == [f"the complete records were not read, so no habit box shows one: {bad}"]
+    assert said == [f"the complete records were not read, so no page shows one: {bad}"]
     before, _after = both
     plain = _model({u: dict(kinds) for u, kinds in found.items()})
     assert np.array_equal(before.p, plain.p)

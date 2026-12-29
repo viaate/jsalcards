@@ -28,6 +28,7 @@ import { postCopy } from './copy-post';
 import { answerCopy } from './copy-answer';
 import { aboutCopy } from './copy-about';
 import { frontLinksCopy } from './copy-front-links';
+import { habitCopy } from './copy-habit';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
@@ -4677,6 +4678,7 @@ ${aliases}
     // the owner's post page's (src/copy-post.ts), the front page's links'
     // (src/copy-front-links.ts), and those of the page for developers
     // (src/copy-developers.ts), of its keys and of the admin's part of it (src/copy-developers-*.ts).
+    // How cooked are you's are in src/copy-habit.ts.
     expect(scanned.strings).toBe(
       strings.length +
         copyLeaves(chanceCopy).length +
@@ -4689,6 +4691,7 @@ ${aliases}
         copyLeaves(themesCopy).length +
         copyLeaves(shareCopy).length +
         copyLeaves(getCopy).length +
+        copyLeaves(habitCopy).length +
         copyLeaves(laterCopy).length +
         copyLeaves(postCopy).length +
         copyLeaves(frontLinksCopy).length +

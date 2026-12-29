@@ -986,7 +986,9 @@ class TrialRun:
         content, the gate's settings, the bars, A adjusting, the check object): the morning
         phase and the pass's snow values are not in it (:func:`held_of` reads neither)."""
         check = getattr(model, "adjust_check", None)
-        earlier = getattr(model, "earlier_model", None)
+        # What C reads: the levels before Dec 22, else the served ones without the districts' own
+        # parts (own_part), as the pass reads A for it.
+        earlier = getattr(model, "earlier_model", None) or getattr(model, "plain", None)
         read = None if earlier is None else earlier.adjust_check
         setup, serving = self.setup, self.serving
         if setup is None or serving is None:

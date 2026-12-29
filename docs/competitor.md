@@ -1267,8 +1267,9 @@ chances (the warning under "A and C on the same rows"). The fair board picks its
 the day.
 
 **The days it reads.** The fair board's `trial` rows by the fair choice, of the days after Dec 22,
-2026 (`fair.A_CHANGED`: from then on A has today's levels), up to the rule's checked-through day and
-in its winter.
+2026 (`fair.A_CHANGED`: from then on A has today's levels; or after `own_part.a_changed` in
+`config/predict.yaml` where that is later: the day before each district's own history or a state's own
+level was first served, or the last day that had it once it is taken back, docs/predict.md), up to the rule's checked-through day and in its winter.
 
 - **A to C** happens only at an evaluation where the rule's own two looks have decided it, the rule
   holds in full, and the fair board agrees: those rows rest on 5 storms or more with 3 or more

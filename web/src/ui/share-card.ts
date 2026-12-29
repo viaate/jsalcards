@@ -207,7 +207,7 @@ export function fontOf(size: number, weight: number): string {
 const SEGMENTER = new Intl.Segmenter('en-US', { granularity: 'grapheme' });
 
 /** A text's letters as a reader sees them (graphemes), so none is ever cut in two. */
-function graphemes(text: string): string[] {
+export function graphemes(text: string): string[] {
   return Array.from(SEGMENTER.segment(text), (part) => part.segment);
 }
 
@@ -283,14 +283,14 @@ export function wrap(text: string, width: number, measure: (text: string) => num
 }
 
 /** A row of the card's type: its weight, its size at K = 1, its tracking and word space in em. */
-interface Row {
+export interface Row {
   readonly w: number;
   readonly s: number;
   readonly tr: number;
   readonly ws: number;
 }
 
-const row = (w: number, s: number, tr: number, ws = 0): Row => ({ w, s, tr, ws });
+export const row = (w: number, s: number, tr: number, ws = 0): Row => ({ w, s, tr, ws });
 
 /** The place, and the campus and as of when, set as it is. */
 const PLACE = row(500, 40, -0.012);
@@ -308,9 +308,9 @@ const SEASON = row(500, 38, -0.012);
 const HOST = row(700, 48, -0.022);
 
 /** A text's measures and its count of letters and spaces, each (text, weight) measured once. */
-type Read = (text: string, weight: number) => FaceBox & { n: number; sp: number };
+export type Read = (text: string, weight: number) => FaceBox & { n: number; sp: number };
 
-function reader(face: Face): Read {
+export function reader(face: Face): Read {
   const memo = new Map<string, FaceBox & { n: number; sp: number }>();
   return (text, weight) => {
     const key = `${String(weight)}|${text}`;
@@ -325,7 +325,7 @@ function reader(face: Face): Read {
 }
 
 /** A line's ink width at 100 pixels: its two ink edges, its tracking and its word space. */
-function ink(read: Read, text: string, r: Row): number {
+export function ink(read: Read, text: string, r: Row): number {
   const box = read(text, r.w);
   return box.left + box.right + (box.n - 1) * r.tr * 100 + box.sp * r.ws * 100;
 }
@@ -365,7 +365,13 @@ function fits(
 }
 
 /** A text on the fewest lines up to `most`, then the most even of those; null where it does not fit. */
-function even(read: Read, text: string, r: Row, size: number, most: number): string[] | null {
+export function even(
+  read: Read,
+  text: string,
+  r: Row,
+  size: number,
+  most: number,
+): string[] | null {
   const words = text.split(' ').filter((word) => word !== '');
   const width = (line: string): number => (ink(read, line, r) * size) / 100;
   for (let count = 1; count <= most; count++) {
@@ -1055,7 +1061,7 @@ const WEIGHTS = [500, 600, 700];
 const FONT_WAIT_MS = 1500;
 
 /** Waits for the site's face in every weight the card uses, a moment at most. */
-async function fontsReady(text: string): Promise<void> {
+export async function fontsReady(text: string): Promise<void> {
   const fonts = typeof document === 'undefined' ? undefined : document.fonts;
   if (fonts === undefined) return;
   const loads = Promise.all(WEIGHTS.map((weight) => fonts.load(fontOf(40, weight), text))).then(

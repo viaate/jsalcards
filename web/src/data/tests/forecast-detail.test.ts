@@ -1121,6 +1121,55 @@ describe('the day after a winter closing, from a state’s own school records', 
     });
   });
 
+  it('reads an alert day of another state’s own record as its level, and no other day of one', () => {
+    const seen = (base: Json): unknown =>
+      read(record({ state: 'OH', points: 32, ...base })).why?.base;
+    const level = {
+      kind: 'state_level',
+      points: 32,
+      state: 'OH',
+      borrowed: false,
+      live: false,
+    };
+    for (const state of ['IL', 'ND', 'OH', 'RI', 'SC']) {
+      expect(seen({ state, weather: 'advisory' })).toEqual({
+        ...level,
+        state,
+        weather: 'advisory',
+      });
+    }
+    expect(seen({ weather: 'lake_snow' })).toEqual({ ...level, weather: 'lake_snow' });
+    expect(seen({ alert: 'blizzard_warning' })).toEqual({ ...level, alert: 'blizzard_warning' });
+    expect(seen({ alert: 'winter_storm_warning', after: true })).toEqual({
+      ...level,
+      alert: 'winter_storm_warning',
+      after: true,
+    });
+    expect(seen({ alert: 'ice_storm_warning', floor: 'advisory' })).toEqual({
+      ...level,
+      alert: 'ice_storm_warning',
+      floor: 'advisory',
+    });
+    for (const base of [
+      // The day after, a floor from it, a lent record, days read live: Missouri's alone, or none's.
+      {},
+      { after: true },
+      { weather: 'advisory', borrowed: true },
+      { weather: 'advisory', live: true },
+      { weather: 'advisory', floor: 'day_after' },
+      { weather: 'advisory', floor: 'advisory' },
+      { alert: 'winter_storm_warning', floor: 'advisory' },
+      { alert: 'winter_storm_warning', weather: 'advisory' },
+      { weather: 'tropical' },
+      { alert: 'winter_weather_advisory' },
+      { state: 'TX', weather: 'advisory' },
+    ]) {
+      expect([base, seen(base)]).toEqual([base, undefined]);
+    }
+    // Missouri's own lake effect snow days are its class's: no record of them is read.
+    expect(seen({ state: 'MO', weather: 'lake_snow' })).toBeUndefined();
+  });
+
   it('reads the test step on a state record’s alert day, never on its day after', () => {
     const step = { kind: 'trial', points: -6, state: 'MO', days: 3 };
     const alert = read({

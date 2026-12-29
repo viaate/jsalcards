@@ -118,6 +118,59 @@
       ],
       "type": "array"
     },
+    "HistoryRow": {
+      "maxItems": 9,
+      "minItems": 9,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/StandingIndex",
+          "title": "unit"
+        },
+        {
+          "$ref": "#/$defs/StandingPoints",
+          "title": "advisory"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "advisory_after",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/StandingPoints",
+          "title": "storm_warning"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "storm_warning_after",
+          "type": "integer"
+        },
+        {
+          "$ref": "#/$defs/StandingPoints",
+          "title": "other_warning"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "other_warning_after",
+          "type": "integer"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "advisory_start",
+          "type": "integer"
+        },
+        {
+          "maximum": 100,
+          "minimum": 0,
+          "title": "warning_start",
+          "type": "integer"
+        }
+      ],
+      "type": "array"
+    },
     "Inches100": {
       "maximum": 3000,
       "minimum": 0,
@@ -722,6 +775,12 @@
         "$ref": "#/$defs/Clause"
       },
       "maxItems": 4,
+      "type": "array"
+    },
+    "history": {
+      "items": {
+        "$ref": "#/$defs/HistoryRow"
+      },
       "type": "array"
     },
     "levels": {
