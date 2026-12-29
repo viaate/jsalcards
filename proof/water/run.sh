@@ -8,9 +8,6 @@ sw_vers | tr '\n' ' '; xcodebuild -version | tr '\n' ' '; sysctl -n hw.ncpu mach
 LIGHTS="$PWD/proof/water/lights"; GROUND="$PWD/proof/water/ground"
 KIT=ios/SnowlightKit/Sources/SnowlightKit
 
-# How far a spot is drawn, for one of the measures alone: without the word it is the app's own.
-sed -i '' 's/^    static let dropReach = 4\.3$/    static let dropReach: Double = Double(ProcessInfo.processInfo.environment["DROP_REACH"] ?? "") ?? 4.3/' ios/SnowlightCore/Sources/SnowlightCore/State/GlowWater.swift
-grep -c DROP_REACH ios/SnowlightCore/Sources/SnowlightCore/State/GlowWater.swift
 cp -R proof/water/native was/native-tree
 mkdir -p was/proof/water && mv was/native-tree was/proof/water/native
 build() {  # build <the tree> <a word> [more words for the compiler]
@@ -26,16 +23,22 @@ NOW="$RUNNER_TEMP/native-now/release/native"; WAS="$RUNNER_TEMP/native-was/relea
 say "the water on pictures of the empty white map"
 "$NOW" day "$LIGHTS" "$GROUND" "$KIT/Map/Glow" "$OUT_DIR/day" 2>&1 | tee -a "$OUT_DIR/said.txt"
 
-say "the black map, the light of both codes held against each other"
+say "the black map: each code's light twice, and held against the other's"
+# The code before the water with one line of its shader as it is now: a light's strength without the day's factor, which is 1 by night.
+cp -R "was/$KIT/Map/Glow" "$RUNNER_TEMP/one-line"
+sed -i '' 's/ \* laid_flat(own\[id\], few);$/;/' "$RUNNER_TEMP/one-line/glow.msl"
+diff "was/$KIT/Map/Glow/glow.msl" "$RUNNER_TEMP/one-line/glow.msl" | tee -a "$OUT_DIR/said.txt"
+night() {  # night <a word> <the program> <its shaders>
+  "$2" night "$LIGHTS" "$3" "$RUNNER_TEMP/night/$1" > "$OUT_DIR/night-$1.txt" 2>&1
+}
+held() { "$NOW" same "$RUNNER_TEMP/night/$1" "$RUNNER_TEMP/night/$2" "$1/$2" 2>&1 | grep SAME | tee -a "$OUT_DIR/said.txt"; }
 mkdir -p "$RUNNER_TEMP/night"
-"$NOW" night "$LIGHTS" "$KIT/Map/Glow" "$RUNNER_TEMP/night/now" > "$OUT_DIR/night-now.txt" 2>&1
-"$WAS" night "$LIGHTS" "was/$KIT/Map/Glow" "$RUNNER_TEMP/night/was" > "$OUT_DIR/night-was.txt" 2>&1
-same=0; other=0
-for one in "$RUNNER_TEMP"/night/was/*.raw; do
-  name=$(basename "$one")
-  if cmp -s "$one" "$RUNNER_TEMP/night/now/$name"; then same=$((same + 1)); else other=$((other + 1)); say "NOT THE SAME: $name, $(cmp -l "$one" "$RUNNER_TEMP/night/now/$name" 2>&1 | wc -l) numbers"; fi
+night was "$WAS" "was/$KIT/Map/Glow"; night now "$NOW" "$KIT/Map/Glow"; held was now
+for round in 2 3; do
+  night "was-$round" "$WAS" "was/$KIT/Map/Glow"; held was "was-$round"; rm -rf "$RUNNER_TEMP/night/was-$round"
+  night "now-$round" "$NOW" "$KIT/Map/Glow"; held now "now-$round"; held was "now-$round"; rm -rf "$RUNNER_TEMP/night/now-$round"
 done
-say "NIGHT: $same pictures the same to the last bit, $other not; $(awk '{ sum += $4 } END { print sum }' "$OUT_DIR/night-now.txt") pixels of light"
+night line "$WAS" "$RUNNER_TEMP/one-line"; held was line; held now line
 rm -rf "$RUNNER_TEMP/night"
 
 for word in 1 2; do
@@ -46,8 +49,6 @@ say "what a frame costs, the codes by turns"
 for round in 1 2 3 4; do
   "$WAS" time "$LIGHTS" "was/$KIT/Map/Glow" was
   "$NOW" time "$LIGHTS" "$KIT/Map/Glow" now
-  DROP_REACH=3.8 "$NOW" time "$LIGHTS" "$KIT/Map/Glow" now-3.8
-  DROP_REACH=3.4 "$NOW" time "$LIGHTS" "$KIT/Map/Glow" now-3.4
 done 2>&1 | grep -E "TIME|NOT|REFUSED|SAY" > "$OUT_DIR/times.txt"
 grep " storm " "$OUT_DIR/times.txt"
 say "the end"

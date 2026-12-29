@@ -7,6 +7,7 @@
 //     native night <lights> <shaders> <out>             the black map's light, as bare numbers to be held against the other code's
 //     native time <lights> <shaders> <a word>           what a frame costs these graphics
 //     native programs <shaders> <a word>                how long the programs take to compile
+//     native same <one folder> <other folder> <a word>  how far two such sets of night pictures are from each other
 
 import CoreGraphics
 import Foundation
@@ -189,6 +190,9 @@ case "day":
         (name: "c-7", lights: "town", ground: "pair7", at: shore, zoom: 7), (name: "d-4", lights: "lone", ground: "z4", at: lake, zoom: 4),
         (name: "e-2.3", lights: "chance", ground: "z2.3", at: home, zoom: 2.3), (name: "e-4", lights: "chance", ground: "z4", at: lake, zoom: 4),
         (name: "g-4", lights: "both", ground: "z4", at: lake, zoom: 4),
+        // The ground from the app's own outlines, with the coast as the map's engine fills it.
+        (name: "true-b-6", lights: "storm", ground: "true6", at: lake, zoom: 6), (name: "true-b-7", lights: "storm", ground: "true7", at: shore, zoom: 7),
+        (name: "true-f-6", lights: "t291", ground: "true6", at: lake, zoom: 6), (name: "true-a-7", lights: "t291", ground: "true7", at: shore, zoom: 7),
     ]
     try? FileManager.default.createDirectory(atPath: words[5], withIntermediateDirectories: true)
     for sight in sights {
@@ -291,6 +295,31 @@ case "programs":
         all.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
     }
     print("PROGRAMS \(words[3]): " + all.map { String(format: "%.0f", $0) }.joined(separator: " ") + " ms")
+case "same":
+    guard words.count > 4 else { end("four words are needed") }
+    var (same, other, most, apart) = (0, 0, 0, 0)
+    for name in ((try? FileManager.default.contentsOfDirectory(atPath: words[2])) ?? []).sorted() {
+        guard let one = FileManager.default.contents(atPath: words[2] + "/" + name), let two = FileManager.default.contents(atPath: words[3] + "/" + name) else {
+            print("SAME \(words[4]): no \(name) in both")
+            continue
+        }
+        if one == two {
+            same += 1
+            continue
+        }
+        other += 1
+        let (first, second) = ([UInt8](one), [UInt8](two))
+        var said: [String] = []
+        for at in 0..<min(first.count, second.count) where first[at] != second[at] {
+            apart += 1
+            most = max(most, abs(Int(first[at]) - Int(second[at])))
+            if said.count < 8 {
+                said.append("x\(at / 4 % 1206) y\(at / 4 / 1206) \(["b", "g", "r", "a"][at % 4]) \(first[at])>\(second[at])")
+            }
+        }
+        print("SAME \(words[4]) \(name): " + said.joined(separator: ", "))
+    }
+    print("SAME \(words[4]): \(same) pictures the same to the last bit, \(other) not; \(apart) numbers differ, by \(most) of 255 at most")
 default:
     end("not a word I know: " + words[1])
 }
