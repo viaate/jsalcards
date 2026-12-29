@@ -232,10 +232,10 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1212 today: 1211 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1224 today: 1223 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
-   own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
+   own, `tools/ui-test-count.txt`, 68 today, since they run on the `ui` job only). A test asks
    which platform it runs on in one place, the one `#if` in `JSONReadTestsAppleStops.swift`
    (check-ios holds its five lines to their one form): a Bool that says whether the judge is
    Apple's, and so in which process it is handed those seven numbers. No other test file may
@@ -1220,9 +1220,9 @@ the callout (the name, then what its chip means, "62% chance of no school Tuesda
 one element: "62% chance of no school Tuesday" for the number, its sign and the line under them, and, under
 D1b, the late start, then the line under it ("Not posted yet · Live · 6:50 AM") as one more. What is drawn
 short is read whole, "6 to 9 inches" for "6 to 9 in" and "4 hours 46 minutes" for "4h 46m"
-(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (64: the six of S1
-to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's twelve, the twelve on Pick,
-Search, the saved schools and the next day's Why, the eight on the map, the seven that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
+(`SnowlightCore/Words/SpokenWords.swift`, of words the app has already). The number of UI tests run must equal `tools/ui-test-count.txt` (68: the six of S1
+to S3, the chance's four, step 8's six, the map's UI test of M3, Call it's thirteen, four of them about friends, the fourteen on Pick,
+Search, the saved schools, their pages and the next day's Why, the eight on the map, the eight that move the map behind My School and Call it, the four that drag the panels, the two of "How cooked are you" and the two on an iPad). Under
 step 8's loading the tab bar's names, "Loading" and the grabber are read (the bones draw no word;
 lead ruling R36d); under can't reach, the owner's line, what happens next, the button "Try again" and the grabber; under the update line, the closed screen's elements and the
 line as one more.
