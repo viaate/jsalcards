@@ -33,6 +33,8 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   nearYou: 'School closings and delays near you',
   nearYouLine: 'See which schools near you are closed, delayed or remote.',
   liveMap: 'Live map',
+  /** To /snow-day-chance/ (copy-snow-day.ts), from the lists and /about/. */
+  snowDays: 'Snow day chances',
   privacy: 'Privacy',
   terms: 'Terms',
   privateSchools: 'Private schools',

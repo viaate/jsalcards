@@ -23,7 +23,7 @@ import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
 import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
+import { ABOUT_PATH, INDEX_PATH, SITE, SNOW_DAY_PATH } from './slug.ts';
 import { tight } from './tight.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
@@ -284,6 +284,8 @@ interface Frame {
   readonly app?: string;
   /** Whether it has rows that unfold: it then remembers which are open (KEEP_FOLDS). */
   readonly folds?: true;
+  /** Rules of this page's own, so the one style sheet stays as it is for every other page. */
+  readonly style?: string;
   /**
    * When the page was built, on the school's clock, shown first so a tool can tell its age. A
    * search engine leaves it out of its result (data-nosnippet), which says what the page is for.
@@ -305,7 +307,7 @@ const PUBLISHER = { '@type': 'Organization', name: copy.appName, url: SITE_URL }
  * too; a school's and a district's page leave that to the canonical link above it, for the bytes.
  * Nothing else: no status or chance, and no license, citation or credit property.
  */
-function pageLd(
+export function pageLd(
   type: 'WebPage' | 'CollectionPage',
   path: string | null,
   modified: Date | null,
@@ -375,6 +377,7 @@ export function page(frame: Frame, css: string): string {
       : '',
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
+    frame.style === undefined ? '' : `<style>${frame.style}</style>`,
     frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
     jsonLdScript(frame.jsonLd),
     tight(
@@ -417,7 +420,7 @@ const KEEP_FOLDS =
   "{const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)}";
 
 /** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
-function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
+export function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
   const shown = pagesFormat.moment(block.at, block.timeZone);
   return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
 }
@@ -444,7 +447,7 @@ export function answerOf(name: string, status: Block | null): string | null {
 }
 
 /** "Show my area", the map's own button as a link to /?near (app/near-link.ts). */
-const AREA_BUTTON = `<p class="area">${link('/?near', copy.map.locate)}</p>`;
+export const AREA_BUTTON = `<p class="area">${link('/?near', copy.map.locate)}</p>`;
 
 /**
  * A heading of a school's or a district's page and what is under it. No <section> around the two:
@@ -1044,6 +1047,7 @@ export function statePage(state: StateEntry, css: string): string {
           countMarkup(state.others.length),
           schoolRows(state.others, first),
         ),
+    rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     '</section>',
   ].join('');
   const jsonLd = pageLd('CollectionPage', frame.path, state.modified, null);
@@ -1111,7 +1115,7 @@ function findSchool({ path, name, town, state, namesPath, start }: ExampleSchool
 }
 
 /** The clock /schools/ tells its time by: most of the country's schools keep it. */
-const INDEX_ZONE = 'America/New_York';
+export const INDEX_ZONE = 'America/New_York';
 
 /**
  * The list of states. Those with something posted come first, under the first day of each that is
@@ -1165,6 +1169,7 @@ export function indexPage(
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
     AREA_BUTTON,
+    rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
     list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
     example === null ? '' : findSchool(example),

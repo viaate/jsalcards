@@ -107,6 +107,7 @@ export const COPY_MODULES = [
   'src/copy-front-links.ts',
   'src/copy-answer.ts',
   'src/copy-about.ts',
+  'src/copy-snow-day.ts',
   'src/copy-modes.ts',
   'src/copy-flights.ts',
   'src/copy-trips.ts',

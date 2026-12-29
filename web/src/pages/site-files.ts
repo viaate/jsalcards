@@ -5,8 +5,8 @@
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
- *   /sitemaps/hubs-1.xml (the map, /schools/, /about/, each state and each state's private schools,
- *   and /developers/ once it is there).
+ *   /sitemaps/hubs-1.xml (the map, /schools/, /snow-day-chance/, /about/, each state and each
+ *   state's private schools, and /developers/ once it is there).
  *   Search engines have read them by these names since Dec 1, so the names stay: another name
  *   leaves an engine that asks for the old one with a 404.
  *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page
@@ -32,6 +32,7 @@
  */
 
 import { aboutCopy } from '../copy-about.ts';
+import { snowDayCopy } from '../copy-snow-day.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
@@ -46,6 +47,7 @@ import {
   idKey,
   idsPath,
   ABOUT_PATH,
+  SNOW_DAY_PATH,
   SLUG_MAX,
   slugOf,
   INDEX_PATH,
@@ -406,7 +408,8 @@ export function llmsText(schools: number, states: number): string {
     '',
     `- [Schools by state](${SITE}/schools/): every state, district and school on the map`,
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
-    `- [Live map](${SITE}/): the map, updated through the day`,
+    `- [Live map](${SITE}/): the map, updated through the day; its page starts with whether any school is closed today and the snow day chance, in words with their time`,
+    `- [${snowDayCopy.heading}](${SITE}${SNOW_DAY_PATH}): the highest snow day chances by state and district, with their time, and how the chance is made`,
     `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (small letters and digits only, never capitals, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and a long list points to longer ones by the next letter`,
     `- [Search by name](https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=hollywood%20senior&state=ca): GET https://snowlight-api.claudette-speaking.workers.dev/v1/search?q=<school name>&state=<two-letter state> answers JSON with each match's name, city, grades, page URL, latest status and snow day chance, each line with its Updated time`,

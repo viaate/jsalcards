@@ -3,6 +3,7 @@
  * "/", as GitHub Pages serves a folder's index.html:
  *
  *   /about/                            what the site is
+ *   /snow-day-chance/                  where a snow day is most likely, and how the chance is made
  *   /schools/                          the list of states
  *   /schools/<st>/                     a state: its districts, and a link to its private schools
  *   /schools/<st>/private/             a state's private schools
@@ -50,6 +51,9 @@ export const INDEX_PATH = '/schools/';
 
 /** The page that says what the site is (about.ts). */
 export const ABOUT_PATH = '/about/';
+
+/** The page for the chance of a snow day tomorrow, across the country (snow-day.ts). */
+export const SNOW_DAY_PATH = '/snow-day-chance/';
 
 /** "/schools/ca/". */
 export function statePath(state: string): string {

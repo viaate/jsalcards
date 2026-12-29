@@ -16,7 +16,7 @@ import { legalLinksCopy } from '../copy-legal-links.ts';
 import { pagesCopy } from '../copy-pages.ts';
 import { shortKey } from './changes.ts';
 import { escapeHtml, isoOf, page, row, rowList } from './render.ts';
-import { ABOUT_PATH, INDEX_PATH, SITE } from './slug.ts';
+import { ABOUT_PATH, INDEX_PATH, SITE, SNOW_DAY_PATH } from './slug.ts';
 
 /** The site's own accounts: the service, the name there, and its address. */
 export const ACCOUNTS = [
@@ -101,7 +101,13 @@ export function aboutPage(
         words(closings.lines),
         heading(chance.heading),
         words(chance.lines),
-        rowList([row('/?how', legalLinksCopy.how, null, '')], true),
+        rowList(
+          [
+            row('/?how', legalLinksCopy.how, null, ''),
+            row(SNOW_DAY_PATH, pagesCopy.snowDays, null, ''),
+          ],
+          true,
+        ),
         heading(find.heading),
         words(find.lines),
         rowList(

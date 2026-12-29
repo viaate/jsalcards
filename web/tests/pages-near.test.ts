@@ -137,6 +137,7 @@ describe('a state’s page says what is closed', () => {
       alone('Alder Valley'),
       alone('Birch Creek'),
       'Private schools, 1',
+      'Snow day chances',
     ]);
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
       'Private school closings in Kansas',
@@ -233,6 +234,7 @@ describe('a state’s page says what is closed', () => {
       'Alder Valley, Tue, Dec 1, Closed',
       'Birch Creek, 1 of 2 schools · Wed, Dec 2, Closed',
       'Private schools, 1',
+      'Snow day chances',
     ]);
     expect(allOf(htmlOf(files, KANSAS_PRIVATE))).toEqual([
       'All private schools, 1',
@@ -256,6 +258,7 @@ describe('a state’s page says what is closed', () => {
       alone('Alder Valley'),
       'Birch Creek, Wed, Dec 2, Delayed',
       'Private schools, 1',
+      'Snow day chances',
     ]);
   });
 
@@ -342,6 +345,7 @@ describe('a state’s page says what is closed', () => {
         alone('Alder Valley'),
         alone('Birch Creek'),
         'Private schools, 1',
+        'Snow day chances',
       ]);
       expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
         'Private school closings in Kansas',
@@ -761,15 +765,17 @@ describe('a state’s page says what is closed', () => {
       'Private schools, 1',
       'Other public schools, 1',
       'Prairie State School, Fernside',
+      'Snow day chances',
     ]);
     expect(all.match(/<details>/gu)).toHaveLength(2);
     // Each row that opens a page has the arrow that says so.
-    expect(all.match(/<ul class="rows go" role=list>/gu)).toHaveLength(3);
+    expect(all.match(/<ul class="rows go" role=list>/gu)).toHaveLength(4);
     expect([...all.matchAll(/href=([^>]+)>/gu)].map((m) => m[1])).toEqual([
       '/districts/ks/alder-valley-2000001/',
       '/districts/ks/birch-creek-2000002/',
       '/schools/ks/private/',
       expect.stringMatching(/^\/schools\/ks\/prairie-state-school-/u),
+      '/snow-day-chance/',
     ]);
   });
 
@@ -895,7 +901,7 @@ describe('a state’s page says what is closed', () => {
       const data = JSON.parse(
         /<script type="application\/ld\+json">(.*?)<\/script>/u.exec(html)?.[1] ?? '{}',
       ) as { url?: string };
-      const list = ['schools/', 'schools/ks/', 'schools/ks/private/'].find(
+      const list = ['schools/', 'snow-day-chance/', 'schools/ks/', 'schools/ks/private/'].find(
         (address) => file === `${address}index.html`,
       );
       expect(data.url, file).toBe(
@@ -947,6 +953,7 @@ describe('the list of states says what is closed in each', () => {
     expect(rowsOf(html)).toEqual([
       count,
       'Updated Tue, Dec 1, 7:00 AM EST',
+      'Snow day chances',
       'Tue, Dec 1',
       'Kansas, 2 closed, 1 delayed, 1 remote',
       'Wed, Dec 2',
@@ -968,12 +975,14 @@ describe('the list of states says what is closed in each', () => {
       count,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Show my area',
+      'Snow day chances',
     ]);
     // A state with nothing posted goes under the others, by its name alone.
     const one = htmlOf(road({ [TODAY]: [{ school: 7, status: 0 }] }), 'schools/index.html');
     expect(rowsOf(one)).toEqual([
       `Closings or delays are posted for Tue, Dec 1 in 1 state: Missouri (1). More can come in this state and in Kansas: open the state’s page. ${REST} Tue, Dec 1, snow day chance 5% or less.`,
       'Updated Tue, Dec 1, 7:00 AM EST',
+      'Snow day chances',
       'Tue, Dec 1',
       'Missouri, 1 closed',
       'Other states',
@@ -986,12 +995,14 @@ describe('the list of states says what is closed in each', () => {
     expect(rowsOf(html)).toEqual([
       LIKELY,
       'Updated Tue, Dec 1, 7:00 AM EST',
+      'Snow day chances',
       'Schools by state',
       'Kansas',
       'Missouri',
     ]);
     // Where no live file could be read it says neither.
     expect(rowsOf(htmlOf(road({}, { closings: null }), 'schools/index.html'))).toEqual([
+      'Snow day chances',
       'Schools by state',
       'Kansas',
       'Missouri',
@@ -1001,6 +1012,7 @@ describe('the list of states says what is closed in each', () => {
       LIKELY,
       'Updated Tue, Dec 1, 7:00 AM EST',
       'Show my area',
+      'Snow day chances',
     ]);
     expect(html).toContain('<li><a href=/schools/ks/><span>Kansas</span></a></li>');
     // With nothing above it, it has no breadcrumb.
@@ -1020,7 +1032,7 @@ describe('the list of states says what is closed in each', () => {
         }),
       );
       return rowsOf(htmlOf(files, 'schools/index.html')).filter(
-        (line) => !line.startsWith('Updated') && !line.includes(REST),
+        (line) => !/^Updated |^Snow day chances$/u.test(line) && !line.includes(REST),
       );
     };
     expect(at('2026-12-01T21:10:00Z', { [TODAY]: today, [TOMORROW]: tomorrow })).toEqual([
@@ -1422,6 +1434,8 @@ describe('titles and first sentences answer the question', () => {
       for (const [file, html] of small({ [TODAY]: [{ school: 0, status: 0 }] }, change)) {
         // /about/ says what the site is, the same whatever the live files hold.
         if (file === 'about/index.html') expect(html).toBe(storm.get(file));
+        // What /snow-day-chance/ says then: tests/snow-day.test.ts.
+        else if (file === 'snow-day-chance/index.html') continue;
         else expect(answerIn(html), file).toBeNull();
       }
     }

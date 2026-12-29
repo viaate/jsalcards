@@ -4108,6 +4108,20 @@ test.describe('with data staged', () => {
     }
   });
 
+  test('what was typed on /snow-day-chance/ is in the field, with what it finds listed', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    const { problems } = watch(page);
+    await page.goto(`${site}#find=${encodeURIComponent('kansas city')}`);
+    await expect(page.locator('input.search-input')).toHaveValue('kansas city');
+    await expect(page.locator('[role="option"]')).toHaveCount(2);
+    await expect(page).toHaveURL(site);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
   test('search loads the index on first focus, lists results, and a pick takes the map there', async ({
     browser,
   }) => {

@@ -16,6 +16,7 @@ import { ownSchool, schoolView } from '../src/app/school';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
+import { snowDayCopy } from '../src/copy-snow-day';
 import { parseShard, recordOf } from '../src/data/details';
 import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
 import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
@@ -332,6 +333,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
     expect(builder.PAGE_CSS).toBe(PAGE_CSS);
     expect(PAGE_PATHS).toEqual([
       'about',
+      'snow-day-chance',
       'schools',
       'districts',
       'sitemaps',
@@ -457,7 +459,9 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(star).not.toContain('Chance of no school');
     expect(star).not.toContain(pagesCopy.chanceMissing);
     for (const [file, html] of HTML(files)) {
-      expect(visible(html), file).not.toMatch(/\b(?:today|tomorrow)\b/iu);
+      // One heading names tomorrow, as titles do: every line under it has its date.
+      const said = visible(html).replaceAll(snowDayCopy.heading, '');
+      expect(said, file).not.toMatch(/\b(?:today|tomorrow)\b/iu);
     }
   });
 
@@ -1580,11 +1584,12 @@ describe('JSON-LD', () => {
         url: `${SITE}/`,
       });
       for (const value of strings) expect(visible(html), `${file} ${value}`).toContain(value);
-      // Its own address is the canonical one. The lists say it in their data too: /schools/, each
+      // Its own address is the canonical one. The lists say it in their data too: /schools/, /snow-day-chance/, each
       // state and its private schools. A school's and a district's page leave that to the link.
       const url = `${SITE}/${file.replace(/index\.html$/u, '')}`;
       expect(html).toContain(`<link rel=canonical href="${url}">`);
-      const list = /^schools\/(?:[a-z]{2}\/(?:private\/)?)?index\.html$/u.test(file);
+      const list =
+        /^(?:snow-day-chance\/|schools\/)(?:[a-z]{2}\/(?:private\/)?)?index\.html$/u.test(file);
       expect(data.url, file).toBe(list ? url : undefined);
       lists += list ? 1 : 0;
       // dateModified is the page's sitemap lastmod, or neither has one.
@@ -1596,8 +1601,9 @@ describe('JSON-LD', () => {
       expect(entry, url).toBeDefined();
       expect(entry?.[1]).toBe(data.dateModified);
     }
-    // /schools/, Kansas and Missouri (tests/pages-near.test.ts has a list of private schools).
-    expect(lists).toBe(3);
+    // /schools/, /snow-day-chance/, Kansas and Missouri (tests/pages-near.test.ts has a list of
+    // private schools).
+    expect(lists).toBe(4);
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
     expect(school.dateModified).toBe('2026-12-01T12:00:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
@@ -1766,6 +1772,7 @@ describe('sitemaps, links and titles', () => {
     expect(paths('sitemaps/hubs-1.xml')).toEqual([
       '/',
       '/schools/',
+      '/snow-day-chance/',
       '/about/',
       '/schools/ks/',
       '/schools/mo/',
@@ -1804,16 +1811,18 @@ describe('sitemaps, links and titles', () => {
           const from = linked.get(href) ?? new Set<string>();
           from.add(`/${file.replace(/index\.html$/u, '')}`);
           linked.set(href, from);
+        } else if (href === '/?how') {
+          expect(['about/index.html', 'snow-day-chance/index.html']).toContain(file);
         } else if (file !== 'about/index.html') {
           // /about/'s own links: tests/about-page.test.ts.
           expect(href, file).toMatch(
-            /^(?:\/|\/about\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
+            /^(?:\/|\/about\/|\/snow-day-chance\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
           );
         }
       }
     }
     for (const page of written) {
-      if (page === '/schools/' || page === '/about/') continue;
+      if (page === '/schools/' || page === '/about/' || page === '/snow-day-chance/') continue;
       const from = [...(linked.get(page) ?? [])].filter((source) => source !== page);
       expect(from.length, page).toBeGreaterThan(0);
     }

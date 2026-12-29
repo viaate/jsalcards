@@ -240,4 +240,11 @@ function trimmed(pieces: readonly Piece[]): Piece[] {
   return last.filter((piece) => piece !== '');
 }
 
-export const answerFormat = /* @__PURE__ */ Object.freeze({ answer });
+/** Where no school has a chance: why, and when the next one comes. */
+function none(today: string): string {
+  return chanceOfAll({ none: true }, nextChance(today), '')
+    .map((piece) => (typeof piece === 'string' ? piece : piece.text))
+    .join('');
+}
+
+export const answerFormat = /* @__PURE__ */ Object.freeze({ answer, none });

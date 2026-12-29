@@ -177,7 +177,13 @@ describe('the page /about/ (src/pages/about.ts)', () => {
     const hrefs = [...parse(html(files)).querySelectorAll('main a')].map((a) =>
       a.getAttribute('href'),
     );
-    expect(hrefs).toEqual(['/?how', '/', '/schools/', ...ACCOUNTS.map(({ url }) => url)]);
+    expect(hrefs).toEqual([
+      '/?how',
+      '/snow-day-chance/',
+      '/',
+      '/schools/',
+      ...ACCOUNTS.map(({ url }) => url),
+    ]);
   });
 
   it('is reached from the front page and the lists, never from a school’s or a district’s page', () => {
@@ -192,6 +198,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       'schools/index.html',
       'schools/ks/index.html',
       'schools/mo/index.html',
+      'snow-day-chance/index.html',
     ]);
     expect(files.get('llms.txt')).toContain(`](${SITE}/about/)`);
   });
@@ -230,7 +237,13 @@ describe('the page /about/ (src/pages/about.ts)', () => {
         .filter(([name]) => name.endsWith('/index.html'))
         .map(([name, text]) => [name, /<footer[^>]*>/u.exec(text)?.[0]]),
     );
-    const lists = [PAGE, 'schools/index.html', 'schools/ks/index.html', 'schools/mo/index.html'];
+    const lists = [
+      PAGE,
+      'snow-day-chance/index.html',
+      'schools/index.html',
+      'schools/ks/index.html',
+      'schools/mo/index.html',
+    ];
     for (const [name, footer] of footers) {
       expect(footer, name).toBe(
         lists.includes(name) ? `<footer style="gap:${LIST_GAP}">` : '<footer>',
