@@ -6,17 +6,13 @@ import XCTest
 @testable import SnowlightCore
 
 final class GlowFewTests: XCTestCase {
-    /// Thousands of lights, tomorrow's chances however few, and everything close in: the site's own, to the last bit.
-    func testAStormAndTheChancesAndTheStreetsAreTheSitesOwn() throws {
+    /// Thousands of lights, and everything close in: the site's own, to the last bit.
+    func testAStormAndTheStreetsAreTheSitesOwn() throws {
         let storm = field(80, 0.06)
         let sheet = lit(storm)
         XCTAssertEqual(sheet.few, [SIMD4<Float>](repeating: SIMD4(0, 0, 1, 1), count: 6400))
         XCTAssertEqual(sheet.calm, 0)
         XCTAssertFalse(sheet.hasFew)
-        let chances = lit(Array(storm.prefix(40)), .chances)
-        XCTAssertEqual(chances.few, [SIMD4<Float>](repeating: SIMD4(0, 0, 1, 1), count: 40))
-        XCTAssertEqual(chances.calm, 0)
-        XCTAssertFalse(chances.hasFew)
         for look in [MapLook.dark, .pale] {
             for zoom in stride(from: 2.0, through: 18, by: 0.1) {
                 let site = frame(zoom, look, calm: 0)
@@ -30,6 +26,21 @@ final class GlowFewTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Tomorrow's chances: by day few of them are dots, just as few closings are; by night they are as they were, however few, or a
+    /// low one would be as strong as a high one. Thousands of them are a storm's.
+    func testFewChancesAreDotsByDayAndAsTheyWereByNight() {
+        let places = field(12, 0.4)
+        let (chances, closings) = (lit(places, .chances), lit(places))
+        XCTAssertTrue(chances.hasFew)
+        XCTAssertEqual(chances.few, closings.few.map { SIMD4($0.x, 0, $0.z, $0.w) })
+        XCTAssertTrue(chances.few.allSatisfy { $0.x == 1 && $0.y == 0 })
+        XCTAssertTrue(closings.few.contains { $0.y > 0 })
+        XCTAssertEqual(chances.calm, 0, "nor is the lift of the whole map more than it was")
+        let storm = lit(field(80, 0.06), .chances)
+        XCTAssertEqual(storm.few, [SIMD4<Float>](repeating: SIMD4(0, 0, 1, 1), count: 6400))
+        XCTAssertFalse(storm.hasFew)
     }
 
     /// One lone school is as strong as the site has it, by night and by day, whether it is the only one or a storm is far off.

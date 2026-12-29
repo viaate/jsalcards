@@ -8,7 +8,7 @@ import Foundation
 // hovers about the first flat step, which cuts it into slivers and crumbs. So each light is told how far it is one of few, by
 // how many are lit on the whole map; and while there is a storm, by how many are lit for a long way round it. By night one of few
 // shines stronger, the more so the fewer are close by; by day it is a small round dot, one size and one strength in its group, and
-// gives no flat light.
+// gives no flat light. Tomorrow's chances are told the same for the day; by night they stay as they are, a low one below a high one.
 //
 // Where thousands are lit nothing of this is left: `few` is nought there, not small, and the picture is the site's to the last
 // bit. Closer in, where one school's light is big enough to be seen, it gives way to the site's own again.

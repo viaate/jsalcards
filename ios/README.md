@@ -232,7 +232,7 @@ Each rule is held by a script, a test or the compiler, named beside it.
    the device's zone by mistake gives right answers. Each `swift test` step sets `TZ` and
    `SNOWLIGHT_EXPECT_ZONE` to the same odd zone (`workflow.zone`); no test may be skipped
    or kept from a platform (`tests.skip`); the count of tests in the source is the number
-   in `tools/test-count.txt` (`tests.count`, 1202 today: 1201 of XCTest's and one of Swift
+   in `tools/test-count.txt` (`tests.count`, 1212 today: 1211 of XCTest's and one of Swift
    Testing's, which `swift test` runs after them and which is written `@Test func test...()`,
    with no trait, so that it is counted and never left out; the UI tests have a count of their
    own, `tools/ui-test-count.txt`, 62 today, since they run on the `ui` job only). A test asks
@@ -3802,7 +3802,8 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   5. **The schools between the patches of a thin storm** by day have a mark as pale as the patches, or the storm's edge would be its loudest part, as it
      was on the first pictures of the whole app: pale from six lit places on, squares of some 30 kilometers (`GlowCompany`).
   6. **Tomorrow's chances**: the site draws no such map. Each step has its color from the key and gives light as a status of that color would (a low one twice that, or
-     one school of it would not be found), and however many schools have it, a step stays below the next. The first try gave every
+     one school of it would not be found), and however many schools have it, a step stays below the next. By day few of them are dots, by the rules above; by night they are
+     left as they were, or a few low ones would shine like high ones. The first try gave every
      step a closed school's strength, and round a storm stood a wide flat fog of low chances with a hard edge at the middle ones.
      What is posted covers the chances under it, or a closed school's blue would be mixed with their green; there a posted dot has its whole color.
   How far a light is one of few is counted where the lights are packed, off the main thread, and goes beside them to the shaders: 16 bytes a light and one struct more
@@ -3828,6 +3829,9 @@ phone's graphics, in a layer of its own inside the map engine (`MLNCustomStyleLa
   3.8 to 4.3 ms a frame, the middle one, a storm 3.9 to 4.2 and a map with no light 0.5. With closings coming in one by one,
   from the first to the 45th, what was lit already changed by 6.4 of 255 at most by night and 7.8 by day, over all of it, and in a hundred steps
   to 1,000 by 8.9 and 18.5, both where 15 lights become 18. The old light had the same slivers and stairs at two pixels a point as at three.
+  Tomorrow's chances were given their dots after that run, so theirs is measured by the same shaders on Linux: 2,000 and 23,379 of them by night and by
+  day, and 40 to 1,000 by night, differ in no number from what they were, in ten views each from zoom 2.3 to 11. Where 1,500 grow to 1,800 and the
+  dots give way to flat light, twenty more schools change what was there by 9.0 of 255 at most, and twenty more closings by 11.6.
 - *The simulator cannot read the picture back*, which the light does by day to keep off the lakes and the sea, so there it lies over them. Every
   iPhone with iOS 26 can. The storm's numbers by day above come from the app's own painter run on the runner's own graphics, over the
   simulator's pictures of the empty map (`proof/dots/native` on that branch): there it keeps off them as on the site.

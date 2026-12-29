@@ -100,11 +100,11 @@ public struct GlowSheet: Sendable {
             }
         }
         self.packed = packed
-        // The chances are drawn as they were: no storm is told by them, and a low one must stay below a high one.
-        let told = kind == .lights ? GlowFewness.of(places) : (few: [SIMD4<Float>](repeating: GlowFewness.storms, count: places.count), calm: 0)
-        few = told.few
+        let told = GlowFewness.of(places)
+        // By day few chances are dots as few closings are. By night they are as they were: a low one must stay below a high one.
+        few = kind == .lights ? told.few : told.few.map { $0.x > 0 ? SIMD4($0.x, 0, $0.z, $0.w) : $0 }
         hasFew = told.few.contains { $0.x > 0 }
-        calm = told.calm
+        calm = kind == .lights ? told.calm : 0
         self.bounds = bounds
         self.lastBorn = lastBorn
     }
