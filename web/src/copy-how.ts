@@ -232,7 +232,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'When it is on, it can start the evening before, between 6:30 and 10:30 PM on the school’s clock.',
       'When it moves a chance, the school’s page shows it as its own step, after the others.',
       'It does not change days with no alert, private schools, or hurricane and tropical storm warning days. It does not cover Alaska or Hawaii.',
-      'The step can change cold warning days only in Missouri.',
+      'It can change cold warning days only in Missouri or right after a day off.',
     ]),
     section('A late start', [
       'When school is on during a storm alert, some schools start late. For each kind of alert, we set how often that happens. The school’s page shows the chance of a late start.',
