@@ -274,6 +274,34 @@ describe('the page for a wrong address finds the page that was meant (notFoundFi
     expect((await finds('/schools/ks/quarry-middle/')).offered).toHaveLength(5);
   });
 
+  it('offers a school of that name, and does not go to it, where it may be another one', async () => {
+    const alder = pathOf('Alder Valley High');
+    // An id of another district: a school that is gone, or one of another town.
+    for (const id of ['299999900001', '2999999']) {
+      const { went, offered } = await finds(`/schools/ks/alder-valley-high-${id}/`);
+      expect([went, offered[0]]).toEqual([null, alder]);
+    }
+    // "Alder Valley High" and "Alder Valley High School" in two towns.
+    const list = 'schools/ks/names/al.txt';
+    const own = files.get(list) ?? '';
+    const twin = '/schools/ks/alder-valley-high-school-200000300099/';
+    files.set(list, `${own}Alder Valley High School | Quenby | ${twin}\n`);
+    try {
+      const { went, offered } = await finds('/schools/ks/alder-valley-high/');
+      expect(went).toBeNull();
+      expect(offered.slice(0, 2).sort()).toEqual([alder, twin].sort());
+    } finally {
+      files.set(list, own);
+    }
+  });
+
+  it('goes by a right id where the state is named or the address ends in .html', async () => {
+    const alder = pathOf('Alder Valley High');
+    const id = /\d{12}/u.exec(alder)?.[0] ?? '';
+    expect((await finds(`/schools/kansas/alder-valley-high-${id}/`)).went).toBe(alder);
+    expect((await finds(`/schools/ks/alder-valley-high-${id}.html`)).went).toBe(alder);
+  });
+
   it('stays, and offers nothing, where nothing is like it or the address is none of ours', async () => {
     for (const asked of [
       '/schools/ks/zzyzx-prep/',
