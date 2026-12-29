@@ -172,7 +172,7 @@ export function lateUrlStore(options: LateUrlStoreOptions = {}): LateUrlStore {
     },
     shareUrl(options) {
       // Only the store's code can write a link: the app shares nothing until it is in.
-      if (store === null) throw new Error('Snowlight: the address is not read yet');
+      if (store === null) throw new Error('No address yet');
       return store.shareUrl(options);
     },
     destroy() {

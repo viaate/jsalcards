@@ -12,7 +12,7 @@ import { takeStaticShell } from './shell/static-shell';
 
 const target = document.getElementById('app');
 if (target === null) {
-  throw new Error('Snowlight: missing #app mount point in index.html');
+  throw new Error('No #app');
 }
 
 /**
