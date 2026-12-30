@@ -7,10 +7,12 @@
  * root, else its second root when the first cannot be reached), at the visitor's time: when the
  * page is shown and then every 5 minutes while it is. Until both files are read, and while either
  * is for another directory than the page's, the page stays as it was built: each line on it is
- * dated. A part whose file is the one the page was built from, and still fresh, stays as built
- * too; one from a newer file says its lines and time, and the sentence under a chance (which
- * school it is for), but not the chance's plain reason: that needs the panel's whole why and the
- * standing file, which stay on the live map.
+ * dated. A part whose file is the one the page was built from, still fresh and with the same lines
+ * (another chance is said once a closing for its day is taken down), stays as built too, but for
+ * the day after which a copy of the page is old: the page says it once, and either part can move it
+ * (render.ts oldOnce). One from a newer file says its lines and time, and the sentence under a
+ * chance (which school it is for), but not the chance's plain reason: that needs the panel's whole
+ * why and the standing file, which stay on the live map.
  */
 
 import { pagesCopy, pagesFormat } from '../copy-pages.ts';
@@ -19,7 +21,7 @@ import { parsePredictions, sameStamp } from '../data/school-day.ts';
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { chanceBlock, liveContext, statusBlock } from './lines.ts';
 import type { Block } from './lines.ts';
-import { ANSWER_LINE, KIND_LINE, answerOf, isoOf } from './render.ts';
+import { ANSWER_LINE, KIND_LINE, answerOf, isoOf, oldOnce } from './render.ts';
 
 /** How often a shown page reads the live files again. */
 export const REFRESH_MS = 5 * 60_000;
@@ -71,9 +73,10 @@ function under(heading: Element): Element[] {
 
 /**
  * Puts `block` under the heading `heading`, as render.ts blockSection writes it (its lines,
- * then "Updated" and its time, with until when a copy is good, then `after` under a chance; or the words pointing to the live map
- * alone), made as elements whose text comes from the copy modules. The heading stays; a part built
- * from the same file, which `block` still is, is left as is.
+ * then "Updated" and its time, with the day after which a copy is old where it says it, then
+ * `after` under a chance; or the words pointing to the live map alone), made as elements whose text
+ * comes from the copy modules. The heading stays; of a part built from the same file whose lines are
+ * `block`'s still, only what follows its time is written again.
  */
 function replace(
   main: Element,
@@ -85,10 +88,17 @@ function replace(
   const title = [...main.querySelectorAll('h2')].find((h2) => h2.textContent === heading);
   if (title === undefined) return;
   const old = under(title);
-  const built = old
-    .map((element) => element.querySelector('time')?.getAttribute('datetime') ?? null)
-    .find((at) => at !== null);
-  if (block !== null && built === isoOf(block.at)) return;
+  const built = old.map((element) => element.querySelector('time')).find((time) => time !== null);
+  const until = pagesFormat.thenOld(block?.until);
+  if (
+    block !== null &&
+    built?.getAttribute('datetime') === isoOf(block.at) &&
+    old[0]?.textContent === block.lines.join('')
+  ) {
+    built.nextSibling?.remove();
+    built.after(until);
+    return;
+  }
   const doc = title.ownerDocument;
   const parts: Element[] = [];
   if (block === null) {
@@ -107,7 +117,7 @@ function replace(
     time.textContent = pagesFormat.moment(block.at, block.timeZone);
     const at = doc.createElement('p');
     at.className = 'at';
-    at.append(pagesFormat.updatedLead(), ' ', time, pagesFormat.thenOld(block.until));
+    at.append(pagesFormat.updatedLead(), ' ', time, until);
     parts.push(list, at);
     if (after !== null && block.waits !== true) {
       const sentence = doc.createElement('p');
@@ -162,8 +172,10 @@ export function refresh(
     return false;
   }
   const context = liveContext({ closings, predictions, builtAt: now }, stamp);
-  const status = statusBlock(context, school, district);
-  const chance = chanceBlock(context, school, district);
+  const { status, chance } = oldOnce({
+    status: statusBlock(context, school, district),
+    chance: chanceBlock(context, school, district),
+  });
   answer(main, status);
   replace(main, pagesCopy.latestStatus, status, pagesCopy.statusMissing);
   replace(main, pagesCopy.chance, chance, pagesCopy.chanceMissing, chanceFor(main));

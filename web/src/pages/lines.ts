@@ -86,10 +86,11 @@ export interface Block {
    */
   readonly key: string;
   /**
-   * A chance's day, or the day the next one shows; for a status with something posted, the day the
-   * map shows: a copy of the page is old after it.
+   * The day after which this is old: a chance's own; the last day before the next one shows; for a
+   * status with something posted, the day the map shows. A page says the earlier of its two
+   * (render.ts oldOnce).
    */
-  readonly until?: LocalDate;
+  readonly until?: LocalDate | undefined;
   /** Whether it is no chance but the words in its place: when the next one shows. */
   readonly waits?: true;
   /** A chance's chance of no school, 0 to 1. */
@@ -421,9 +422,9 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   }
 }
 
-/** The calendar day after `day`. */
-export function nextDay(day: LocalDate): LocalDate {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+/** The calendar day after `day`, or `days` after it. */
+export function nextDay(day: LocalDate, days = 1): LocalDate {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /**
@@ -494,7 +495,8 @@ export function chanceBlock(
         generatedAt: predictions.generated_at,
         timeZone: outlook.timeZone,
         key: '',
-        until: shows,
+        // On the day it shows, a copy without it is old; that day itself is the last one left then.
+        until: shows > today ? nextDay(shows, -1) : today,
         waits: true,
       };
     }

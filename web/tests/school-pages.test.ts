@@ -453,7 +453,12 @@ describe('a school page (src/pages/render.ts)', () => {
     );
     const district = [...files].find(([file]) => /^districts\/ks\/.*-2011640\//u.test(file))?.[1];
     expect(linkOf(district ?? '')).toMatch(/\/ask\?q=Shawnee\+Mission\+[A-Za-z+]+\+KS\+2011640$/u);
+    // In llms.txt it is one school's, named beside it and in it: nobody takes it for another's.
     expect(files.get('llms.txt')).toContain(`\n${LLMS_NOW}\n`);
+    expect(LLMS_NOW).toMatch(
+      /For Hollywood Senior High in Los Angeles it is \S+\?q=Hollywood\+Senior\+High\+\S+\+062271003088$/u,
+    );
+    expect(files.get('llms.txt')).not.toMatch(/\?q=\d/u);
   });
 
   it('dates every status and chance, each with its Updated time in a time element', () => {
@@ -752,14 +757,12 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
       );
       expect(html).toContain(`<p class=reason>${chanceFormat.plain.headline.calm(30)}</p>`);
       // The status's and the chance's Updated time, the files' own, on Kansas City's clock: CST
-      // or CDT as that instant has it, as the e2e reads them; each with until when a copy is good.
+      // or CDT as that instant has it, as the e2e reads them. The day after which a copy is old
+      // stands once, under the status, though the chance is for a later one.
       const updated = `Updated ${kansasMoment(live.at)}`;
       // From 3:30 PM the map shows the next day.
       const shown = /11:5\d\sPM/u.test(updated) ? next : today;
-      expect(updatedLines(html)).toEqual([
-        `${updated}${pagesFormat.thenOld(shown)}`,
-        `${updated}${pagesFormat.thenOld(next)}`,
-      ]);
+      expect(updatedLines(html)).toEqual([`${updated}${pagesFormat.thenOld(shown)}`, updated]);
       expect(east).not.toContain('The chance of a snow day is on the live map.');
       // A district with no school day in the file: when a chance shows, never the live map.
       const star = visible(schoolOf(files, BORDER_STAR));
@@ -773,7 +776,10 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
   it('says under a chance which school it is for, by the facts the page shows, and nothing where there is no chance', () => {
     const files = build();
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
-      'After Wed, Dec 2, this copy is old: open this page again. This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+      'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
+    );
+    expect(visible(schoolOf(files, BELINDER))).toContain(
+      'After Tue, Dec 1, this copy is old: open this page again. This chance is for Belinder Elementary,',
     );
     // With no chance to show, "this" would be nothing: the words in its place end the section,
     // when the next chance shows, or where the file cannot be read the words to the live map.
@@ -1553,9 +1559,13 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
     expect(llms).toContain(`${SITE}/sitemap.xml`);
   });
 
-  it('says there how an AI tool knows an old copy of a page, in the page’s own words', () => {
+  it('says there how an AI tool knows an old copy of a page: by its times, then in the page’s own words', () => {
     const files = build();
     expect(files.get('llms.txt')).toContain(`\n${LLMS_OLD}\n${LLMS_TELL}\n`);
+    // A closing is posted long before the day the page names is over: no copy is called good till then.
+    expect(LLMS_OLD.indexOf('more than an hour ago')).toBeGreaterThan(0);
+    expect(LLMS_OLD.indexOf('more than an hour ago')).toBeLessThan(LLMS_OLD.indexOf('"After '));
+    expect(files.get('llms.txt')).not.toMatch(/\bgood\b/u);
     const said = /"(After [^"]+ this copy is old[^"]+)"/u.exec(LLMS_OLD)?.[1] ?? '';
     expect(said).not.toBe('');
     expect(schoolOf(files, BELINDER)).toContain(said);
@@ -1567,22 +1577,22 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
     // words in its place, on Kansas City's clock: Tue, Dec 1, in CST.
     const status = 'Updated Tue, Dec 1, 5:50 AM CST';
     const chance = 'Updated Tue, Dec 1, 5:30 AM CST';
-    // After that one, until when a copy of the page is good: the chance's own day, or the day the
-    // next one shows. After the first, only where something is posted: the day the map shows.
-    for (const [row, until] of [
-      [BELINDER, 'Tue, Dec 1'],
-      [NORTH, 'Tue, Dec 1'],
-      [SHAWNEE_MISSION_EAST, 'Wed, Dec 2'],
-      [BORDER_STAR, 'Tue, Dec 1'],
+    // And once, the day after which a copy of the page is old: where something is posted, under
+    // the status, by the day the map shows, even with a chance for a later day; else by the
+    // chance's own day, or the last one before the next chance shows.
+    const old = '. After Tue, Dec 1, this copy is old: open this page again.';
+    for (const [row, isPosted, day] of [
+      [BELINDER, false, 'Tue, Dec 1'],
+      [NORTH, true, 'Tue, Dec 1'],
+      [SHAWNEE_MISSION_EAST, true, 'Wed, Dec 2'],
+      [BORDER_STAR, false, undefined],
     ] as const) {
       const html = schoolOf(files, row);
-      const isPosted = row === NORTH || row === SHAWNEE_MISSION_EAST;
-      expect(updatedLines(html), ROWS[row]?.[0]).toEqual([
-        isPosted ? `${status}. After Tue, Dec 1, this copy is old: open this page again.` : status,
-        `${chance}. After ${until}, this copy is old: open this page again.`,
-      ]);
-      const day = /Chance of no school on ([^:]+):/u.exec(html)?.[1];
-      if (day !== undefined) expect(day, ROWS[row]?.[0]).toBe(until);
+      expect(updatedLines(html), ROWS[row]?.[0]).toEqual(
+        isPosted ? [`${status}${old}`, chance] : [status, `${chance}${old}`],
+      );
+      const chanceFor = /Chance of no school on ([^:]+):/u.exec(html)?.[1];
+      expect(chanceFor, ROWS[row]?.[0]).toBe(day);
     }
   });
 });

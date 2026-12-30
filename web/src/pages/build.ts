@@ -752,13 +752,20 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     const known = highest.get(each.state);
     if (known === undefined || each.noSchool > known.noSchool) highest.set(each.state, each);
   }
-  const highestIn = (code: string, inState: readonly DistrictEntry[]): StateEntry['highest'] => {
+  const highestIn = (
+    code: string,
+    inState: readonly DistrictEntry[],
+  ): Pick<StateEntry, 'highest' | 'highestUntil'> => {
     const top = highest.get(code);
     if (top === undefined) {
-      return inState.find(({ chance }) => chance?.waits === true)?.chance?.lines[0] ?? null;
+      const wait = inState.find(({ chance }) => chance?.waits === true)?.chance;
+      return { highest: wait?.lines[0] ?? null, highestUntil: wait?.until ?? null };
     }
     const { name, path } = unitNamed(top.unit);
-    return { name, path, noSchool: top.noSchool, day: top.day };
+    return {
+      highest: { name, path, noSchool: top.noSchool, day: top.day },
+      highestUntil: top.day,
+    };
   };
 
   const byState = new Map<string, { schools: SchoolEntry[]; districts: DistrictEntry[] }>();
@@ -819,7 +826,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         example,
         posted,
         privatePosted,
-        highest: highestIn(code, inState),
+        ...highestIn(code, inState),
         modified: changes.see(`state ${code}`, statePath(code), {
           status: postedKey(posted),
           chance: null,

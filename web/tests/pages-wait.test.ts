@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { waitLine } from '../src/app/chance';
 import { schoolView } from '../src/app/school';
 import { chanceCopy } from '../src/copy-chance';
+import { format } from '../src/copy-format';
 import { pagesCopy } from '../src/copy-pages';
 import { parseClosings } from '../src/data/closings';
 import { parsePredictions } from '../src/data/map-day';
@@ -220,13 +221,13 @@ const JAN_3: Moment = {
 
 describe('a page with no school day ahead says when the next chance shows', () => {
   it('in the panel’s words, on the school’s page, its district’s and in the id file, with its Updated time', () => {
-    // Each with the day the next one shows, after which a copy of the page is old.
+    // Each with the last day before the next one shows, after which a copy of the page is old.
     for (const [moment, line, updated, until] of [
-      [FRIDAY, WEEKEND, 'Fri, Dec 11, 7:50\u00a0AM CST', 'Sun, Dec 13'],
-      [SATURDAY, WEEKEND, 'Sat, Dec 12, 12:00\u00a0PM CST', 'Sun, Dec 13'],
-      [LAST_DAY, EVE, 'Wed, Dec 23, 8:00\u00a0AM CST', 'Sun, Jan 3'],
-      [DEC_27, BREAK, 'Sun, Dec 27, 6:00\u00a0PM CST', 'Sun, Jan 3'],
-      [JAN_2, BREAK, 'Sat, Jan 2, 12:00\u00a0PM CST', 'Sun, Jan 3'],
+      [FRIDAY, WEEKEND, 'Fri, Dec 11, 7:50\u00a0AM CST', 'Sat, Dec 12'],
+      [SATURDAY, WEEKEND, 'Sat, Dec 12, 12:00\u00a0PM CST', 'Sat, Dec 12'],
+      [LAST_DAY, EVE, 'Wed, Dec 23, 8:00\u00a0AM CST', 'Sat, Jan 2'],
+      [DEC_27, BREAK, 'Sun, Dec 27, 6:00\u00a0PM CST', 'Sat, Jan 2'],
+      [JAN_2, BREAK, 'Sat, Jan 2, 12:00\u00a0PM CST', 'Sat, Jan 2'],
     ] as const) {
       const built = build(moment);
       expect(panelSays(moment, BELINDER)).toBe(line);
@@ -246,17 +247,27 @@ describe('a page with no school day ahead says when the next chance shows', () =
   });
 
   it('names the day it shows even on that day, in the hours after midnight in the east', () => {
-    for (const [moment, line, panel] of [
-      [SUNDAY_EARLY, WEEKEND, 'Monday’s chance of no school shows up here later today.'],
+    for (const [moment, line, panel, until] of [
+      [
+        SUNDAY_EARLY,
+        WEEKEND,
+        'Monday’s chance of no school shows up here later today.',
+        'Sun, Dec 13',
+      ],
       [
         JAN_3_EARLY,
         BREAK,
         'Most schools are on winter break. Snow day chances are back later today.',
+        'Sun, Jan 3',
       ],
     ] as const) {
       const built = build(moment);
       expect(panelSays(moment, BELINDER)).toBe(panel);
       expect(lineIn(pageOf(built, idOf(BELINDER)))).toBe(line);
+      // A copy is old after that same day: no day already over is ever named.
+      expect(chanceIn(pageOf(built, idOf(BELINDER)))).toContain(
+        `</time>. After ${until}, this copy is old: open this page again.</p>`,
+      );
       expect(lineIn(pageOf(built, '2011640'))).toBe(line);
       expect(idFileSays(built, idOf(BELINDER))).toContain(`${line} · Updated Sun, `);
     }
@@ -356,6 +367,12 @@ describe('a page with no school day ahead says when the next chance shows', () =
       };
       const built = build(closed);
       const page = pageOf(built, idOf(NORTH));
+      // Once, under the closing, by the day the map shows: from 3:30 PM the next.
+      const until = [...page.matchAll(/After ([^<]+?), this copy is old/gu)].map(([, on]) => on);
+      expect(until, day).toEqual([format.day(moment.days[moment === DEC_27 ? 1 : 0])]);
+      expect(page.indexOf('this copy is old'), day).toBeLessThan(
+        page.indexOf('<h2>Snow day chance</h2>'),
+      );
       expect(panelSays(closed, NORTH), day).toBeNull();
       expect(lineIn(page), day).toBe(line);
       expect(page, day).toContain('Closed ');
@@ -377,7 +394,10 @@ describe('a page with no school day ahead says when the next chance shows', () =
 });
 
 describe('a chance that leaves a page is a change of it, the words in its place later are none', () => {
-  /** One build after another: how many pages each finds changed, and what IndexNow would be told. */
+  /**
+   * One build after another: how many pages each finds changed, and what IndexNow would be told: of
+   * low chances only the high school's and the districts' whose turn it is that day.
+   */
   function builds(moments: readonly Moment[]): { changed: number; told: number; dates: string }[] {
     let seen: unknown = null;
     return moments.map((moment) => {
@@ -405,11 +425,11 @@ describe('a chance that leaves a page is a change of it, the words in its place 
     // Friday's own chance leaves the four schools of Shawnee Mission and their district as the day
     // gets under way; Kansas City 33 had none. Then nothing moves for two days.
     const left = rest[0]?.dates ?? '';
-    expect(rest[0]).toMatchObject({ changed: 5 });
+    expect(rest[0]).toMatchObject({ changed: 5, told: 1 });
     expect(left).toContain('2026-12-11T13:55:00Z');
     const none = { changed: 0, told: 0, dates: left };
     expect(rest.slice(1, 3)).toEqual([none, none]);
-    expect(rest[3]).toMatchObject({ changed: 5 });
+    expect(rest[3]).toMatchObject({ changed: 5, told: 1 });
     expect(rest[3]?.dates).toContain('2026-12-13T09:05:00Z');
     expect(rest[3]?.dates).not.toContain('2026-12-11');
   });
@@ -433,6 +453,7 @@ describe('a chance that leaves a page is a change of it, the words in its place 
     // Dec 23's chance is news, and leaves as Dec 23 gets under way; then nothing moves for ten days.
     const moved = found[2]?.dates ?? '';
     expect(found.map(({ changed }) => changed)).toEqual([0, 5, 5, 0, 0, 0, 5, 0]);
+    expect(found.map(({ told }) => told)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(found[1]?.dates).toContain('2026-12-23T13:05:00Z');
     expect(moved).toContain('2026-12-23T14:05:00Z');
     for (const { dates } of found.slice(3, 6)) expect(dates).toBe(moved);
@@ -455,7 +476,13 @@ describe('a chance that leaves a page is a change of it, the words in its place 
       JAN_3,
       { ...JAN_3, at: '2027-01-03T18:00:00Z' },
     ]);
-    expect(found.map(({ changed }) => changed)).toEqual([0, 0, 0, 5, 0]);
+    expect(found.map(({ changed, told }) => [changed, told])).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [5, 0],
+      [0, 0],
+    ]);
     expect(found.slice(0, 3).map(({ dates }) => dates)).toEqual(['', '', '']);
     expect(found[3]?.dates).toContain('2027-01-03T08:25:00Z');
     expect(found[4]?.dates).toBe(found[3]?.dates);
@@ -481,7 +508,7 @@ describe('the live refresh of such a page (src/pages/live.ts)', () => {
 });
 
 describe('a page with a chance', () => {
-  it('says it with its day, its time, until when a copy of the page is good, and which school it is for', () => {
+  it('says it with its day, its time, the day after which a copy of the page is old, and which school it is for', () => {
     const built = build(JAN_3);
     expect(chanceIn(pageOf(built, idOf(BELINDER)))).toBe(
       '<ul><li>Chance of no school on Mon, Jan 4: 4% · Delayed start: 10%</li></ul><p class=at>Updated <time datetime=2027-01-03T08:20:00Z>Sun, Jan 3, 2:20\u00a0AM CST</time>. After Mon, Jan 4, this copy is old: open this page again.</p><p class=for>This chance is for Belinder Elementary, grades PK–6, at 7230 Belinder Rd, Prairie Village, KS 66208.</p>',

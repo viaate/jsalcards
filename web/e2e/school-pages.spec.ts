@@ -220,13 +220,14 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`);
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     await expect(page.locator('main')).toContainText(closed);
-    // After each, until when a copy of the page is good: the day the map showed at the build (the
-    // next from 3:30 PM), and the chance's day.
-    const good = page.locator('main p.at').first();
-    const shown = (await good.textContent())?.includes(`After ${format.day(next)},`) ? next : today;
+    // Once, under the closing: the day after which a copy of the page is old, the one the map
+    // showed at the build (the next from 3:30 PM). The chance under it is for the next.
+    const first = page.locator('main p.at').first();
+    const isNext = (await first.textContent())?.includes(`After ${format.day(next)},`) === true;
+    const shown = format.day(isNext ? next : today);
     await expect(page.locator('main p.at')).toHaveText([
-      `${updated}. After ${format.day(shown)}, this copy is old: open this page again.`,
-      `${updated}. After ${format.day(next)}, this copy is old: open this page again.`,
+      `${updated}. After ${shown}, this copy is old: open this page again.`,
+      updated,
     ]);
     await expect(page.locator('main')).toContainText(
       /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,

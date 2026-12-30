@@ -61,13 +61,6 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   districts: 'All districts',
   allPrivate: 'All private schools',
   otherSchools: 'Other public schools',
-  /** The row to the map on a state's page, where the live file could not be read. */
-  closedOnMap: 'See what’s closed on the live map',
-  /** Under the counties of a day, of the state's others; and on its private schools' page. */
-  otherCounties: 'Nothing posted in the other counties.',
-  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
-  /** On /schools/, over the states with nothing posted, under those with something. */
-  otherStates: 'Other states',
   /** A district's and a school's section on the districts around it (near.ts). */
   nearHere: 'Near here',
   /** Under it, where some of those districts have something posted: of the rest. */
@@ -80,17 +73,6 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
     virtual: 'Virtual school',
     private: 'Private school',
   },
-  /** A name list's word for a school's kind: public (charter and virtual too) or private. */
-  listKind: {
-    public: 'Public',
-    private: 'Private',
-  },
-  /** The site's page for an address it has no page at (404.html). */
-  notFound: 'Page not found',
-  notFoundIntro:
-    'There is no page at this address. You can find your school on the live map, or by its state.',
-  /** Above the two address patterns (lookupFormat.notFoundByName and notFoundById). */
-  notFoundTools: 'For apps and other tools:',
 });
 
 /** The map's search field where /?near has no place to show (app/near-link.ts). */
@@ -171,9 +153,10 @@ function chanceLine(day: string, noSchool: number, delay: number): string {
 }
 
 /**
- * After a chance's Updated time, or that of the words in its place or of a closing, and after a state's
- * highest: the day a copy of the page is good for, so that one read later is never told as today's. "After Tue,
- * Dec 1, this copy is old: open this page again."
+ * Once on a page with a chance, the words in its place or a closing, after the Updated time: the day
+ * after which nothing on a copy of it is right any more, so that one read later is never told as
+ * today's. "After Tue, Dec 1, this copy is old: open this page again." It can be old long before: a
+ * page changes whenever something is posted (/llms.txt, pages/site-files.ts LLMS_OLD).
  */
 function oldAfter(day: string): string {
   return `After ${format.day(day)}, this copy is old: open this page again.`;
@@ -218,9 +201,12 @@ function linesAsOf(lines: readonly string[], instant: Date, timeZone: string): s
   return `${lines.join('; ')}${DOT}${updated(instant, timeZone)}`;
 }
 
+/** The site's page for an address it has no page at (404.html): its heading, and its title. */
+const NOT_FOUND = 'Page not found';
+
 /** The 404 page's title. */
 function notFoundTitle(): string {
-  return `${pagesCopy.notFound} | ${copy.appName}`;
+  return `${NOT_FOUND} | ${copy.appName}`;
 }
 
 /** The first line of a letter's list: "Schools and districts in California whose names start with S. ...". */
@@ -440,6 +426,16 @@ function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesP
  * refresh (src/pages/live.ts), which bundles pagesFormat whole, carries none of them.
  */
 export const lookupFormat = /* @__PURE__ */ deepFreeze({
+  /** A name list's word for a school's kind: public (charter and virtual too) or private. */
+  listKind: {
+    public: 'Public',
+    private: 'Private',
+  },
+  notFound: NOT_FOUND,
+  notFoundIntro:
+    'There is no page at this address. You can find your school on the live map, or by its state.',
+  /** Above the two address patterns (notFoundByName and notFoundById). */
+  notFoundTools: 'For apps and other tools:',
   idsHeader,
   oldAfter,
   namesHeader,
@@ -616,12 +612,9 @@ function stateOthers(state: string): string {
   return `Snowlight has found nothing so far for the other schools and districts in ${state}. ${MORE_CAN}`;
 }
 
-/**
- * "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is
- * old: open this page again."; `where` null names no one.
- */
+/** "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley."; `where` null names no one. */
 function stateHighest(state: string, noSchool: number, day: string, where: string | null): string {
-  return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}. ${oldAfter(day)}`;
+  return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}.`;
 }
 
 /** Near the top of a state's page, which lists districts: how to find one school by its name. */
@@ -651,4 +644,11 @@ export const stateFormat = /* @__PURE__ */ deepFreeze({
   askExample: ASK_FOR_EXAMPLE,
   /** Over the lists by name, two letters each. */
   byName: 'Schools by the first two letters of their names',
+  /** The row to the map on a state's page, where the live file could not be read. */
+  closedOnMap: 'See what’s closed on the live map',
+  /** Under the counties of a day, of the state's others; and on its private schools' page. */
+  otherCounties: 'Nothing posted in the other counties.',
+  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
+  /** On /schools/, over the states with nothing posted, under those with something. */
+  otherStates: 'Other states',
 });

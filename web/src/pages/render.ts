@@ -14,7 +14,8 @@ import type { StatusKey } from '../copy.ts';
 import { answerFormat, LOW_CHANCE } from '../copy-answer.ts';
 import type { AnswerInput, Piece } from '../copy-answer.ts';
 import { format } from '../copy-format.ts';
-import { findCopy, findFormat, listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { findCopy, findFormat, listFormat, lookupFormat } from '../copy-pages.ts';
+import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import { stateFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
@@ -34,6 +35,7 @@ import {
   SNOW_DAY_PATH,
 } from './slug.ts';
 import { tight } from './tight.ts';
+import type { LocalDate } from '../types/generated/index.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
 export { SITE };
@@ -154,6 +156,8 @@ export interface StateEntry {
    * the words for when the next chance shows; null where neither can be said.
    */
   readonly highest: HighestChance | string | null;
+  /** The day that chance is for, or the last one before the next shows: with it `highest` is old. */
+  readonly highestUntil: LocalDate | null;
   /** When its page and its private schools' last really changed (changes.ts), or null. */
   readonly modified: Date | null;
   readonly privateModified: Date | null;
@@ -431,8 +435,23 @@ const KEEP_FOLDS =
   "{const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)}";
 
 /**
+ * A page of which its status or its chance alone says after what day a copy of it is old: two such
+ * days on one page would leave a reader to choose. It is the earlier of theirs, under the status
+ * where something is posted, else under the chance. The build and the live refresh (live.ts) both
+ * ask here.
+ */
+export function oldOnce<
+  Page extends { readonly status: Block | null; readonly chance: Block | null },
+>(page: Page): Page {
+  const { status, chance } = page;
+  if (status?.until === undefined || chance?.until === undefined) return page;
+  const [until] = [status.until, chance.until].sort();
+  return { ...page, status: { ...status, until }, chance: { ...chance, until: undefined } };
+}
+
+/**
  * "Updated <time>", in the block's own zone, the time element carrying the file's instant; then,
- * for a chance and for a closing or another change posted, until when a copy of the page is good.
+ * where the block has it, the day after which a copy of the page is old.
  */
 export function updatedLine(block: Pick<Block, 'at' | 'timeZone' | 'until'>): string {
   const shown = pagesFormat.moment(block.at, block.timeZone);
@@ -656,6 +675,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     crumbs,
     here: school.name,
   };
+  school = oldOnce(school);
   const kind = `${escapeHtml(pagesFormat.kindIn(school.kind, placeOf(school)))}${
     school.district === null ? '' : `${DOT}${link(school.district.path, school.district.name)}`
   }${askNow(school.name, school.city, school.state, school.id)}`;
@@ -757,6 +777,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     here: district.name,
   };
   const { towns, counties } = district;
+  district = oldOnce(district);
   const facts: [string, string][] = [];
   if (towns.length > 0)
     facts.push([
@@ -950,21 +971,21 @@ function dayList(entries: readonly DayEntry[], counties: number, rest: string | 
 }
 
 /**
- * The top of a state's page: whether anything is closed, when that was read, and until when a copy
- * of it is good, unless the `chance` under it says that. Nothing where no page may say.
+ * The top of a state's page: whether anything is closed, when that was read, and the day after which
+ * a copy of the page is old: the first one it speaks of, or `chance`, its highest chance's, where
+ * that is earlier. Nothing where no page may say.
  */
 function postedTop(
   posted: StatePosts | null,
   privates: boolean,
-  chance: StateEntry['highest'] = null,
+  chance: LocalDate | null = null,
 ): string {
   if (posted === null) return '';
   const [first = '', ...more] = stateAnswer(posted, privates).map(escapeHtml);
   const said = [first, ...more.map((text) => `<small>${text}</small>`)].join(' ');
   const { at, timeZone } = posted;
-  const day = posted.said[0];
-  const isSaid = day === undefined || (chance !== null && typeof chance !== 'string');
-  return `<p class="answer">${said}</p>${updatedLine({ at, timeZone, ...(isSaid ? {} : { until: day }) })}`;
+  const [until] = [posted.said[0], chance].flatMap((day) => day ?? []).sort();
+  return `<p class="answer">${said}</p>${updatedLine({ at, timeZone, until })}`;
 }
 
 /**
@@ -976,7 +997,7 @@ function postedDays(posted: StatePosts | null, privates: boolean): string {
   if (posted === null) return '';
   const { days, counties } = posted;
   const named = answeredDays(posted);
-  const rest = privates ? pagesCopy.otherCountiesPrivate : pagesCopy.otherCounties;
+  const rest = privates ? stateFormat.otherCountiesPrivate : stateFormat.otherCounties;
   const markup = ({ day, over, entries }: PostedDays): string => {
     const said = format.day(day);
     if (over) {
@@ -996,7 +1017,7 @@ function postedDays(posted: StatePosts | null, privates: boolean): string {
 
 /** A row to the map, where the page could not read what is closed. */
 function mapRow(posted: StatePosts | null): string {
-  return posted === null ? rowList([row('/', pagesCopy.closedOnMap, null, '')], true) : '';
+  return posted === null ? rowList([row('/', stateFormat.closedOnMap, null, '')], true) : '';
 }
 
 /**
@@ -1004,7 +1025,7 @@ function mapRow(posted: StatePosts | null): string {
  * that is not over, by when, and how they are counted; then what is so of the others; then its
  * highest chance, or when the next one shows.
  */
-function stateLines({ name, posted, highest }: StateEntry): string {
+function stateLines({ name, posted, highest, highestUntil }: StateEntry): string {
   const first = posted?.days.find(({ over }) => !over);
   const lines: string[] = [];
   if (posted !== null && first !== undefined) {
@@ -1030,7 +1051,10 @@ function stateLines({ name, posted, highest }: StateEntry): string {
             // A low chance is much the same all over the state: no one district has it.
             Math.round(highest.noSchool * 100) > LOW_CHANCE ? listName(highest.name) : null,
           );
-    lines.push(`<p>${escapeHtml(said)}</p>`);
+    // The top says after what day the page is old (postedTop), where there is one.
+    const old =
+      posted === null && highestUntil !== null ? ` ${lookupFormat.oldAfter(highestUntil)}` : '';
+    lines.push(`<p>${escapeHtml(said + old)}</p>`);
   }
   return lines.join('');
 }
@@ -1077,7 +1101,7 @@ export function statePage(
   }));
   const body = [
     `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
-    postedTop(state.posted, false, state.highest),
+    postedTop(state.posted, false, state.highestUntil),
     stateLines(state),
     AREA_BUTTON,
     askLine(
@@ -1239,7 +1263,7 @@ export function indexPage(
     askLine(ASK, findCopy.askOne, findCopy.askAt, askAddress(ASK_EXAMPLE)),
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
-    list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
+    list(groups.length === 0 ? pagesCopy.schoolsByState : stateFormat.otherStates, others),
     example === null ? '' : findSchool(example),
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);

@@ -63,14 +63,19 @@ the next chance is for does the page point to the live map; a district's page do
 school of it has a status for that day.
 
 A search engine or a chat tool can keep a page for weeks and read a chance out of it as if it were
-today's. So the chance's own line has its day in it, and after its `Updated` time stands until when a
-copy is good (`copy-pages.ts` `thenOld`, `lines.ts` `Block.until`): "After Thu, Dec 17, this copy is
-old: open this page again." It is the chance's day, or where the next chance is waited for, the day
-that one shows, and it is true wherever the copy is read: by the end of that day at the latest the
-page says something else. Where something is posted for the school or the district, its status has the
-sentence too, with the day the map shows: a closing posted, taken back or replaced later is not in
-the copy. A state's page has it once, after its highest chance, or where it has none after the time
-its closings were read; an id file has it once, in its first line; the lists by name hold no chance. `/llms.txt` says what it is for (`LLMS_OLD`).
+today's. So the chance's own line has its day in it, and after an `Updated` time the page says once
+after what day a copy of it is old (`copy-pages.ts` `thenOld`, `lines.ts` `Block.until`): "After Thu,
+Dec 17, this copy is old: open this page again." For a chance it is the chance's day, and where the
+next chance is waited for, the last day before that one shows (on that day itself, before it is
+there, that day). For a closing or another change posted it is the day the map shows. A page has it
+once, for two days on one page would leave a reader to choose (`render.ts` `oldOnce`): the earlier
+one, under the status where something is posted, else under the chance. A state's page has it at its
+top, after the time its closings were read, by the first day it speaks of, or its highest chance's
+where that is earlier; where the closings could not be read, after its highest chance. An id file has
+it once, in its first line; the lists by name hold no chance. The sentence says when a copy is old for
+certain, not that it is right until then: a closing can be posted ten minutes after the copy was made.
+So `/llms.txt` (`LLMS_OLD`) goes by the times first: a page whose build or `Updated` time is more than an
+hour ago is an old copy.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -112,8 +117,7 @@ at least half of its schools have it." (`districtsWith`; a district with less th
 private school, are in the first sentence alone); "Snowlight has found nothing so far for the other
 schools and districts in Kansas. Some closings can be missing, and more can be posted at any time."
 where something is posted, or its second sentence alone where nothing is; and "Highest snow day
-chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page
-again." of every chance for a school day not under way at the build (with no name at 5% or
+chance in Kansas: 64% Wed, Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
 less), or when the next chance shows. The lines move no page's lastmod: what is posted does.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
@@ -626,7 +630,7 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 62 kB, 21 kB gzipped, and `web/tests/pages-live-size.test.ts`
+roots and the directory's stamp; about 64 kB, 22 kB gzipped, and `web/tests/pages-live-size.test.ts`
 keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
@@ -634,9 +638,10 @@ cannot be reached), when the page is shown and then every 5 minutes while it is,
 status and chance lines, and the first sentence, out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
-the one it was built from (its reason under the chance too). A section from a newer file says
-its lines, its time, until when a copy is good and, under a chance, the sentence on which school it is for (made from the
-name, grades and address on the page, and gone with the chance), but not the chance's plain
+the one it was built from and whose lines are the same (its reason under the chance too). The day
+after which a copy is old is said once here as well, in the section the build would have it in. A
+section from a newer file says its lines, its time and, under a chance, the sentence on which school it
+is for (made from the name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). Where the newer file has no school day ahead, the section says when the next chance shows,

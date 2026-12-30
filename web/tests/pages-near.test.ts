@@ -144,9 +144,10 @@ describe('a state’s page says what is closed', () => {
     expect(lines(mainOf(htmlOf(files, KANSAS)))).toEqual([
       'School closings and delays in Kansas',
       'No closings or delays posted for Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      // The day after which a copy is old, once, here and not after the chance.
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'Some closings can be missing, and more can be posted at any time.',
-      'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley. After Tue, Dec 1, this copy is old: open this page again.',
+      'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
       'Show my area',
       ASK_KANSAS,
       NAMES,
@@ -160,7 +161,6 @@ describe('a state’s page says what is closed', () => {
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
       'Private school closings in Kansas',
       'No private school closings or delays posted for Tue, Dec 1.',
-      // Until when a copy is good: said here, as no highest chance under it says so.
       'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'All private schools, 1',
       'Cedar Hill Academy, Exampleton',
@@ -185,10 +185,10 @@ describe('a state’s page says what is closed', () => {
 
   it('names a district for the highest chance, and none for a low one, which is much the same all over', () => {
     expect(stateFormat.highest('Kansas', 0.64, '2026-12-02', 'Alder Valley')).toBe(
-      'Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page again.',
+      'Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley.',
     );
     expect(stateFormat.highest('Kansas', 0.01, '2026-12-02', null)).toBe(
-      'Highest snow day chance in Kansas: 1% Wed, Dec 2. After Wed, Dec 2, this copy is old: open this page again.',
+      'Highest snow day chance in Kansas: 1% Wed, Dec 2.',
     );
   });
 
@@ -210,11 +210,12 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      // By the earlier of the days it speaks of: its closings are Tuesday's.
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       // Of a day it is not closed for: Tuesday is decided.
-      'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page again.',
+      'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley.',
       'Show my area',
       ASK_KANSAS,
       'Tue, Dec 1',
@@ -424,9 +425,9 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(htmlOf(friday, KANSAS))).toEqual([
       'School closings and delays in Kansas',
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
-      'Updated Fri, Dec 4, 6:00 AM CST',
+      'Updated Fri, Dec 4, 6:00 AM CST. After Fri, Dec 4, this copy is old: open this page again.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
-      'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley. After Fri, Dec 4, this copy is old: open this page again.',
+      'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
       'Show my area',
       ASK_KANSAS,
       'Mon, Dec 7',
@@ -745,11 +746,17 @@ describe('a state’s page says what is closed', () => {
         ),
       ).slice(1, 3);
     const both = '1 district has a closing Tue, Dec 1. 1 district has a closing Wed, Dec 2.';
-    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([both, 'Updated Tue, Dec 1, 2:49 PM CST']);
+    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([
+      both,
+      'Updated Tue, Dec 1, 2:49 PM CST. After Tue, Dec 1, this copy is old: open this page again.',
+    ]);
     // 3:00 PM on Central time, 2:00 on Mountain.
     expect(at('2026-12-01T21:00:00Z', 1)[0]).toBe('1 district has a closing Wed, Dec 2.');
     // With all of them on Mountain time, it is not yet 3.
-    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([both, 'Updated Tue, Dec 1, 1:50 PM MST']);
+    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([
+      both,
+      'Updated Tue, Dec 1, 1:50 PM MST. After Tue, Dec 1, this copy is old: open this page again.',
+    ]);
   });
 
   it('leaves the loose end off a name, on these lists alone', () => {
@@ -1135,8 +1142,8 @@ describe('the words of the lists', () => {
     const words = [
       ...said,
       ...[false, true].map((privates) => listFormat.dayClear(TODAY, privates)),
-      ...[pagesCopy.closedOnMap, pagesCopy.otherCounties, pagesCopy.otherCountiesPrivate],
-      pagesCopy.otherStates,
+      ...[stateFormat.closedOnMap, stateFormat.otherCounties, stateFormat.otherCountiesPrivate],
+      stateFormat.otherStates,
       ...STATUS_KEYS.flatMap((status) => [
         listFormat.counted(1200, status),
         listFormat.someOf(1, 1200, status),

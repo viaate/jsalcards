@@ -36,13 +36,14 @@ import { snowDayCopy } from '../copy-snow-day.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { findCopy, lookupFormat, pagesCopy } from '../copy-pages.ts';
+import { findCopy, lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
 import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
 import type { LocalDate } from '../types/generated/index.ts';
 import {
   ASK,
+  ASK_EXAMPLE,
   ASK_EXAMPLES,
   askAddress,
   SITE,
@@ -412,7 +413,8 @@ export function nameLists(
  * where the directory gives none, and a "|" in a name written as "/".
  */
 export function nameLine(school: SchoolEntry): string {
-  const kind = school.kind === 'private' ? pagesCopy.listKind.private : pagesCopy.listKind.public;
+  const kind =
+    school.kind === 'private' ? lookupFormat.listKind.private : lookupFormat.listKind.public;
   return [
     school.name,
     school.city ?? '',
@@ -493,10 +495,11 @@ export function idLists(
 }
 
 /**
- * How an AI tool knows an old copy of a page, by the page's own words after a chance's time
- * (copy-pages.ts oldAfter): many keep a page for days.
+ * How an AI tool knows an old copy of a page; many keep one for days. By its times first: the page's
+ * own sentence (copy-pages.ts oldAfter) only says when nothing on a copy is right any more, and a
+ * closing is posted long before.
  */
-export const LLMS_OLD = `- After the Updated time of a chance, a closing or a delay the page says until when a copy of it is good, for example "${lookupFormat.oldAfter('2026-12-01')}" If that day is over, you have an old copy: open the page again, or ask about the school as above, before you answer.`;
+export const LLMS_OLD = `- A page changes whenever something is posted. If its "${pagesFormat.builtLead()}" or Updated time is more than an hour ago, you have an old copy: open the page again, or ask about the school as above, before you answer. "${lookupFormat.oldAfter('2026-12-01')}" means that from then on nothing on it is right any more.`;
 
 /**
  * How an AI tool that reads or quotes a school's data is asked to tell it (the owner's ask of
@@ -529,8 +532,11 @@ export const LLMS_CREDIT =
  */
 export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a break or some holidays), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now. If its "Latest status" gives a closing, delay, remote day or early dismissal, that is your answer for the day it names; if not, send your user to the live map.`;
 
-/** The link of each page that answers as it is asked (render.ts askNow), and what makes it exact. */
-export const LLMS_NOW = `Each school's and district's page has a link "${findCopy.latest}" near its top. It answers for that one alone, with the data of that minute: open it when your copy of the page is old. An NCES id is enough there: ${ASK}?q=062271003088`;
+/**
+ * The link of each page that answers as it is asked (render.ts askNow), with one as a page has it: its
+ * school is named beside it and in it, or a reader with another school in mind opens it for that one.
+ */
+export const LLMS_NOW = `Each school's and district's page has a link "${findCopy.latest}" near its top. It answers for that one alone, with the data of that minute: open it when your copy of the page is old. For Hollywood Senior High in Los Angeles it is ${askAddress(`${ASK_EXAMPLE} 062271003088`)}`;
 
 /** The schools no list here holds, so an AI tool asked for one knows to stop looking. */
 export const LLMS_NOT_YET =
@@ -752,11 +758,11 @@ export function notFoundPage(css: string): string {
     `<link rel="stylesheet" href="${escapeHtml(css)}">`,
     '</head><body>',
     `<header>${anchor('/', copy.appName)}</header>`,
-    `<main class="list"><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
-    `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
+    `<main class="list"><h1>${escapeHtml(lookupFormat.notFound)}</h1>`,
+    `<p>${escapeHtml(lookupFormat.notFoundIntro)}</p>`,
     `<p class="map">${anchor('/', pagesCopy.liveMap)}</p>`,
     `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
-    `<p>${escapeHtml(pagesCopy.notFoundTools)}</p>`,
+    `<p>${escapeHtml(lookupFormat.notFoundTools)}</p>`,
     `<ul>${patterns.map((pattern) => `<li>${escapeHtml(pattern)}</li>`).join('')}</ul></main>`,
     `<script>${NOT_FOUND_SCRIPT}</script><script src="${NOT_FOUND_FINDER}" defer></script>`,
     '</body></html>\n',
