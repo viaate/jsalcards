@@ -2596,9 +2596,10 @@ const row = {
       .join(' ');
   },
   /** The start of a very cold morning with no cold warning out: how it follows the cold, what the
-   * snow alert beside it would do, and what lowers it. `none`: no cold weather advisory is out, as
-   * far as the file says. */
-  coldMorning: (cold: ColdMorningInput): string => {
+   * snow alert beside it would do, and what lowers it. One that starts as low as any day does
+   * (North Dakota's own number, and cold that a place gets often) says only that. */
+  coldMorning: (cold: ColdMorningInput, points: number): string => {
+    if (points <= 1) return 'No day starts lower than this.';
     const named = cold.alert ?? cold.weather ?? null;
     return [
       'The rarer such cold is here, the higher this day starts.',

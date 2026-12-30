@@ -3447,6 +3447,14 @@ describe('a very cold morning with no cold warning out', () => {
     );
   });
 
+  it('never says that rare cold starts high beside a start as low as any day’s', () => {
+    const view = viewOf({ own: true, out: 'advisory' }, 1);
+    expect(view.headline).toContain('about one school morning a winter.');
+    expect(view.rows.map(({ number, text }) => [number, text])).toEqual([
+      ['1%', 'No day starts lower than this.'],
+    ]);
+  });
+
   it('says nothing where the numbers do not add up', () => {
     const snow = { kind: 'snow_total', points: 5 };
     expect(() => viewOf({}, 11, { reasons: [snow] })).toThrow('no why');
