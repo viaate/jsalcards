@@ -23,7 +23,8 @@
  *   all.bin         the first line of the others alone: it says that the folder is there
  *
  * A line has all that an answer says of a school but its closing and its chance, so no other file
- * of names is read.
+ * of names is read. A district's ends with the towns of its schools ("pine hollow,oak glen"): code that
+ * is older than this does not see them, and files that are older have none.
  */
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { filedUnder, lookedUpBy, saidFor } from './filed.ts';
@@ -99,6 +100,11 @@ export interface Entry extends Candidate {
   readonly districtPosition: number | null;
   readonly first: number;
   readonly schools: number;
+  /**
+   * A district's: the towns its schools stand in, each by its words' keys, a comma between them. Its
+   * name's own is not here. In one piece, as most lines that are read are looked at for their names alone.
+   */
+  readonly towns: string;
 }
 
 const number36 = (value: number | null): string => (value === null ? '' : value.toString(36));
@@ -196,8 +202,25 @@ export function packFind(
     number36(each.id.length === 7 ? each.first : each.district),
     number36(each.schools),
   ];
+  /** The towns that the schools of a district stand in, by its place, each with the states it is in. */
+  const townsOf = new Map<number, Map<string, Set<string>>>();
+  for (const { each, city } of read) {
+    if (each.id.length === 7 || each.district === null || city.length === 0) continue;
+    const towns = townsOf.get(each.district) ?? new Map<string, Set<string>>();
+    townsOf.set(each.district, towns);
+    const town = city.join(' ');
+    towns.set(town, (towns.get(town) ?? new Set()).add(each.state));
+  }
+  /** Those in one state that say more than its name: a text with "Two Rivers" in it has that already. */
+  const townsBeside = ({ each, name }: (typeof read)[number]): string[] => {
+    const own = new Set([...name.core, ...name.soft].map(keyOf));
+    return [...(townsOf.get(each.position) ?? [])].flatMap(([town, states]) =>
+      states.has(each.state) && !town.split(' ').every((key) => own.has(key)) ? [town] : [],
+    );
+  };
   const byWord = new Map<string, Map<string, string[]>>();
-  for (const { each, name, city, district } of read) {
+  for (const one of read) {
+    const { each, name, city, district } = one;
     // Two words written as one, where another name has them so: Lake View and Lakeview.
     const joined = name.core
       .slice(1)
@@ -212,6 +235,7 @@ export function packFind(
       name.soft.join(' '),
       name.levels,
       ...factsOf(each),
+      ...(each.id.length === 7 ? [townsBeside(one).join(',')] : []),
     ].join('\t');
     for (const key of new Set([...filedUnder(name, city), ...joined])) {
       let states = byWord.get(key);
@@ -241,13 +265,6 @@ export function packFind(
   for (const one of read)
     if (one.each.id.length === 7 && !districtsById.has(one.each.id))
       districtsById.set(one.each.id, one);
-  const townsOf = new Map<number, Set<string>>();
-  for (const { each, city } of read) {
-    if (each.id.length === 7 || each.district === null) continue;
-    const towns = townsOf.get(each.district) ?? new Set();
-    townsOf.set(each.district, towns);
-    for (const key of city) towns.add(key);
-  }
   const city = [...districtsById.values()].filter(({ each }) => NEW_YORK_PART.test(each.name));
   for (const { key, kind, ids } of SHORT_NAMES.values()) {
     const own = kind === 'city' ? city : ids.flatMap((id) => districtsById.get(id) ?? []);
@@ -255,7 +272,8 @@ export function packFind(
       shortFile(key),
       key,
       own.map(({ each, name }) => {
-        const towns = [...(townsOf.get(each.position) ?? [])].join(' ');
+        const all = [...(townsOf.get(each.position)?.keys() ?? [])];
+        const towns = [...new Set(all.flatMap((town) => town.split(' ')))].join(' ');
         const { core, soft, levels } = name;
         const words = [core.join(' '), '', towns, '', soft.join(' '), levels];
         return [each.state, [...words, ...factsOf(each)].join('\t')];
@@ -382,7 +400,7 @@ export function wordsOf(
 export function entryOf(line: string, state: string): Entry {
   const [core, joined, city, district, soft, levels, id, position, name, town, grades, ...rest] =
     line.split('\t') as [string, string, string, string, string, string, string, ...string[]];
-  const [low = '', high = '', place = '', schools = ''] = rest;
+  const [low = '', high = '', place = '', schools = '', towns = ''] = rest;
   const isDistrict = id.length === 7;
   const at = from36(position ?? '') ?? 0;
   const cityKeys = list(city);
@@ -405,5 +423,6 @@ export function entryOf(line: string, state: string): Entry {
     districtPosition: isDistrict ? at : from36(place),
     first: isDistrict ? (from36(place) ?? 0) : at,
     schools: isDistrict ? (from36(schools) ?? 0) : 1,
+    towns,
   };
 }

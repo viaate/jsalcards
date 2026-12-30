@@ -37,6 +37,7 @@ import {
   HIGH_NAMES,
   keyOf,
   mustHave,
+  readName,
   readSaid,
   reread,
   saysDistrict,
@@ -91,6 +92,18 @@ const BEHIND_MOST = 200;
 const PARTS_MOST = 200;
 /** How far apart two may be and still fit alike: a word that may be left out ("Catholic"). */
 const ALIKE = 1;
+/** Words for schools that are not a district's, or not all of its schools. */
+const OTHER_SCHOOLS = new Set(['catholic', 'parochial', 'charter', 'magnet', 'preschool']);
+/** Kinds of districts that stand beside each other: "Quenby City" is not Quenby County. */
+const KINDS = new Set(
+  'unified independent consolidated city county parish local village township union'.split(' '),
+);
+/** Where a district that is a county is listed without the word: "Quenby", "Quenby 01". */
+const COUNTIES_UNSAID = new Set(['FL', 'NV', 'SC', 'UT']);
+/** With no state said, a town is meant that has so many times the schools of each other of its name. */
+const TOWN_TIMES = 30;
+/** The cost of a town that is said between a district's name and "schools": it may be the name itself. */
+const TOWN_BETWEEN = 2;
 /** Words that may be mistyped, and what each is tried as. A shorter word is too like others. */
 const MISTYPED_WORDS = 4;
 const MISTYPED_LEAST = 5;
@@ -120,6 +133,8 @@ export interface Match {
   readonly cost: number;
   /** It is listed by its campus, or as a part of the school, and that was not said. */
   readonly part: boolean;
+  /** A district that fits only by a town of its schools, which `entry` then has as its city. */
+  readonly byTown: boolean;
 }
 
 export interface Finding {
@@ -246,8 +261,14 @@ async function weigh(
     for (const line of group) {
       if (n > 0 && ++weighed > most) return;
       search.work -= WEIGHING;
-      const entry = entryOf(line.slice(2), line.slice(0, 2));
-      let cost = isAll(said, entry) ? 0 : costOf(said, entry);
+      let entry = entryOf(line.slice(2), line.slice(0, 2));
+      let cost = costAt(said, entry);
+      let byTown = false;
+      if (cost === null && entry.towns !== '') {
+        const there = inTown(said, entry, unsaid);
+        byTown = there !== null;
+        if (there !== null) ({ entry, cost } = there);
+      }
       let part = false;
       if (n === 0 && (cost === null || cost >= CLOSE)) {
         const whole = wholeOf(entry);
@@ -259,7 +280,7 @@ async function weigh(
       best = Math.min(best, cost);
       const known = into.get(entry.id);
       if (known === undefined || known.cost > cost + more)
-        into.set(entry.id, { entry, cost: cost + more, part });
+        into.set(entry.id, { entry, cost: cost + more, part, byTown });
     }
   }
 }
@@ -286,6 +307,65 @@ const isAll = (said: Said, entry: Entry): boolean =>
   isWhole(said, entry.name, entry) &&
   (tokenize(entry.name).at(-1) === said.words.at(-1) ||
     said.states.every(({ to, code }) => code === entry.state || to < said.core.length));
+
+/** How far a text is from one school or district, or null where it is another one. */
+const costAt = (said: Said, entry: Entry): number | null =>
+  isAll(said, entry) ? 0 : costOf(said, entry);
+
+/**
+ * A district with the town of its schools that a text says as its city, and how far the text is from
+ * that, or null where it says none of its towns. All words of the town must be said: West Quenby is
+ * not Quenby.
+ */
+function inTown(said: Said, entry: Entry, unsaid: ReturnType<typeof unsaidIn>) {
+  let best: { entry: Entry; cost: number } | null = null;
+  for (const town of entry.towns.split(',')) {
+    if (unsaid(town, '') > 0) continue;
+    const there = { ...entry, city: town.split(' ') };
+    let cost = costAt(said, there);
+    if (cost === null || isAnother(said, there)) continue;
+    if (isBetween(said, there)) cost += TOWN_BETWEEN;
+    if (best === null || cost < best.cost) best = { entry: there, cost };
+  }
+  return best;
+}
+
+/** The word after the town of `entry` in a text, as it is read; none where it is the state ("CO"). */
+function afterTown({ words }: Said, { city }: Entry): string {
+  const keys = words.map((word) => keyOf(readAs(word).core[0] ?? word));
+  const next = words[keys.lastIndexOf(city.at(-1)!) + 1] ?? '';
+  return stateNamed(next) === null ? (readAs(next).core[0] ?? next) : '';
+}
+
+/**
+ * Whether a text that fits a district by its town says a word of another one, or of a school.
+ *   - "Quenby County Catholic schools" are not the district's, and "Quenby Schools 180 Program" is one.
+ *   - "Quenby City schools, Wrenwood" is not Quenby County.
+ *   - A town and then a kind name another one too: "Quenby Wrenwood ISD" is Wrenwood ISD, of which a
+ *     school can stand in Quenby.
+ */
+function isAnother(said: Said, entry: Entry): boolean {
+  if (KINDS.has(afterTown(said, entry))) return true;
+  const own = [...entry.core, ...entry.soft];
+  const words = [...said.core, ...said.soft];
+  const more = words.filter((word) => !own.includes(word) && !entry.city.includes(keyOf(word)));
+  if (more.some((word) => OTHER_SCHOOLS.has(word) || (!said.district && /^\d/u.test(word))))
+    return true;
+  const isUnsaid = own.some((word) => KINDS.has(word) && !words.includes(word));
+  return more.some(
+    (word) =>
+      KINDS.has(word) &&
+      // A school that is a district by itself has no kind.
+      (isUnsaid || entry.levels !== '' || (word === 'county' && !COUNTIES_UNSAID.has(entry.state))),
+  );
+}
+
+/**
+ * Whether "schools" stands right after the town and not after the name: "Quenby Wrenwood schools" can
+ * be those of Quenby in Wrenwood, and of Wrenwood in Quenby.
+ */
+const isBetween = (said: Said, entry: Entry): boolean =>
+  /^(?:public|schools?|district)$/u.test(afterTown(said, entry));
 
 /** Whether a text says the town of `entry`, beside its name. */
 function saysTown(said: Said, { core, city }: Entry): boolean {
@@ -335,6 +415,23 @@ const isNamedSo = (said: Said, { isDistrict, core, soft }: Entry): boolean =>
     (word) => word === 'public' || core.includes(word) || soft.includes(word),
   );
 
+/**
+ * Whether a school is meant rather than a district that fits only by a town: it is called just what
+ * was said (a school that is a district by itself, "Quenby Academy"), or it fits better and the text
+ * has no word of the district's kind.
+ */
+function isBefore(school: Match, { cost, entry }: Match, said: Said): boolean {
+  const isKindSaid = [...said.core, ...said.soft].some((word) => entry.soft.includes(word));
+  if (school.cost < cost && !isKindSaid) return true;
+  const own = readName(school.entry.name, true);
+  const isSame = own.levels === said.levels && own.core.join(' ') === entry.core.join(' ');
+  return (
+    (own.schools || !said.schools) &&
+    (own.district || !said.district) &&
+    (isSame || isAll(said, school.entry))
+  );
+}
+
 /** What was found, best first, and how sure it is. */
 function sorted(name: string, said: Said, state: string | null, found: readonly Match[]): Finding {
   const districtFirst = said.levels === '' && !said.school;
@@ -350,14 +447,22 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
       (a.entry.state < b.entry.state ? -1 : a.entry.state > b.entry.state ? 1 : 0) ||
       a.entry.position - b.entry.position,
   );
-  const best = order[0]!.cost;
+  const least = order[0]!.cost;
   // Most say "public schools", whatever the district is called.
   const isPublic = said.schools && said.soft.includes('public');
-  const isNear = ({ cost, entry }: Match): boolean =>
-    cost <= best + ALIKE + Number(isPublic && isNamedSo(said, entry));
-  const near = order.filter(isNear);
-  order = [...near, ...order.filter((match) => !isNear(match))];
-  let alike = near.length;
+  const isBehind = (match: Match): boolean =>
+    match.byTown &&
+    found.some(
+      (other) =>
+        !other.entry.isDistrict && other.cost <= least + ALIKE && isBefore(other, match, said),
+    );
+  const best = order.find((match) => !isBehind(match))!.cost;
+  const isNear = (match: Match): boolean =>
+    match.cost <= best + ALIKE + Number(isPublic && isNamedSo(said, match.entry)) &&
+    !isBehind(match);
+  const fits = order.filter(isNear);
+  order = [...fits, ...order.filter((match) => !isNear(match))];
+  let alike = fits.length;
   const parts = order.slice(0, alike).filter(({ part }) => part);
   const plain = parts.length === 0 ? [] : order.slice(0, alike).filter(({ part }) => !part);
   // Or it says a campus itself.
@@ -373,7 +478,14 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
   // "Los Angeles Unified" is that district, and none of the schools that have its words too. But
   // "Two Rivers City" is as well the one of another state that is listed as "Two Rivers City 33".
   if (saysDistrict(said)) {
-    const isMeant = new Set(order.filter(({ entry }) => isAll(said, entry)));
+    const isMeant = new Set(
+      order.filter(
+        (match) =>
+          isAll(said, match.entry) &&
+          !(match.byTown && isBetween(said, match.entry)) &&
+          !isBehind(match),
+      ),
+    );
     if ([...isMeant].some(({ entry }) => entry.isDistrict)) {
       const there = new Set([...isMeant].map(({ entry }) => entry.state));
       for (const match of order.slice(0, alike))
@@ -667,7 +779,7 @@ async function under(file: string, short: string, search: Search, state: string 
   return entries;
 }
 
-const matched = (entry: Entry): Match => ({ entry, cost: 0, part: false });
+const matched = (entry: Entry): Match => ({ entry, cost: 0, part: false, byTown: false });
 const isSure = ({ match }: Finding): boolean => match === 'one' || match === 'several';
 const alikeOf = ({ found, alike }: Finding): readonly Match[] => found.slice(0, alike);
 const several = (name: string, found: readonly Match[]): Finding => ({
@@ -842,6 +954,31 @@ async function isOtherTown(name: string, entry: Entry, search: Search): Promise<
 }
 
 /**
+ * Of several districts that fit by a town of one name, each in another state, the one whose town is by
+ * far the biggest (TOWN_TIMES). All of them where none is, or where a state was said.
+ */
+async function inBigTown(name: string, found: Finding, search: Search): Promise<Finding> {
+  const alike = alikeOf(found);
+  const [{ entry: first }] = alike as [Match];
+  const town = first.city.join(' ');
+  if (!alike.every(({ byTown, entry }) => byTown && entry.city.join(' ') === town)) return found;
+  const { core, states } = readAs(name);
+  if (search.state !== null || states.length > 0) return found;
+  const key = townKey(core.filter((word) => first.city.includes(keyOf(word))));
+  const inState = schoolsInTowns((await search.read(shortFile(key))) ?? '', key);
+  const schoolsBeside = ({ entry }: Match): number => inState.get(entry.state) ?? Infinity;
+  const [most] = [...alike].sort((a, b) => schoolsBeside(b) - schoolsBeside(a));
+  const kept = alike.filter(
+    (match) =>
+      match.entry.state === most!.entry.state ||
+      schoolsBeside(match) * TOWN_TIMES > schoolsBeside(most!),
+  );
+  if (kept.length === alike.length) return found;
+  const others = found.found.filter((match) => !kept.includes(match));
+  return { ...found, ...several(name, kept), found: [...kept, ...others] };
+}
+
+/**
  * Whether a text says a state and then one word of the name of `entry`, and no town: "Ohio Valley High"
  * is hardly Valley High in Ohio. Two letters are nothing else than the state.
  */
@@ -874,7 +1011,7 @@ async function doubted(found: Finding, search: Search): Promise<Finding> {
     return nothing(name);
   if (alikeOf(found).every((each) => saysStateFirst(said, each.entry)))
     return { ...found, match: 'close' };
-  if (match !== 'one') return found;
+  if (match !== 'one') return inBigTown(name, found, search);
   return isOfMany(name) || (await isOtherTown(name, entry, search)) ? nothing(null) : found;
 }
 
