@@ -1,4 +1,5 @@
-// Few lights, seen from far out (State/GlowFew.swift): what each is told of the others, and what the app makes of it at a zoom.
+// Few lights, seen from far out (State/GlowFew.swift): what each is told of the others, and what the app makes of it at a zoom by
+// night. By day they are drops of the same water as all others (GlowWaterTests.swift).
 // The tour's own storm is such a day: 291 made-up lights in four parts of the country (Fixtures/tour/tour-map-lights.json). What
 // it looks like is in ios/README.md; here are the rules, and that a storm of thousands has none of them.
 
@@ -18,7 +19,8 @@ final class GlowFewTests: XCTestCase {
                 let site = frame(zoom, look, calm: 0)
                 XCTAssertTrue(site.lift.gain == 1 && site.lift.knee == 1)
                 let few = frame(zoom, look, calm: 1)
-                let isOver = zoom >= (look == .dark ? 6.5 : 8.6)
+                // By day the water needs no help for few.
+                let isOver = look == .pale || zoom >= 6.5
                 XCTAssertEqual(few.few.share == SIMD4<Float>(0, 0, 0, 0), isOver, "\(look) \(zoom)")
                 if isOver {
                     XCTAssertTrue(few.lift.gain == 1 && few.lift.knee == 1)
@@ -316,7 +318,7 @@ final class GlowFewTests: XCTestCase {
         XCTAssertEqual(GlowFewness.calm(2000), 0)
     }
 
-    /// The day this was made for: each of the lights has a heart by night, and by day all of a group are one size and one strength.
+    /// The day this was made for: each of the lights has a heart by night, and what it is told of its group is the same all over it.
     func testTheToursDayWithFewClosings() throws {
         let input = try XCTUnwrap(MapLiveInput.decode(read: try FixtureFile.json("tour/tour-map-lights.json")))
         let sheet = lit(mapLive(input).lights.flatMap { $0.places })
@@ -326,21 +328,15 @@ final class GlowFewTests: XCTestCase {
         let strong = sheet.few.map { 1 + Double(frame(2.3, .dark, calm: 1).few.share.x) * Double($0.y) }.sorted()
         XCTAssertGreaterThan(strong[29], 3, "nine of ten shine more than three times a lone school's light")
         XCTAssertLessThanOrEqual(strong[290], 6)
-        // By day each is a dot and nothing else.
+        // By day each is water like any other, seen from far out as a bead or a small pool of its own.
         for zoom in [2.0, 2.3, 2.7, 3, 4, 5] {
-            let day = frame(zoom, .pale, calm: 1).few
-            XCTAssertEqual(day.share, SIMD4(0, 1, 1, 1))
-            XCTAssertLessThanOrEqual(day.turn.y, 1)
-            XCTAssertLessThanOrEqual(day.turn.w, 1)
+            XCTAssertEqual(frame(zoom, .pale, calm: 1).few.share, .zero)
+            XCTAssertEqual(frame(zoom, .pale, calm: 1).water, frame(zoom, .pale, calm: 0).water)
         }
         let grouped = sheet.few.filter { $0.z == 1 }
         XCTAssertGreaterThan(grouped.count, 270)
         let tones = grouped.map { $0.w }
         XCTAssertLessThan(try XCTUnwrap(tones.max()) - (try XCTUnwrap(tones.min())), 0.13, "one strength")
-        // Over the greens of the chances none is pale.
-        XCTAssertEqual(GlowFrame(view(3), look: GlowLook(.pale, .lights, overChances: true)).few.dot.y, 1)
-        XCTAssertEqual(frame(3, .pale, calm: 1).few.dot.y, 0)
-        XCTAssertTrue(frame(3, .pale, calm: 1).fewRims.dot.w == 1 && frame(3, .pale, calm: 1).few.dot.w == 0)
     }
 
     /// Closings come in one by one, from the first to the thousandth, looked at in a hundred places on the way: no light already
@@ -380,29 +376,12 @@ final class GlowFewTests: XCTestCase {
                 for step in 1...600 {
                     let now = frame(2 + Double(step) / 100, look, calm: calm)
                     let whole = Double(max(frame(2, look, calm: calm).few.share.x, 1))
-                    for (one, other) in [(last.few.share.x, now.few.share.x), (last.few.share.y, now.few.share.y), (last.few.share.z, now.few.share.z), (last.few.share.w, now.few.share.w), (last.few.dot.x, now.few.dot.x), (last.few.dot.z, now.few.dot.z)] {
-                        XCTAssertLessThan(abs(Double(one - other)) / whole, 0.02)
-                    }
+                    XCTAssertLessThan(abs(Double(last.few.share.x - now.few.share.x)) / whole, 0.02)
                     XCTAssertEqual(now.lift.knee, last.lift.knee, accuracy: 0.05)
                     last = now
                 }
             }
         }
-    }
-
-    /// By day a dot is solid until it is as small as the light's own point, and only then gives way to it: a dot that goes pale
-    /// while it is bigger is a ring with a speck in it. And it goes where there is light all round, not for one neighbor.
-    func testADotStaysSolidUntilTheLightsOwnPointTakesItsPlace() {
-        for zoom in stride(from: 2.0, through: 18, by: 0.05) {
-            let day = frame(zoom, .pale, calm: 1).few
-            if day.share.w < 1 {
-                XCTAssertEqual(day.dot.z, frame(18, .pale, calm: 1).few.dot.z, "\(zoom)")
-            } else {
-                XCTAssertLessThan(zoom, 8.01)
-            }
-            XCTAssertTrue(day.kept.x > 1 && day.kept.y > day.kept.x)
-        }
-        XCTAssertLessThan(frame(18, .pale, calm: 1).few.dot.z, 0.6)
     }
 
     /// One more light never counts for more than one, and none beyond the reach counts.

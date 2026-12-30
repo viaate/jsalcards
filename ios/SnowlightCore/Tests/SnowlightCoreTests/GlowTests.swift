@@ -176,26 +176,6 @@ final class GlowTests: XCTestCase {
         XCTAssertEqual(sheet.bounds, SIMD4(0, 0, 1, 1), accuracy: 0.002)
     }
 
-    /// A storm's schools have company up to its edge, so that a mark there is pale; one alone has none, nor has a whole town.
-    func testCompanyIsWhatIsLitRoundTheTown() {
-        func company(_ places: [MapPlace]) -> [Float] {
-            let sheet = GlowSheet(.lights, [MapLive.Drawn(light: 0, near: 0, places: places, schools: Array(places.indices))], known: nil, now: 0)
-            return (0..<sheet.count).map { sheet.packed[2 * $0 + 1].z }
-        }
-        func field(_ across: Int, _ apart: Double) -> [MapPlace] {
-            return (0..<across * across).map { (at: Int) -> MapPlace in
-                let (north, east) = at.quotientAndRemainder(dividingBy: across)
-                return MapPlace(lat: 41 + Double(north) * apart, lon: -100 + Double(east) * apart)
-            }
-        }
-        XCTAssertEqual(company(field(1, 0)), [0])
-        XCTAssertEqual(company(field(6, 0.02)), [Float](repeating: 0, count: 36), "a town closed alone is found by itself")
-        XCTAssertEqual(company(field(10, 0.5)), [Float](repeating: 1, count: 100), "a storm is one up to its corners")
-        let two = company([MapPlace(lat: 41, lon: -100), MapPlace(lat: 41, lon: -99)])
-        XCTAssertEqual(two, [two[0], two[0]])
-        XCTAssertTrue(two[0] > 0 && two[0] < 0.25, "one more school an hour away is no storm")
-    }
-
     /// At street level a light stands within a hundredth of a pixel of its place, though a shader counts with 24 bits.
     func testALightStandsStillAtStreetLevel() {
         let center = MapPlace(lat: 44.97, lon: -93.26)
@@ -242,20 +222,17 @@ final class GlowTests: XCTestCase {
         XCTAssertTrue(GlowScene(map([]), after: second.lit, now: 1).sheets.isEmpty)
     }
 
-    /// What is the app's own: the chances' colors, one school alone by day, and the ground over a lit school's plain dot.
+    /// What is the app's own: the chances' colors, the water by day, and the ground over a lit school's plain dot.
     func testTheAppsOwn() throws {
         func frame(_ zoom: Double, _ look: MapLook, _ kind: GlowSheet.Kind = .lights) -> GlowFrame {
             return GlowFrame(GlowView(size: SIMD2(402, 874), ratio: 3, zoom: zoom, matrix: flat, center: MapPlace(lat: 40, lon: -90)), look: GlowLook(look, kind))
         }
-        // By night the site's light shows one school alone, and by day a small mark does, until the light itself is as big.
-        XCTAssertNil(frame(3, .dark).loneMarks)
-        XCTAssertEqual(try XCTUnwrap(frame(3, .pale).loneMarks).shape.y, 1)
-        let lone = try XCTUnwrap(frame(4, .pale).loneMarks)
-        XCTAssertEqual(lone.kind.x, 1)
-        XCTAssertEqual(lone.kind.y * 402, 2.9, accuracy: 0.001)
-        XCTAssertEqual(lone.kind.z * 874, 2.9, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(frame(7, .pale).loneMarks).shape.y, 0.6, accuracy: 0.001)
-        XCTAssertNil(frame(9, .pale).loneMarks)
+        // By day the lights are water at every zoom they are seen at (GlowWaterTests.swift), and by night the site's light.
+        for zoom in [2.3, 3, 4, 7, 9, 10.9] {
+            XCTAssertNotNil(frame(zoom, .pale).water)
+            XCTAssertNotNil(frame(zoom, .pale, .chances).water)
+            XCTAssertNil(frame(zoom, .dark).water)
+        }
         // The plain dots begin at zoom 5.
         XCTAssertNil(frame(4.9, .dark).covers)
         XCTAssertGreaterThan(try XCTUnwrap(frame(13, .dark).covers).shape.x, 3 * 3.1)
@@ -291,7 +268,8 @@ final class GlowTests: XCTestCase {
         XCTAssertEqual(MemoryLayout<GlowLaying>.size, 19 * 16)
         XCTAssertEqual(MemoryLayout<GlowMarks>.size, 7 * 16)
         XCTAssertEqual(MemoryLayout<GlowCover>.size, 2 * 16)
-        XCTAssertEqual(MemoryLayout<GlowFew>.size, 5 * 16)
+        XCTAssertEqual(MemoryLayout<GlowFew>.size, 16)
+        XCTAssertEqual(MemoryLayout<GlowWater>.size, 19 * 16)
     }
 
     // Reading the family ---------------------------------------------------------------------------------------------------------

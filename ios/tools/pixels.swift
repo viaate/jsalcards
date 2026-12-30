@@ -57,7 +57,9 @@
 //         map's ground beside it, at 62%, 55% (249.2, 480.7 pt), #000000 exact.
 //       - light-map-lights and dark-map-lights (R36): the lights of a made-up storm, the key,
 //         the pill and the buttons over the national view; one point, the core of the chosen
-//         school's marker, in the look's closed color.
+//         school's marker, in the look's closed color. By day also the water of the closed schools
+//         (State/GlowWater.swift) in the thick of a group, and the dry land between two groups.
+//       - light-map-chance: the same water in teal, deep where the chance is high and pale where it is low.
 //       - light-map-dots and dark-map-dots: a quiet day with every school of a made-up country on the map
 //         (Map/SchoolDots.swift), over the same view, where none is a dot: bare land in all of two boxes inside Colorado
 //         and Texas, clear of their borders; the ground of the Atlantic; and a state's line and the nation's.
@@ -241,6 +243,10 @@ enum Wanted {
     static let mapBgDark = Shade(red: 0x00, green: 0x00, blue: 0x00)
     /// The light map's land at the national view: light.json's `us-land`.
     static let mapLandLight = Shade(red: 0xee, green: 0xf0, blue: 0xf2)
+    /// The water of the white map (State/GlowWater.swift), as deep as it is at the points that ask for it.
+    static let waterClosed = Shade(red: 0x27, green: 0x77, blue: 0xb7)
+    static let waterHighChance = Shade(red: 0x16, green: 0x75, blue: 0x69)
+    static let waterLowChance = Shade(red: 0x9c, green: 0xdb, blue: 0xd2)
     /// The closed marker's core: `closed` by day (CSS:234), #7fd4ff at night (CSS:230).
     static let markerLight = Shade(red: 0x1d, green: 0x9b, blue: 0xe6)
     static let markerDark = Shade(red: 0x7f, green: 0xd4, blue: 0xff)
@@ -1635,6 +1641,17 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
         // closed color of the look (Tokens.swift `closed`).
         let closed = picture == "light-map-lights" ? Wanted.markerLight : Wanted.markerDark
         points.append(NamedPoint(x: 70, y: 45, expect: .near(closed, 12), what: "the chosen school's marker, its core in the closed color " + closed.hex, judged: placesMeasuredHere))
+    }
+    if picture == "light-map-lights" || picture == "light-map-chance" {
+        // By day the lights are water, and these are its colors at those places as the app's own shader has them for the fixture's
+        // schools (drawn on Linux, the same as on the Mac to 1). Round the deep ones, two pixels every way, the water changes by 3 at
+        // most; the pale one is a small drop's middle, where it changes by 5 a pixel. No line of the map is there.
+        let water = picture == "light-map-lights" ? [(x: 78, y: 50, color: Wanted.waterClosed, what: "the water in the thick of a group of closed schools, ")]
+            : [(x: 67, y: 44, color: Wanted.waterHighChance, what: "the water where the chance is high, "), (x: 82, y: 45, color: Wanted.waterLowChance, what: "the water where it is low, ")]
+        for place in water {
+            points.append(NamedPoint(x: place.x, y: place.y, expect: .near(place.color, 8), what: place.what + place.color.hex, judged: placesMeasuredHere))
+        }
+        points.append(NamedPoint(x: 60, y: 47, expect: .near(Wanted.mapLandLight, 2), what: "dry land between two groups " + Wanted.mapLandLight.hex, judged: placesMeasuredHere))
     }
     if picture == "light-map-dots" || picture == "dark-map-dots" {
         // Colorado lies from x 27% to 39% and y 46% to 50% in the home view above, and the box in Texas from Dallas to

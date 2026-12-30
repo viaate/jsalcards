@@ -12,8 +12,13 @@ extension UIColor {
     /// A token as a color that follows the look: its light value in the light look, its
     /// dark value in the dark look.
     static func token(_ token: Token) -> UIColor {
-        let light = UIColor.fixed(Tokens.color(token, in: .light))
-        let dark = UIColor.fixed(Tokens.color(token, in: .dark))
+        UIColor.pair(Tokens.pair(token))
+    }
+
+    /// Two values of which each look has its own.
+    static func pair(_ pair: TokenPair) -> UIColor {
+        let light = UIColor.fixed(pair.light)
+        let dark = UIColor.fixed(pair.dark)
         return UIColor { traits in
             traits.userInterfaceStyle == .dark ? dark : light
         }
@@ -40,6 +45,10 @@ extension Color {
     /// A token as a color that follows the look.
     static func token(_ token: Token) -> Color {
         Color(uiColor: UIColor.token(token))
+    }
+
+    static func pair(_ pair: TokenPair) -> Color {
+        Color(uiColor: UIColor.pair(pair))
     }
 
     /// A token's value in one look, whatever look the app is in. For the appearance
