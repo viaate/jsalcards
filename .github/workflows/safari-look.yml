@@ -1,0 +1,62 @@
+# One look at the school pages in Safari, on a branch of its own. It reports in its log and ends green.
+name: safari-look
+on:
+  push:
+    branches: ['side/one-all-safari']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      GITHUB_PAGES: 'true'
+      VITE_API_ROOT: https://snowlight-api.claudette-speaking.workers.dev/
+      VITE_GITHUB_REPO: viaate/jsalcards
+      VITE_SNOWLIGHT_LIVE_ROOT: https://viaate.github.io/snowlight-live/v1/
+      VITE_SNOWLIGHT_LIVE_FALLBACK: https://status.snowlightmap.com/api/live/v1/
+      VITE_WAITLIST_CONFIRM: 'off'
+      NODE_OPTIONS: --max-old-space-size=5000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd web && npm ci --prefer-offline --no-audit --no-fund
+      - run: cd web && python3 ../.look/getdata.py && node scripts/fetch-live.mjs --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live
+      - run: cd web && npx vite build --base=/ --outDir "$RUNNER_TEMP/site" --emptyOutDir | tail -5
+      - name: serve
+        run: |
+          nohup python3 .look/serve.py "$RUNNER_TEMP/site" 4555 > /dev/null 2>&1 &
+          sleep 3; curl -sI http://localhost:4555/schools/al/lynn-high-school-010358001359/ | head -3
+      - name: the iPhone's own Safari
+        continue-on-error: true
+        run: |
+          mkdir -p look
+          xcrun simctl list runtimes | tail -5
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
+          for D in "iPhone 17" "iPhone SE (3rd generation)"; do
+            N=$(echo "$D" | tr -dc 'A-Za-z0-9')
+            U=$(xcrun simctl create "$N" "$D" "$RT") || continue
+            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
+            open_ () { xcrun simctl openurl "$U" "$2"; for t in 6 20; do sleep $t; xcrun simctl io "$U" screenshot "look/sim-$N-$1-$t.png" > /dev/null 2>&1; done; }
+            open_ warm http://localhost:4555/about/
+            open_ school http://localhost:4555/schools/al/lynn-high-school-010358001359/
+            open_ district http://localhost:4555/districts/ar/armorel-school-district-0502550/
+            open_ again http://localhost:4555/schools/al/lynn-high-school-010358001359/
+            open_ oldlink "http://localhost:4555/?school=010358001359"
+            open_ state http://localhost:4555/schools/al/
+            xcrun simctl shutdown "$U"
+          done
+      - name: the engines of Safari and Firefox
+        continue-on-error: true
+        run: |
+          (cd web && npx playwright install webkit firefox > /dev/null)
+          node .look/safari-look.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-look
+          path: look
+          retention-days: 7
