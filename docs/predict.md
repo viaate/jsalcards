@@ -3341,8 +3341,10 @@ Under the chance, in this order, each line only where its case is there (`chance
    their own number, and not beside a snow alert.
 
 The one row of the sum says that the rarer such cold is there, the higher the day starts, or, where it starts
-at 1%, that no day starts lower. It never says that the chance is low. A value the page does not know leaves the whole reason out and keeps the
-number. The page How Snowlight guesses has one paragraph on such mornings while the switch is on, read from
+at 1%, that no day starts lower. With no advisory it adds "With no cold weather advisory out for 7 AM Tuesday,
+it starts much lower.": of that morning alone, as one may be out right now for today, or start at 10 AM on the
+day itself. It never says that the chance is low. A value the page does not know leaves the whole reason out
+and keeps the number. The page How Snowlight guesses has one paragraph on such mornings while the switch is on, read from
 `config/predict.yaml` when the site is built (`web/tools/cold-morning-switch.ts`); its two numbers, 62% and
 11%, are held to that file by a test. The post page never calls such a chance a snow day.
 

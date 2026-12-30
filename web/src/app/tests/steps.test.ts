@@ -3410,7 +3410,7 @@ describe('a very cold morning with no cold warning out', () => {
         number: '11%',
         points: 11,
         title: 'A very cold morning',
-        text: 'The rarer such cold is here, the higher this day starts. With no cold weather advisory out, it starts much lower.',
+        text: 'The rarer such cold is here, the higher this day starts. With no cold weather advisory out for 7 AM Thursday, it starts much lower.',
         parts: null,
       },
     ]);

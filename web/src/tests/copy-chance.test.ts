@@ -147,8 +147,8 @@ function coldMorningForms(day: string): string[] {
     const plainly = { beside: null, other: false, rose: false, was: null };
     out.push(
       headline.coldMorning(day, cold, plainly),
-      row.coldMorning(cold, 11),
-      row.coldMorning(cold, 1),
+      row.coldMorning(day, cold, 11),
+      row.coldMorning(day, cold, 1),
     );
     out.push(
       headline.coldMorning(day, cold, { ...plainly, other: true }),
@@ -1084,7 +1084,7 @@ describe('a very cold morning with no cold warning out (docs/predict.md, "A very
     expect(say(snow, { was: 'Tuesday' })).toMatch(
       /^A winter storm warning was out for Tuesday\. It is over now\. But the cold sets this chance\. It will feel/u,
     );
-    expect(row.coldMorning({ ...cold, ...snow }, 56)).toBe(
+    expect(row.coldMorning('2027-01-12', { ...cold, ...snow }, 56)).toBe(
       'The rarer such cold is here, the higher this day starts. A winter storm warning would start lower.',
     );
   });
@@ -1095,14 +1095,20 @@ describe('a very cold morning with no cold warning out (docs/predict.md, "A very
   });
 
   it('says in the start’s row what makes it higher or lower', () => {
-    expect(row.coldMorning(cold, 11)).toBe(
-      'The rarer such cold is here, the higher this day starts. With no cold weather advisory out, it starts much lower.',
-    );
-    expect(row.coldMorning({ ...cold, out: 'advisory', open: 1 }, 34)).toBe(
+    // One may be out until noon today, or start at 10 AM on the day itself: none is for 7 AM.
+    for (const [day, name] of [
+      ['2027-01-12', 'Tuesday'],
+      ['2027-01-14', 'Thursday'],
+    ] as const) {
+      expect(row.coldMorning(day, cold, 11)).toBe(
+        `The rarer such cold is here, the higher this day starts. With no cold weather advisory out for 7 AM ${name}, it starts much lower.`,
+      );
+    }
+    expect(row.coldMorning('2027-01-12', { ...cold, out: 'advisory', open: 1 }, 34)).toBe(
       'The rarer such cold is here, the higher this day starts. School was open in such cold just before. That lowers it too.',
     );
     // North Dakota's rarest cold, and any place's most usual one.
-    expect(row.coldMorning({ ...cold, own: true, out: 'advisory' }, 1)).toBe(
+    expect(row.coldMorning('2027-01-12', { ...cold, own: true, out: 'advisory' }, 1)).toBe(
       'No day starts lower than this.',
     );
   });

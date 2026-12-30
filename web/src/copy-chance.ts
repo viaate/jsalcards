@@ -2600,15 +2600,16 @@ const row = {
   },
   /** The start of a very cold morning with no cold warning out: how it follows the cold, what the
    * snow alert beside it would do, and what lowers it. One that starts as low as any day does
-   * (North Dakota's own number, and cold that a place gets often) says only that. */
-  coldMorning: (cold: ColdMorningInput, points: number): string => {
+   * (North Dakota's own number, and cold that a place gets often) says only that. None out is said
+   * of the morning alone: one may be out right now for today, or start later on the day. */
+  coldMorning: (day: string, cold: ColdMorningInput, points: number): string => {
     if (points <= 1) return 'No day starts lower than this.';
     const named = cold.alert ?? cold.weather ?? null;
     return [
       'The rarer such cold is here, the higher this day starts.',
       ...(named === null ? [] : [`${anAlert(alertOf(named))} would start lower.`]),
       ...(cold.out === null && named === null
-        ? ['With no cold weather advisory out, it starts much lower.']
+        ? [`With no cold weather advisory out for 7 AM ${weekday(day)}, it starts much lower.`]
         : []),
       ...(cold.open === null
         ? []
