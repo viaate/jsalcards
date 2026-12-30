@@ -1,5 +1,23 @@
 # My School and the map become one screen (Dec 27, changed 22:45Z)
 
+**05:30Z Dec 30: the white map as water is on `side/onescreen`, commit d17d5a8182621b16daf91d590126c41531359785. Build it, test it and measure it at your next quiet moment, tonight if you can; NOTHING goes on a phone until a later note here says so.**
+- It is 3df3728f plus: by day the closed schools run together like water, deep in the heart of a storm, one round drop for a school alone; tomorrow's chances the same in teal. By night the map is the same to the last bit. GitHub's Macs were green with it
+  (core tests, UI tests, pictures). New files: SnowlightCore/State/GlowWater.swift and its tests; changed: GlowPainter, GlowFrame, GlowPoints, MapGlow, MapControls, Colors, glow.msl, numbers.msl.
+- Do, in this order: the core tests (1234 in all), the Debug build, the UI tests that touch the map and the taps, then `ios/project-widget.yml` in Release without signing.
+- Then the speed, with nothing else running, about 7 minutes. It is the one open question: on GitHub's Mac the biggest storm by day took up to 1.6 times as long to draw as before.
+```sh
+cd ~/snowlight && git fetch origin side/water side/onescreen
+git worktree add --detach .cache/water-speed 829a74ea29629becef1d0ba12549c958cd1c2214
+cd .cache/water-speed && git worktree add --detach was 3df3728fa0957ee3100f9cb299726129650949d1
+sed -i '' '/downloadComponent/d' proof/water/run.sh      # that part is not needed here and would download something
+export RUNNER_TEMP="$PWD/tmp" && mkdir -p tmp && bash proof/water/run.sh > said.log 2>&1; tail -5 said.log
+grep -E " storm .* day whole " out/times.txt
+```
+  Tell the main chat the storm's times of `was` and `now` at each zoom (the middle of the four rounds), and the line about the black map. A NOT BUILT or an error: its own words. Afterwards remove both worktrees.
+- Four pictures in a private page as before: the made-up storm by day (`-tour.lights storm`), the whole country and closer, tomorrow's chances by day, and the storm by night.
+- Tell the main chat in a few lines: built or the error's own words, how many tests passed, what failed, the times.
+- Have the install of THIS commit ready for both phones, card and widgets in it. If it does not build, keep 3df3728f ready instead and say so. The word for it comes here.
+
 **12:50Z Dec 29: your report on d8903d3e is read, thank you: everything passed. One small addition is on `side/onescreen`, commit 3df3728fa0957ee3100f9cb299726129650949d1. Build it and test it at your next quiet moment; NOTHING goes on a phone until a later note here says so.**
 - It is d8903d3e plus three commits that touch only tomorrow's chances by night, when few places have one: a high chance is now clear teal and the brightest, no longer a gray patch. Closings, and everything by day, are as they were.
   Changed: GlowFew.swift, GlowFrame.swift, GlowPoints.swift, glow.msl (`deep`, `toned`, `hidden`) and one line in GlowPainter.swift (about line 310). No Mac has built these lines yet: yours is the first.
