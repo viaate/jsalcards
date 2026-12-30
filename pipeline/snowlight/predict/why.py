@@ -32,10 +32,12 @@ ice, cold extreme cold, tropical a hurricane, none nothing.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Final, Literal, cast
 
 from snowlight.predict.artifact import RecordDay
+from snowlight.predict.cold_morning import Morning
 from snowlight.predict.cold_start import ColdDay
 from snowlight.predict.exposure import CLASS_OF_WEATHER
 from snowlight.predict.pool import SCOPES, Scope
@@ -48,6 +50,7 @@ from snowlight.schemas.predictions import (
     AlertRecordState,
     Base,
     ClassBase,
+    ColdMorningBase,
     ColdStartBase,
     CountedWeather,
     DayAfterBase,
@@ -325,6 +328,11 @@ def class_base(  # noqa: PLR0913 - the day, its chance and what its sentence say
     )
 
 
+type ColdWords = Literal["all", "feels", "none"]
+"""What a very cold morning's base says of the morning: how cold it feels and how often it gets
+that cold there, only the first, or neither (the private schools' shared table, where the full
+words overflow it)."""
+
 MAX_RUN: Final = 9
 """The most cold days in a row a cold start's base says (``ColdStartBase.run``)."""
 
@@ -342,6 +350,39 @@ def cold_start_base(day: Situation, p_no_school: float, cold: ColdDay) -> ColdSt
         felt=cold.felt,
         alert=alert,
         weather=None if alert is not None else WEATHER_NAME.get(day.weather),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ColdMorningSaid:
+    """A very cold morning with no warning as its base says it (:func:`cold_morning_base`)."""
+
+    morning: Morning
+    without: int | None = None
+    """What the day would have read without it, where no advisory is out (whole percent)."""
+    words: ColdWords = "all"
+    new: bool = False
+    """The advisory came out after the chance the day shows as its last."""
+
+
+def cold_morning_base(day: Situation, p_no_school: float, said: ColdMorningSaid) -> ColdMorningBase:
+    """The base of a very cold morning with no cold warning out (:mod:`snowlight.predict.
+    cold_morning`), named by the snow alert that is out for the day where one is: that day says
+    nothing of its advisory, of whose number it is or of the mornings before, for room."""
+    one = said.morning
+    alert = ALERT_KIND.get(day.weather)
+    named = day.weather is not WeatherClass.NONE
+    return ColdMorningBase(
+        kind="cold_morning",
+        points=percent(p_no_school),
+        feels=None if said.words == "none" else max(one.feels, -99),
+        often=None if said.words != "all" or one.often is None else min(one.often, 99),
+        own=one.own and not named,
+        out=None if named else "new" if said.new else one.out,
+        open=None if named else one.back,
+        without=said.without,
+        alert=alert,
+        weather=WEATHER_NAME.get(day.weather) if named and alert is None else None,
     )
 
 
@@ -455,6 +496,7 @@ def why_for(  # noqa: PLR0913 - as base_for
     days_off: tuple[RecordState, DaysOffStorm] | None = None,
     by_high: tuple[int | None, bool] | None = None,
     cold: ColdDay | None = None,
+    morning: ColdMorningSaid | None = None,
 ) -> Why:
     """The base alone: it adds up to the chance exactly. With ``said_open`` (the chance the
     unit's word that school is on leaves, the floor), a ``said_open`` line takes the rest of
@@ -468,7 +510,8 @@ def why_for(  # noqa: PLR0913 - as base_for
     first school day after days off, and what was out over them (:func:`days_off_base`),
     ``by_high`` the forecast high a day right after a winter closing follows and whether its
     state starts lower (:func:`after_high_base`), ``cold`` where an extreme cold warning day starts
-    (:func:`cold_start_base`)."""
+    (:func:`cold_start_base`), ``morning`` a very cold one with no warning
+    (:func:`cold_morning_base`)."""
     base: Base = (
         class_base(
             situation if day is None else day, p_no_school, classed, of, usual, tropical=tropical
@@ -476,6 +519,8 @@ def why_for(  # noqa: PLR0913 - as base_for
         if classed is not None
         else cold_start_base(situation if day is None else day, p_no_school, cold)
         if cold is not None
+        else cold_morning_base(situation if day is None else day, p_no_school, morning)
+        if morning is not None
         else days_off_base(situation if day is None else day, p_no_school, *days_off)
         if days_off is not None
         else after_high_base(

@@ -3242,6 +3242,44 @@ school was open, which nothing shows of it.
 Any failure here leaves these mornings at the chance they have without the rule, and one of the
 advisories' part alone leaves them as with none out; the pass's log says so.
 
+### As served
+
+`serve.forecast_file` makes each day by every other rule first, then compares: the day is served from its
+very cold morning only where that gives more, in whole points (`serve._or_very_cold`). The two are never
+added, and no number ever falls. So a day with snow in the forecast, a snow alert's day, and the day after a
+closing each keep their own number wherever it is the greater. With a cold weather advisory out and both
+the same (1% where such cold is usual), a day with no reason of its own names the cold too, so the page can
+say that the advisory is out. The late start keeps its share of the days with school. A day with an extreme
+cold warning keeps its own rule, a day a school said it is open stays at 1%, and the chance the trial reads
+(`TrialReads`) knows nothing of these mornings.
+
+The why's base is a kind of its own, `cold_morning`:
+
+| Field | What it says |
+|---|---|
+| `points` | the chance |
+| `feels` | how cold it is forecast to feel at 7 AM, in whole degrees F |
+| `often` | on how many school mornings a winter it gets that cold there or colder, 0 for under half a morning; none above 0 F, where nobody counted, and below -24 F only the 0 |
+| `own` | the number is the state's own (Illinois, Ohio, Missouri, North Dakota) |
+| `out` | a cold weather advisory is out (`advisory`), came out since the chance the day shows as its last (`new`), or was out, is over and still counts (`over`) |
+| `open` | how many days before school was last held on a morning as cold as this one (at most 3 degrees warmer) or colder, by the district's own list |
+| `without` | what the day would read without the cold, where no advisory is out now: phones go by it |
+| `alert`, `weather` | a snow alert is out for the day too; it then says nothing of `own`, `out` and `open`, for room |
+
+An older page that does not know the kind shows the chance with no reason under it. An older pipeline reads
+such a file as none, so **the code goes out before the switch**: first everything with the switch off, then,
+once the forecast job runs on it (its log names the commit), the switch alone. On the way back turn the
+switch off; never put older code back while a file with such a day is up.
+
+**What the chance was.** "Up from" is said as on any other day where the weather moved it: colder air, an
+advisory that came out, a warning in its place. A day that moves onto such a start or off it shows no new
+one where the last file's pass did not know its feel, or was made with the rule off: that is a switch, a new
+version or a first read, not the weather.
+
+**Private schools** say what the district next door says. Their days share one table of at most 9,000
+outlooks: where it overflows they say it with no `often`, then with no `feels` either, before anything else
+is left out. `serve.possible_outlooks` counts these days without the two.
+
 ### How often a place gets such cold
 
 `data/predict/cold-mornings.json.gz` (89 KB, weather counts alone, no outcome) holds for 18,011 districts

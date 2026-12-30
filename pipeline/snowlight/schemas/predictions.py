@@ -781,6 +781,77 @@ class ColdStartBase(CompactModel):
         return self
 
 
+class ColdMorningBase(CompactModel):
+    """A day whose morning is forecast to feel very cold, with no extreme cold warning out
+    (``config/predict.yaml`` ``cold_morning``; docs/predict.md, "A very cold morning with no
+    warning"): its chance is about ``points`` in 100, from how rare such cold is there. With a
+    snow alert out for the day too, whose own chance is lower, it is named by the day's own
+    ``alert`` or ``weather``. A kind of its own, so a reader that does not know it shows the
+    chance with no words for it."""
+
+    kind: Literal["cold_morning"]
+    points: Percent
+    feels: Annotated[int, Field(ge=-99, le=20)] | None = Field(
+        default=None,
+        description=(
+            "How cold the morning is forecast to feel at 7 AM (whole degrees F; -99: that or"
+            " colder). Absent: left out for room (private schools)."
+        ),
+    )
+    often: Annotated[int, Field(ge=0, le=99)] | None = Field(
+        default=None,
+        description=(
+            "On how many school mornings a winter it is forecast to feel that cold there or"
+            " colder; 0: under half a morning. Absent: not counted at that feel, or left out for"
+            " room."
+        ),
+    )
+    own: bool = Field(
+        default=False, description="The number is the state's own, from its schools' records."
+    )
+    out: Literal["new", "advisory", "over"] | None = Field(
+        default=None,
+        description=(
+            "A cold weather advisory for the day. advisory: it is out. new: it is out, and it came"
+            " out since the chance of previous. over: it was out, is over, and still counts."
+            " Absent: none is out, or the day has an alert or a weather."
+        ),
+    )
+    open: Annotated[int, Field(ge=1, le=7)] | None = Field(
+        default=None,
+        description=(
+            "How many days before this one school was last held on a morning about as cold or"
+            " colder, by the district's own list. Absent: no such morning just before, or it is"
+            " not known, or the day has an alert or a weather."
+        ),
+    )
+    without: Percent | None = Field(
+        default=None,
+        description=(
+            "What the day's chance would be without the cold, which is what phones go by while no"
+            " cold weather advisory is out. Absent with an advisory out, and where it is 1% on a"
+            " day with no alert or weather."
+        ),
+    )
+    alert: AlertKind | None = None
+    weather: CountedWeather | None = None
+
+    @model_validator(mode="after")
+    def _one_name(self) -> Self:
+        if self.alert is not None and self.weather is not None:
+            raise ValueError("a cold morning names its day's alert or its weather, not both")
+        if self.weather == "cold":
+            raise ValueError("a cold warning day is not a cold morning with no warning")
+        named = self.alert is not None or self.weather is not None
+        if named and (self.out is not None or self.open is not None or self.own):
+            raise ValueError("a cold morning named by its snow alert says nothing else of its own")
+        if self.without is not None and self.out in {"new", "advisory"}:
+            raise ValueError("with an advisory out the day goes by its own chance")
+        if self.without is not None and self.without > self.points:
+            raise ValueError("a cold morning never lowers a chance")
+        return self
+
+
 class ClassBase(CompactModel):
     """A storm-class day (advisory-sane L3): districts like this one close or go remote on
     about ``points`` in 100 of the class's days, our level for the class (from priors corrected
@@ -854,6 +925,7 @@ type Base = Annotated[
     | PooledBase
     | ClassBase
     | ColdStartBase
+    | ColdMorningBase
     | StateRecordBase
     | DaysOffBase
     | AfterHighBase,

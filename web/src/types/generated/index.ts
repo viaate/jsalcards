@@ -1705,6 +1705,7 @@ export type Base =
   | PooledBase
   | ClassBase
   | ColdStartBase
+  | ColdMorningBase
   | StateRecordBase
   | DaysOffBase
   | AfterHighBase;
@@ -1754,6 +1755,51 @@ export interface ClassBase {
   readonly usual?: Percent | null;
   /** With no alert: the weather of the day, for a class with no one alert kind. */
   readonly weather?: CountedWeather | null;
+}
+
+/**
+ * A day whose morning is forecast to feel very cold, with no extreme cold warning out
+ * (``config/predict.yaml`` ``cold_morning``; docs/predict.md, "A very cold morning with no
+ * warning"): its chance is about ``points`` in 100, from how rare such cold is there. With a
+ * snow alert out for the day too, whose own chance is lower, it is named by the day's own
+ * ``alert`` or ``weather``. A kind of its own, so a reader that does not know it shows the
+ * chance with no words for it.
+ */
+export interface ColdMorningBase {
+  readonly kind: 'cold_morning';
+  readonly points: Percent;
+  readonly alert?: AlertKind | null;
+  /**
+   * How cold the morning is forecast to feel at 7 AM (whole degrees F; -99: that or colder).
+   * Absent: left out for room (private schools).
+   */
+  readonly feels?: number | null;
+  /**
+   * On how many school mornings a winter it is forecast to feel that cold there or colder; 0: under
+   * half a morning. Absent: not counted at that feel, or left out for room.
+   */
+  readonly often?: number | null;
+  /**
+   * How many days before this one school was last held on a morning about as cold or colder, by the
+   * district's own list. Absent: no such morning just before, or it is not known, or the day has an
+   * alert or a weather.
+   */
+  readonly open?: number | null;
+  /**
+   * A cold weather advisory for the day. advisory: it is out. new: it is out, and it came out since
+   * the chance of previous. over: it was out, is over, and still counts. Absent: none is out, or
+   * the day has an alert or a weather.
+   */
+  readonly out?: 'new' | 'advisory' | 'over' | null;
+  /** The number is the state's own, from its schools' records. */
+  readonly own?: boolean;
+  readonly weather?: CountedWeather | null;
+  /**
+   * What the day's chance would be without the cold, which is what phones go by while no cold
+   * weather advisory is out. Absent with an advisory out, and where it is 1% on a day with no alert
+   * or weather.
+   */
+  readonly without?: Percent | null;
 }
 
 /** It feels like ``feels_like`` at the bus stop that morning: it only adds points. */

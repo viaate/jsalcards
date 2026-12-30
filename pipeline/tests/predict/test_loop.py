@@ -32,6 +32,7 @@ from snowlight.schemas.predictions import (
     MAX_ZONES,
     AfterHighBase,
     AlertBase,
+    ColdMorningBase,
     DistrictForecast,
     Forecast,
     NightSnow,
@@ -601,6 +602,26 @@ def test_a_day_after_a_closing_by_its_forecast_high_is_no_longer_than_the_worst_
     day = worst.model_copy(update={"why": worst.why.model_copy(update={"base": longest})})
     assert b'"after_high"' in day.to_json_bytes()
     assert len(day.to_json_bytes()) <= len(worst.to_json_bytes())
+
+
+def test_a_very_cold_morning_is_no_longer_than_the_worst_case() -> None:
+    """Its longest days, in each of the forms it has: with no alert (its state's own number, an
+    advisory over, what the day would be without), and with the longest alert over, against the
+    pooled worst day the worst-case file is made of."""
+    at = datetime(2026, 1, 7, 1, 30, tzinfo=UTC)
+    worst = _worst_day(at, own=False)
+    assert worst.why is not None
+    forms: tuple[dict[str, Any], ...] = (
+        {"own": True, "out": "advisory", "open": 4},
+        {"own": True, "out": "over", "open": 4, "without": 50},
+        {"alert": LONGEST_ALERT, "without": 50},
+        {"weather": "lake_snow", "without": 50},
+    )
+    for form in forms:
+        longest = ColdMorningBase(kind="cold_morning", points=57, feels=-99, often=99, **form)
+        day = worst.model_copy(update={"why": worst.why.model_copy(update={"base": longest})})
+        assert b'"cold_morning"' in day.to_json_bytes()
+        assert len(day.to_json_bytes()) <= len(worst.to_json_bytes())
 
 
 @functools.cache

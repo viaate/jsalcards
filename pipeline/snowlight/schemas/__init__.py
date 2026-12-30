@@ -59,6 +59,7 @@ from snowlight.schemas.live import (
 )
 from snowlight.schemas.predictions import (
     ClassBase,
+    ColdMorningBase,
     ColdStartBase,
     DistrictForecast,
     Forecast,
@@ -81,6 +82,7 @@ __all__ = [
     "ClosingObservation",
     "ClosingsDay",
     "ClosingsFile",
+    "ColdMorningBase",
     "ColdStartBase",
     "ConflictError",
     "CoverageObservation",

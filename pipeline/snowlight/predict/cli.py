@@ -3185,6 +3185,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
                 alert_from=late,
                 watches=watches,
                 cold=cold_before,
+                mornings=mornings,
                 bare=bare,
             )
 

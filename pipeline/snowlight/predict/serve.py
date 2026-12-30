@@ -29,6 +29,7 @@ from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from enum import Enum
+from itertools import product
 from typing import Final, Protocol, cast
 from zoneinfo import ZoneInfo
 
@@ -70,6 +71,7 @@ from snowlight.predict.artifact import (
     Settings,
 )
 from snowlight.predict.calendar import forecast_days, is_school_day
+from snowlight.predict.cold_morning import NO_MORNINGS, Morning, Mornings, Out
 from snowlight.predict.cold_start import (
     NO_COLD,
     Before,
@@ -138,6 +140,8 @@ from snowlight.predict.why import (
     LATE_ALERT,
     WATCH_NAME,
     WEATHER_NAME,
+    ColdMorningSaid,
+    ColdWords,
     Of,
     Standing,
     percent,
@@ -156,6 +160,7 @@ from snowlight.schemas.predictions import (
     AlertFrom,
     AlertRecordState,
     ClassBase,
+    ColdMorningBase,
     ColdStartBase,
     DaysOffBase,
     DaysOffStorm,
@@ -3837,6 +3842,35 @@ def _recorded_days(
     )
 
 
+def _very_cold_days(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
+    """The district-days the last file served from their very cold morning."""
+    if last is None:
+        return frozenset()
+    return frozenset(
+        (entry.district, day)
+        for entry in last.districts
+        for day, item in zip(last.days, entry.days, strict=True)
+        if isinstance(item, Forecast) and isinstance(item.why.base, ColdMorningBase)
+    )
+
+
+def _very_cold_schools(last: PredictionsFile | None) -> frozenset[tuple[int, date]]:
+    """The same by private school (its place in the directory)."""
+    if last is None:
+        return frozenset()
+    named = {
+        k
+        for k, item in enumerate(last.outlooks)
+        if isinstance(item, Forecast) and isinstance(item.why.base, ColdMorningBase)
+    }
+    return frozenset(
+        (entry.school, day)
+        for entry in (last.schools if named else ())
+        for day, k in zip(last.days, entry.days, strict=True)
+        if k in named
+    )
+
+
 type RecordBases = Mapping[tuple[int, date], tuple[tuple[WeatherClass, bool, bool], int]]
 """The district-days the last file served from a state's record of their alert class: the class,
 whether it is a later day, whether the record's advisory days are its floor, and the base's
@@ -4134,6 +4168,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     alert_from: AlertsFrom = NO_ALERTS_FROM,
     watches: Watches = NO_WATCHES,
     cold: ColdBefore = NO_COLD,
+    mornings: Mornings = NO_MORNINGS,
     bare: "BareDays | None" = None,
 ) -> PredictionsFile:
     """The predictions file of one pass (see the module docstring): every district, and with
@@ -4264,6 +4299,13 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     the greater of the two chances is the day's, with that one's base. The A that C reads knows
     none of it (``model.earlier_model`` holds none).
 
+    ``mornings``: the very cold mornings of the days with no cold warning out, each with its own
+    chance (:mod:`snowlight.predict.cold_spell`; none with ``cold_morning`` off). A day that has one
+    is served from the greater of that and what every other rule gives it (:func:`_or_very_cold`),
+    but one with a cold warning too (its own rule stands) or one said open. The A that C reads
+    knows none of them either, and no such day is a day of the trial. The private schools' shared
+    table says less of these mornings first where it overflows.
+
     Raises:
         TableError: the private schools' outlooks are more than the file may hold.
         EarlierModelError: the model at the earlier levels failed on a no-alert day.
@@ -4313,6 +4355,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
     recorded_last = _recorded_days(same) if fit.previous else frozenset()
     alerted_last = _recorded_days(same, alert=True) if fit.previous else frozenset()
     high_last = _high_bases(same)
+    cold_last = _very_cold_days(same) if fit.previous else frozenset()
 
     def day_high(index: int, day: date) -> int | None:
         """The day's forecast high: this pass's, else the last file's. Where the snow did not
@@ -4364,11 +4407,12 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
         kept_now: Kept,
         noted_now: dict[tuple[int, date], Noted] | None,
         served_as: WeatherClass | None = None,
+        by_morning: bool = True,
     ) -> functools.partial[Forecast]:
         """One district's school day from ``of`` (the served model, or the one at the earlier
         levels), as the file makes it: the day's forecast, made when called. ``served_as``: as a
         day of this class, one that is out too, not of its strongest (the winter advisory beside a
-        cold warning)."""
+        cold warning). ``by_morning``: with its very cold morning (``mornings``)."""
         weather = WeatherClass(int(classes[index, d])) if served_as is None else served_as
         serving = served_from(of, index, day, weather, after=index in after_sets[day])
         follows = index in alerted_sets[day]
@@ -4573,7 +4617,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             after_floor is not None or high_floor is not None,
             other_alert(of, serving, index, day, weather, cold_now is not None),
         )
-        return functools.partial(
+        today = functools.partial(
             _forecast,
             cell,
             situation,
@@ -4658,6 +4702,18 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             alert_from=alert_from.districts.get((index, d)),
             watch=watches.districts.get((index, d)),
         )
+        own_rule = (
+            weather is WeatherClass.COLD or beside or served_as is not None or line is not None
+        )
+        return _or_very_cold(
+            today,
+            mornings.districts.get((index, d))
+            if by_morning and not own_rule and not said.district(day, index)
+            else None,
+            serving.artifact.settings,
+            steady=mornings.steady is not None and (index, d) in mornings.steady,
+            was=(index, day) in cold_last,
+        )
 
     def bare_day(index: int, day: date) -> Forecast | None:
         """The day without its district's own part, by the steps that made the file's own."""
@@ -4719,7 +4775,7 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             day = days[d]
             if not is_school_day(day):
                 continue
-            call = day_call(of, index, d, day, last_kept, None)
+            call = day_call(of, index, d, day, last_kept, None, by_morning=False)
             item = call()
             found.a[(index, day)] = round(item.p_no_school * 100)
             lines: Moved | None = call.keywords["adjusted"]
@@ -4788,6 +4844,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             cold=cold,
             settings=model.artifact.settings,
             restood=restood,
+            mornings=mornings,
+            cold_last=_very_cold_schools(same) if fit.private_previous else frozenset(),
+            words="none",
         )
         # An alert that is over, and the name and start of a late one or of a watch, tell two
         # outlooks apart: they never cost the file a school. The watch goes first (its day has no
@@ -4800,6 +4859,9 @@ def forecast_file(  # noqa: PLR0912, PLR0913, PLR0915 - the model, the classes, 
             tries.append(functools.partial(tries[-1], alert_from=alert_from.schools))
         if watches.schools:
             tries.append(functools.partial(tries[-1], watches=watches.schools))
+        if mornings.schools:  # how cold it feels and how often goes before any of those
+            tries.append(functools.partial(tries[-1], words="feels"))
+            tries.append(functools.partial(tries[-1], words="all"))
         while True:
             private_table = tries.pop()
             try:
@@ -5507,6 +5569,9 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     cold: ColdBefore = NO_COLD,
     settings: Settings | None = None,
     restood: bool = False,
+    mornings: Mornings = NO_MORNINGS,
+    cold_last: frozenset[tuple[int, date]] = frozenset(),
+    words: ColdWords = "all",
 ) -> tuple[tuple[SchoolForecast, ...], tuple[Forecast | NoThreat, ...], tuple[str, ...]]:
     """Every served private school's days, and the distinct outlooks and time zones they name,
     each in the order first named; ``records``: with the record days under own bases;
@@ -5520,7 +5585,9 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
     watch out for each day that has one, the same way; ``cold``: how cold each morning is forecast
     to feel and the other alerts beside a cold warning (read with ``private.cold`` only, with
     ``settings``, the published floor and ceiling), as the districts' days take them; ``restood``:
-    the levels moved since the last file.
+    the levels moved since the last file; ``mornings``: their very cold mornings with no cold
+    warning, as the districts' days take them (``cold_last``: the days the last file served from
+    one; ``words``: how much such a day says of its morning).
 
     Raises:
         TableError: more outlooks or time zones than the file may hold, found before any
@@ -5553,7 +5620,8 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     other = started is not None and (i, d) in cold.schools_beside
                 situation = Situation.of(weather, closed)
                 k = SITUATION_POSITION[situation.key]
-                outlook = _forecast(
+                today = functools.partial(
+                    _forecast,
                     _cold_cell(started, situation, "private_schools")
                     if started is not None
                     else _Cell(
@@ -5588,6 +5656,22 @@ def _schools(  # noqa: PLR0913 - the private schools, their classes, the days an
                     alert_over=(i, d) in (cold.schools_other_over if other else alert_over),
                     alert_from=late.get((i, d)),
                     watch=watched.get((i, d)),
+                )
+                own_rule = weather is WeatherClass.COLD or (i, d) in cold.schools_beside or other
+                outlook = (
+                    today()
+                    if settings is None
+                    else _or_very_cold(
+                        today,
+                        None
+                        if own_rule or said.school(day, position)
+                        else mornings.schools.get((i, d)),
+                        settings,
+                        steady=mornings.steady_schools is not None
+                        and (i, d) in mornings.steady_schools,
+                        was=(position, day) in cold_last,
+                        words=words,
+                    )()
                 )
             named.append(table.setdefault(outlook, len(table)))
         if len(table) > MAX_OUTLOOKS:
@@ -5634,7 +5718,10 @@ def _private_cold(  # noqa: PLR0913, PLR0917 - the unit, its day and what is kno
 
 
 def possible_outlooks(
-    private: PrivateServe, days: Sequence[date], settings: Settings | None = None
+    private: PrivateServe,
+    days: Sequence[date],
+    settings: Settings | None = None,
+    coldest: float | None = None,
 ) -> frozenset[Forecast | NoThreat]:
     """Every outlook a pass with no previous chance for private schools
     (:attr:`Fit.NO_PRIVATE_PREVIOUS`) can give them on ``days``: each school in every
@@ -5646,7 +5733,9 @@ def possible_outlooks(
     them), so while there are no more than :data:`MAX_OUTLOOKS` that step never overflows.
     ``settings``: the published floor and ceiling, for the extreme cold warning days that start by
     ``cold_start`` (``private.cold``): each school's, at each feel of the morning, after a closing
-    or not, and beside each stronger alert."""
+    or not, and beside each stronger alert. ``coldest``: with ``cold_morning`` on, the most a very
+    cold morning with no warning starts at; the days that start by it are then in too, with no word
+    of how cold it feels or how often it does (:data:`~snowlight.predict.why.ColdWords`)."""
     generated = datetime(2000, 1, 1, tzinfo=UTC)
     found: set[Forecast | NoThreat] = {NoThreat(state="no_threat")}
     for k, situation in enumerate(SITUATIONS):
@@ -5698,7 +5787,49 @@ def possible_outlooks(
                         )  # fmt: skip
     if private.cold is not None and settings is not None:
         found |= _possible_cold(private.cold, days, generated, settings)
+    if coldest is not None and settings is not None:
+        found |= _possible_mornings(private, days, generated, settings, coldest)
     return frozenset(found)
+
+
+def _possible_mornings(
+    private: PrivateServe,
+    days: Sequence[date],
+    generated: datetime,
+    settings: Settings,
+    most: float,
+) -> set[Forecast | NoThreat]:
+    """The outlooks of :func:`possible_outlooks` on a very cold morning with no cold warning out:
+    in each situation, over each chance and late start a school has there, every whole percent the
+    morning can give up to ``most``, with an advisory out, over or not, and its state's own number
+    or not (which a day with a snow alert does not say)."""
+    found: set[Forecast | NoThreat] = set()
+    for k, situation in enumerate(SITUATIONS):
+        if situation.weather is WeatherClass.COLD:
+            continue
+        calm = situation.weather is WeatherClass.NONE
+        cells = {
+            (float(p), float(q)) for p, q in zip(private.p[:, k], private.q[:, k], strict=True)
+        }
+        outs: tuple[Out | None, ...] = ("advisory", "over", None) if calm else ("advisory", None)
+        for p, q in cells:
+            cell = _Cell(
+                p=p, q=q, own=False, scope="state", counted=situation, live=False, records={},
+                of="private_schools",
+            )  # fmt: skip
+            for points, out, own, says in product(
+                range(percent(p), percent(most) + 1), outs, (False, True) if calm else (False,),
+                (False, True),
+            ):  # fmt: skip
+                today = functools.partial(
+                    _forecast, cell, situation, days[0], None, generated,
+                    alert_out=says and calm, alert_over=says and not calm,
+                )  # fmt: skip
+                morning = Morning(p=points / 100, start=most, feels=0, n=1.0, own=own, out=out)
+                found.add(
+                    _or_very_cold(today, morning, settings, steady=True, was=False, words="none")()
+                )
+    return found
 
 
 def _possible_cold(
@@ -5784,6 +5915,9 @@ class _Cell:
     cold: ColdDay | None = None
     """The rates are where the day's extreme cold warning starts it (its base says so:
     :func:`~snowlight.predict.why.cold_start_base`)."""
+    morning: ColdMorningSaid | None = None
+    """The rates are a very cold morning's with no cold warning out (its base says so:
+    :func:`~snowlight.predict.why.cold_morning_base`)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -5834,6 +5968,61 @@ def _cold_cell(found: ColdPublished, situation: Situation, of: Of = "districts")
         of=of,
         cold=found.day,
     )
+
+
+def _or_very_cold(  # noqa: PLR0913 - the day as without it, its morning and what the page has room for
+    today: "functools.partial[Forecast]",
+    morning: Morning | None,
+    settings: Settings,
+    *,
+    steady: bool,
+    was: bool,
+    words: ColdWords = "all",
+) -> "functools.partial[Forecast]":
+    """The day as it is served: ``today``, as every other rule makes it, or its very cold morning
+    with no cold warning (:mod:`snowlight.predict.cold_morning`) where that gives it more, in whole
+    points. Never the sum, and never less. With a cold weather advisory out and both the same, a
+    day of no other kind names the cold too. The late start stays the day's own share of the days
+    with school.
+
+    ``was``: the last file served the day from such a morning. A day that moves onto one or off
+    one makes a new previous chance only where the last file's pass knew its feel (``steady``):
+    else it moved for a switch, a new version or a forecast read for the first time."""
+    if was:
+        today = functools.partial(today, record_moved=not steady, alert_changed=True)
+    if morning is None:
+        return today
+    item, cell = today(), today.args[0]
+    share = cell.q_rate if cell.q_rate is not None else cell.q / (1.0 - cell.p)
+    ps, qs = publish_rates(
+        np.array([morning.p]), np.array([share]), settings.floor, settings.ceiling
+    )
+    p, q = float(ps[0]), float(qs[0])
+    now, without = percent(p), percent(item.p_no_school)
+    situation: Situation = today.args[1]
+    calm = situation.weather is WeatherClass.NONE
+    plain = calm and not item.why.reasons and item.why.base.kind in {"similar_days", "pooled"}
+    if now < without or (now == without and not (plain and morning.out == "advisory")):
+        return today
+    said = ColdMorningSaid(
+        morning,
+        without=without if morning.out != "advisory" and (without > 1 or not calm) else None,
+        words=words,
+    )
+    return functools.partial(
+        today,
+        adjusted=None,
+        forecast_read=None,
+        read=None,
+        terms=NO_TERMS,
+        extra=None,
+        record_moved=not was and not steady,
+        alert_changed=True,
+        very_cold=_Cell(
+            p=p, q=q, q_rate=share, own=False, scope="state", counted=situation, live=False,
+            records={}, of=cell.of, morning=said,
+        ),
+    )  # fmt: skip
 
 
 def _record_floor(  # noqa: PLR0913, PLR0917 - the model, the cell and what the forecast made
@@ -6045,6 +6234,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     alert_over: bool = False,
     alert_from: AlertFrom | None = None,
     watch: DayWatch | None = None,
+    very_cold: _Cell | None = None,
 ) -> Forecast:
     """One unit's forecast for one school day. ``said_open``: the unit said school is on that
     day, so its chance of no school is the floor and of a delay 0 (:mod:`snowlight.predict.
@@ -6073,7 +6263,10 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
     alerts that are over (``why.alert_over``, where the base names the day's alert or weather).
     ``watch``: the watch out for the day (``why.watch``, only on a day with no alert class, and
     never on a day said open: the page says that a warning would raise the chance, and there none
-    does)."""
+    does). ``very_cold``: the cell of its very cold morning, which the day is served from in the
+    place of ``cell`` (:func:`_or_very_cold`)."""
+    if very_cold is not None:
+        cell = very_cold
     if said_open:
         watch = None
     p, q = cell.p, cell.q
@@ -6182,6 +6375,7 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         days_off=cell.days_off,
         by_high=None if cell.by_high is None else (cell.by_high.high, cell.by_high.lower),
         cold=cell.cold,
+        morning=None if cell.morning is None else _advisory_news(cell.morning, previous, shown),
     )
     if lines is not None:
         why = Why(base=why.base, reasons=lines.reasons)
@@ -6232,6 +6426,22 @@ def _forecast(  # noqa: PLR0912, PLR0913, PLR0915 - one unit, one day, and its l
         why=why,
         record=record,
     )
+
+
+def _advisory_news(
+    said: ColdMorningSaid, previous: PreviousChance | None, shown: float
+) -> ColdMorningSaid:
+    """``said``, its advisory as new where it came out after the chance the day shows as its last,
+    and the chance went up from there."""
+    one = said.morning
+    new = (
+        one.out == "advisory"
+        and one.seen is not None
+        and previous is not None
+        and previous.at < one.seen
+        and percent(previous.p_no_school) < percent(shown)
+    )
+    return replace(said, new=True) if new else said
 
 
 def pass_days(now: datetime, config: PredictConfig) -> tuple[date, date]:

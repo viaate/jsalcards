@@ -43,7 +43,7 @@ from snowlight.predict.cold_places import ColdPlaces
 from snowlight.predict.config import PredictConfig
 from snowlight.predict.forecast_values import Forecasts
 from snowlight.predict.publish import State
-from snowlight.sources.nws.alerts import parse_active
+from snowlight.sources.nws.alerts import ActiveFeed, parse_active
 
 LINE: Final = line()
 MISSOURI: Final = 1
@@ -301,9 +301,9 @@ def counts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cold_places, "load", lambda: KNOWN)
 
 
-def cold_feed(now: datetime, *, advisory: Collection[str] = ()) -> Any:
-    """The feed at ``now``: a cold weather advisory from midnight to 10 AM on Wednesday."""
-    features = [
+def cold_advisories(zones: Collection[str]) -> list[dict[str, Any]]:
+    """A cold weather advisory from midnight to 10 AM on Wednesday in each of ``zones``."""
+    return [
         world.feature(
             "/O.NEW.KTOP.CW.Y.0007.260107T0600Z-260107T1600Z/",
             (zone,),
@@ -312,9 +312,8 @@ def cold_feed(now: datetime, *, advisory: Collection[str] = ()) -> Any:
             ends="2026-01-07T16:00:00+00:00",
             event="Cold Weather Advisory",
         )
-        for zone in advisory
+        for zone in zones
     ]
-    return parse_active(world.feed_bytes(features, (now - timedelta(minutes=5)).isoformat()))
 
 
 def a_pass(
@@ -329,7 +328,12 @@ def a_pass(
     run = cold_pass(
         host, Clock(TUESDAY_EVENING), config=of or config(serve=mornings), feels=-14, state=state
     )
-    run.alerts = lambda: (cold_feed(run.now(), advisory=advisory), True)
+
+    def alerts() -> tuple[ActiveFeed, bool]:
+        at = (run.now() - timedelta(minutes=5)).isoformat()
+        return parse_active(world.feed_bytes(cold_advisories(advisory), at)), True
+
+    run.alerts = alerts
     return run
 
 

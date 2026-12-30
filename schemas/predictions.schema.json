@@ -138,6 +138,7 @@
           "after_high": "#/$defs/AfterHighBase",
           "alert": "#/$defs/AlertBase",
           "class": "#/$defs/ClassBase",
+          "cold_morning": "#/$defs/ColdMorningBase",
           "cold_start": "#/$defs/ColdStartBase",
           "day_after": "#/$defs/DayAfterBase",
           "days_off": "#/$defs/DaysOffBase",
@@ -165,6 +166,9 @@
         },
         {
           "$ref": "#/$defs/ColdStartBase"
+        },
+        {
+          "$ref": "#/$defs/ColdMorningBase"
         },
         {
           "$ref": "#/$defs/StateRecordBase"
@@ -253,6 +257,115 @@
         "points"
       ],
       "title": "ClassBase",
+      "type": "object"
+    },
+    "ColdMorningBase": {
+      "additionalProperties": false,
+      "description": "A day whose morning is forecast to feel very cold, with no extreme cold warning out\n(``config/predict.yaml`` ``cold_morning``; docs/predict.md, \"A very cold morning with no\nwarning\"): its chance is about ``points`` in 100, from how rare such cold is there. With a\nsnow alert out for the day too, whose own chance is lower, it is named by the day's own\n``alert`` or ``weather``. A kind of its own, so a reader that does not know it shows the\nchance with no words for it.",
+      "properties": {
+        "alert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "feels": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": -99,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How cold the morning is forecast to feel at 7 AM (whole degrees F; -99: that or colder). Absent: left out for room (private schools)."
+        },
+        "kind": {
+          "const": "cold_morning",
+          "type": "string"
+        },
+        "often": {
+          "anyOf": [
+            {
+              "maximum": 99,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "On how many school mornings a winter it is forecast to feel that cold there or colder; 0: under half a morning. Absent: not counted at that feel, or left out for room."
+        },
+        "open": {
+          "anyOf": [
+            {
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many days before this one school was last held on a morning about as cold or colder, by the district's own list. Absent: no such morning just before, or it is not known, or the day has an alert or a weather."
+        },
+        "out": {
+          "anyOf": [
+            {
+              "enum": [
+                "new",
+                "advisory",
+                "over"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A cold weather advisory for the day. advisory: it is out. new: it is out, and it came out since the chance of previous. over: it was out, is over, and still counts. Absent: none is out, or the day has an alert or a weather."
+        },
+        "own": {
+          "description": "The number is the state's own, from its schools' records.",
+          "type": "boolean"
+        },
+        "points": {
+          "$ref": "#/$defs/Percent"
+        },
+        "weather": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountedWeather"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "without": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the day's chance would be without the cold, which is what phones go by while no cold weather advisory is out. Absent with an advisory out, and where it is 1% on a day with no alert or weather."
+        }
+      },
+      "required": [
+        "kind",
+        "points"
+      ],
+      "title": "ColdMorningBase",
       "type": "object"
     },
     "ColdReason": {
