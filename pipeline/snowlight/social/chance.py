@@ -431,8 +431,13 @@ def weather_of(entry: Mapping[str, object]) -> Weather | Literal["cold"] | None:
     an outlook of snow. ``cold``: cold alone. ``None``: no winter weather."""
     why = _dict(entry.get("why"))
     base = _dict(why.get("base"))
-    if base.get("kind") == "cold_morning":
-        return "cold"
+    return "cold" if base.get("kind") == "cold_morning" else _weather_in(why, base, entry)
+
+
+def _weather_in(
+    why: Mapping[str, object], base: Mapping[str, object], entry: Mapping[str, object]
+) -> Weather | Literal["cold"] | None:
+    """:func:`weather_of` on every other day, by its alert, its forecast and its outlook."""
     alert, counted = _text(base.get("alert")), _text(base.get("weather"))
     given = why.get("reasons")
     lines = {
