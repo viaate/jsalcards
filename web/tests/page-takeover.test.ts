@@ -8,7 +8,10 @@ import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { placeShown, servedPage, startPageLink } from '../src/app/page-link';
-import { takeOver, textOnly } from '../src/pages/takeover';
+import { STATUS_KEYS } from '../src/copy';
+import type { StatusKey } from '../src/copy';
+import { postLine } from '../src/pages/posted';
+import { lasting, takeOver, textOnly } from '../src/pages/takeover';
 import type { Front } from '../src/pages/takeover';
 import { startPage } from '../src/pages/takeover-start';
 import { ANSWER_MARK } from '../tools/front-answer';
@@ -320,6 +323,36 @@ describe('the map’s takeover of a page', () => {
     });
     expect(order).toEqual(['ask', 'test']);
     expect(document.querySelector('script[src="/assets/p/2.js"]')).toBeNull();
+  });
+
+  it('keeps no word of a day from the page beside the live panel: not a list’s, nor what stands under the districts near by', () => {
+    const says = (status: StatusKey): string =>
+      postLine({
+        day: '2026-12-01',
+        status,
+        count: 12,
+        of: 41,
+        detail: status === 'delayed' ? '2-hour delay' : null,
+        reason: 'Winter storm',
+        delay: null,
+        schools: [],
+      });
+    const main = document.createElement('main');
+    main.innerHTML = [
+      '<h1>Alder Valley Schools</h1><p>School district in Alder, KS</p><p>Closed Tue, Dec 1.</p>',
+      '<h2>Latest status</h2><ul><li>Closed Tue, Dec 1</li></ul><p class=at>Updated 5 AM</p>',
+      '<h2>Snow day chance</h2><p>On the live map</p>',
+      `<h2>Near here</h2><ul><li><a href=/a/>Birch</a> · MO · 5.5 mi · ${says('closed')}; ${says('delayed')}</li><li><a href=/b/>Cedar</a> · 9 mi</li></ul><p>Nothing else posted near here.</p><p class=at>Updated <time>5 AM</time></p>`,
+      '<h2>Past winters</h2><h3>Snow</h3><p>Rare here</p><p>0.4 inches</p>',
+      `<h2>Schools</h2><ul>${STATUS_KEYS.map((key) => `<li><a href=/${key}/>${key} Hill</a> · Alder · ${says(key)}</li>`).join('')}<li><a href=/n/>Ninth Hill</a> · ${says('closed')}</li><li><a href=/o/>Open Hill</a> · Alder</li></ul><p><a href=/all/>All 9 schools</a></p>`,
+    ].join('');
+    expect(says('closed')).toMatch(/^Closed Tue, Dec 1/u);
+    const kept = document.createElement('div');
+    kept.append(...lasting(main));
+    expect(kept.textContent).toBe(
+      `Alder Valley SchoolsSchool district in Alder, KSNear hereBirch · MO · 5.5 miCedar · 9 miPast wintersSnowRare here0.4 inchesSchools${STATUS_KEYS.map((key) => `${key} Hill · Alder`).join('')}Ninth HillOpen Hill · AlderAll 9 schools`,
+    );
+    expect(kept.querySelectorAll('a')).toHaveLength(STATUS_KEYS.length + 5);
   });
 
   it('is never the front page by name while its address is its own, though the map knows of nothing open', () => {

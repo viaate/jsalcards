@@ -55,11 +55,12 @@
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
 
-  // Opened over its own page, the panel says what that page says first, even when nothing is posted.
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted,
+  // with the time of the file that says so.
   const quiet = $derived(
     view.quiet === undefined || servedPage(view.page) === null
       ? null
-      : pagesFormat.answer(view.name, [{ day: view.quiet, status: null }]),
+      : `${pagesFormat.answer(view.name, [{ day: view.quiet.day, status: null }])} ${view.quiet.updated}`,
   );
 
   // The district's own page is the address search engines keep for this one (app/page-link.ts).

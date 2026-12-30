@@ -204,8 +204,8 @@ export interface SchoolView {
   readonly nearby: readonly NearbyView[];
   /** True until the school's record is read. */
   readonly loading: boolean;
-  /** The day nothing is posted for, where the panel has no status line (quietDay); absent otherwise. */
-  readonly quiet?: LocalDate;
+  /** What says that nothing is posted, where the panel has no status line; absent otherwise. */
+  readonly quiet?: Quiet;
   /** The school's own page ("/schools/ks/…/", src/pages/slug.ts); absent until its record is read. */
   readonly page?: string;
   /**
@@ -873,7 +873,9 @@ export function schoolView(input: ViewInput): SchoolView | null {
   const habit =
     whose !== null && fits === true ? { ...whose, closedToday: closedNow([input.status]) } : null;
   const quiet =
-    replay === null && status.length === 0 ? quietDay(input.closings ?? null, now, zone) : null;
+    replay === null && status.length === 0
+      ? quietOf(input.closings ?? null, record.directory, now, zone, input.timeZone)
+      : null;
   return {
     id,
     name,
@@ -950,6 +952,32 @@ export function readPast(
     })
     // Its code did not come: the row keeps its short sentence, and the next look asks again.
     .then(then, () => undefined);
+}
+
+/** The day nothing is posted for (quietDay), and when the file that says so was made: "Updated 6:42 AM". */
+export interface Quiet {
+  readonly day: LocalDate;
+  readonly updated: string;
+}
+
+/**
+ * What a school's or a district's panel over its own page says where nothing is posted, or null
+ * where the page would not say it either (pages/lines.ts): from a file for another directory, whose
+ * rows are other schools', or one so old that much may have been posted since.
+ */
+export function quietOf(
+  closings: ClosingsFile | null,
+  directory: DirectoryStamp,
+  now: Date,
+  zone: string | null,
+  timeZone: string,
+): Quiet | null {
+  const day = quietDay(closings, now, zone);
+  const made = closingsAt(closings);
+  if (closings === null || day === null || made === null) return null;
+  if (!sameStamp(closings.directory, directory)) return null;
+  if (now.getTime() - made.getTime() > PREDICTIONS_FRESH_MS) return null;
+  return { day, updated: format.updatedAt(made, timeZone, now) };
 }
 
 /** When a live closings file was made, or null without one or a time it can be read by. */

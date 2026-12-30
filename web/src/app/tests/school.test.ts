@@ -145,6 +145,25 @@ describe('schoolView', () => {
     expect(view?.nearby.map((near) => near.tone)).toEqual([null, 'remote']);
   });
 
+  it('says that nothing is posted, with its file’s time, only as its page would: this directory’s, and fresh', () => {
+    const meta = testMeta([{ id: 'ZZ000001', name: 'A', lon: 0, lat: 0, district: -1 }]);
+    const quiet = (madeAt: string, own = true): unknown => {
+      const closings = testClosings(madeAt, meta, []);
+      const directory = own ? closings.directory : { ...closings.directory, schools: 9 };
+      return schoolView(
+        input({ record: { ...PRIVATE, directory }, closings, zone: 'America/Chicago' }),
+      )?.quiet;
+    };
+    expect(quiet('2026-01-12T17:40:00Z')).toEqual({
+      day: '2026-01-12',
+      updated: `Updated 11:40${NBSP}AM`,
+    });
+    // Another directory's rows are other schools': the file says nothing of this one.
+    expect(quiet('2026-01-12T17:40:00Z', false)).toBeUndefined();
+    expect(quiet('2026-01-12T16:29:00Z')).toBeUndefined();
+    expect(schoolView(input({ zone: 'America/Chicago' }))?.quiet).toBeUndefined();
+  });
+
   it('says a nearby school at the very same place is at the same place, with its own status', () => {
     // School 0 closed, at the very place of the school open (2), which the live file leaves dark.
     const meta = testMeta([

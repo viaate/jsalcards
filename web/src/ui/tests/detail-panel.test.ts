@@ -84,11 +84,11 @@ describe('DetailPanel', () => {
       text,
       words: document.createElement('section'),
     } satisfies ServedPage;
-    const quiet = { ...VIEW, page, quiet: '2027-01-12' };
+    const quiet = { ...VIEW, page, quiet: { day: '2027-01-12', updated: 'Updated 6:42 AM' } };
     try {
       const { panel } = show(quiet);
       expect(panel.querySelector('[data-testid="nothing-posted"]')?.textContent).toBe(
-        'The Test Hill School has no closing, delay or remote day posted for Tue, Jan 12.',
+        'The Test Hill School has no closing, delay or remote day posted for Tue, Jan 12. Updated 6:42 AM',
       );
       const held = panel.querySelector('.page-text');
       expect(held?.textContent).toContain('Built in brick');

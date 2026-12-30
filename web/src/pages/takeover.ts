@@ -72,17 +72,33 @@ function holdSheet(rules: CSSRuleList): void {
   }
 }
 
+/** Where what is posted for a day begins, after a name in a list: "Closed Tue, Dec 1" (posted.ts). */
+const POSTED = / · [^·]* \p{L}{3}, \p{L}{3} \d{1,2}(?= · |; |$).*$/su;
+
 /**
- * What of the page's main part goes on standing beside a live panel: all but the lines of a day,
- * which stand between the line under its name and the third heading (render.ts: whether it is
- * closed, the latest status, the chance). The panel says those itself, as they are now: the
- * page's, from when it was built, would soon say another thing right under them.
+ * What of the page's main part goes on standing beside a live panel: all but what it says of a day.
+ * Its own day's lines stand between the line under its name and the third heading (render.ts:
+ * whether it is closed, the latest status, the chance), and the panel says those itself, as they are
+ * now. What is posted for a school or a district in a list, and the lines under the districts near
+ * by, go too: from when the page was built, they would soon say another thing than the live map.
  */
 export function lasting(main: Element): Element[] {
   let headings = 0;
+  let listed = false;
   return [...main.children].filter((element, i) => {
-    if (element.tagName === 'H2') headings++;
-    return i < 2 || headings > 2;
+    const { tagName } = element;
+    if (tagName === 'H2') headings++;
+    if (i > 1 && headings < 3) return false;
+    if (tagName === 'UL') {
+      for (const item of element.children) {
+        const said = item.lastChild;
+        if (said instanceof Text) said.data = said.data.replace(POSTED, '');
+      }
+    }
+    // Under a list: the day it speaks of, and when that was. The way to all schools is a link.
+    const under = listed && tagName === 'P' && element.querySelector('a') === null;
+    listed = tagName === 'UL' || under;
+    return !under;
   });
 }
 

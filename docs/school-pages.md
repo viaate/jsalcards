@@ -526,10 +526,12 @@ there (no user agent, no referrer, no `navigator.webdriver`) and sends nobody to
    They change at once for whoever has the service worker: the map's files are with them, and laying
    the text out first would hold the answer up by 0.2 seconds on a slow phone.
 4. **The page's words stay in sight**, at the foot of the panel, as plain text and links: the name,
-   the past winters, the facts, the schools nearby, the way to the lists. Only the lines of the day
-   (whether it is closed, the latest status, the chance) give way to the panel's own, which say the
-   same from the live files; where nothing is posted the panel says so in the page's own sentence
-   (`quietDay`). Another school's panel has none of it. The front page's words (`#words`) stay out of
+   the past winters, the facts, the schools nearby, the way to the lists. Only what it says of a day
+   gives way to the panel's own, which says it from the live files: whether it is closed, the latest
+   status, the chance, and what is posted for the schools and districts in its lists. Where nothing
+   is posted the panel says so in the page's own sentence with the file's `Updated` time (`quietOf`:
+   from a file of this directory no more than 90 minutes old, as on the page). Another school’s panel
+   has none of it. The front page’s words (`#words`) stay out of
    the page until its panel closes.
 5. **Where the map cannot come** (no scripts, no WebGL 2, a file that does not load), the text stays
    as it was served, and the live refresh keeps a school's status up. It does so too while the map
