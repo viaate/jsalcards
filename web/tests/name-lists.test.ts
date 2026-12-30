@@ -156,7 +156,7 @@ describe('a storm', () => {
   const storm = { [TODAY]: many.schools.map((_, school) => ({ school, status: 0 as const })) };
   const half = { [TODAY]: storm[TODAY].slice(0, 100) };
   const lists = ({ files }: Built): string[] =>
-    [...files.keys()].filter((file) => file.includes('/names/')).sort();
+    [...files.keys()].filter((file) => /\/names\/\w{2,}\.txt$/u.test(file)).sort();
 
   it('makes no list and takes none away, so an address somebody has stays', () => {
     const quiet = build(MORNING, {}, undefined, many);
@@ -221,15 +221,29 @@ describe('a state’s page, which lists districts', () => {
 
   it('links every one of the state’s lists by name, and none that is not there', () => {
     const { files } = build(MORNING, {});
-    const linked = [...page().matchAll(/href=\/(schools\/ks\/names\/\w+\.txt)/gu)].map(
+    const linked = [...page().matchAll(/href=\/(schools\/ks\/names\/[\w-]+\.txt)/gu)].map(
       ([, file]) => file ?? '',
     );
     expect(linked).toEqual([
+      'schools/ks/names/a.txt',
+      'schools/ks/names/b.txt',
+      'schools/ks/names/t.txt',
       'schools/ks/names/al.txt',
       'schools/ks/names/bi.txt',
       'schools/ks/names/th.txt',
     ]);
     for (const file of linked) expect(files.has(file), file).toBe(true);
+  });
+
+  it('has the few lists by one letter before what is posted, so its first links lead everywhere', () => {
+    const { files } = build(MORNING, { [TODAY]: [{ school: 0, status: 0 }] });
+    const html = files.get('schools/ks/index.html') ?? '';
+    const at = html.indexOf('/schools/ks/names/a.txt');
+    expect(at).toBeGreaterThan(html.indexOf('Ask about one school in Kansas'));
+    expect(at).toBeLessThan(html.indexOf('/districts/ks/'));
+    expect(html.indexOf('/schools/ks/names/al.txt')).toBeGreaterThan(
+      html.indexOf('/districts/ks/'),
+    );
   });
 
   it('links the letters of a name without its “The” too', () => {
@@ -243,6 +257,102 @@ describe('a state’s page, which lists districts', () => {
     for (const key of ['bi', 'gr', 'th']) {
       expect(files.get('schools/ks/index.html')).toContain(`href=/schools/ks/names/${key}.txt>`);
       expect(files.has(`schools/ks/names/${key}.txt`), key).toBe(true);
+    }
+  });
+});
+
+describe('a list by one letter', () => {
+  /** Every address a list names, as a file of the build. */
+  const named = (text: string): string[] =>
+    [...text.matchAll(/https:\/\/snowlightmap\.com\/(\S+)$/gmu)].map(([, path]) =>
+      (path ?? '').replace(/\/$/u, '/index.html'),
+    );
+  /** All that the lists by one letter lead to, in one step or, by a list they name, in two. */
+  const reached = (files: ReadonlyMap<string, string>): Set<string> => {
+    const all = new Set<string>();
+    const open = [...files.keys()].filter((file) => /\/names\/[a-z0-9]\.txt$/u.test(file));
+    for (const file of open) {
+      const text = files.get(file);
+      if (text === undefined) throw new Error(`a list names ${file}, which is not there`);
+      for (const next of named(text)) {
+        if (all.has(next)) continue;
+        all.add(next);
+        if (next.endsWith('.txt')) open.push(next);
+      }
+    }
+    return all;
+  };
+
+  it('has the lists of its schools by two letters, then its districts with their pages', () => {
+    expect(list(build(MORNING, {}), 'a')).toEqual([
+      'Schools and districts in Kansas whose names start with A. Each line: the next letter and the list with those names, or a name | its page',
+      'What is posted is on each page, not in this list.',
+      'AL schools: https://snowlightmap.com/schools/ks/names/al.txt',
+      'Alder Valley | https://snowlightmap.com/districts/ks/alder-valley-2000001/',
+    ]);
+    // Of no district, and of a school that is also looked for without its "The".
+    expect(list(build(MORNING, {}), 't').slice(2)).toEqual([
+      'TH schools: https://snowlightmap.com/schools/ks/names/th.txt',
+    ]);
+  });
+
+  it('says the same whatever is posted, so that no copy of it is old', () => {
+    const day = build(MORNING, { [TODAY]: [{ school: 0, status: 0 }] });
+    expect(list(day, 'a')).toEqual(list(build(MORNING, {}), 'a'));
+  });
+
+  it('leads to every school and every district, also one named with a single letter', () => {
+    const world: World = {
+      districts: [
+        { id: '2000001', name: 'The Alder Valley' },
+        { id: '2000002', name: 'X' },
+      ],
+      schools: [
+        { name: 'Alder Valley High', district: 0 },
+        { name: 'Q', district: 1 },
+        { name: 'Q', district: null },
+        { name: '4 Rivers', district: 1 },
+      ],
+    };
+    const { files } = build(MORNING, {}, undefined, world);
+    const pages = [...files.keys()].filter((file) =>
+      /^(?:schools|districts)\/ks\/[^/]+-\w+\/index\.html$/u.test(file),
+    );
+    expect(pages).toHaveLength(6);
+    const all = reached(files);
+    for (const file of pages) expect(all.has(file), file).toBe(true);
+    // Under both of the letters it is looked for by.
+    for (const key of ['a', 't'])
+      expect(list({ files, record: '' }, key).join('\n')).toContain('The Alder Valley |');
+  });
+
+  it('has its districts in lists of their own where they are too many for it', () => {
+    const letters = 'abcdefghij';
+    const world: World = {
+      districts: Array.from({ length: 200 }, (_, i) => ({
+        id: String(2_000_001 + i),
+        name: `M${letters[i % 10] ?? ''}dbrook Consolidated Schools ${String(i)}`,
+      })),
+      schools: Array.from({ length: 200 }, (_, i) => ({
+        name: `B${letters[i % 10] ?? ''}rch High ${String(i)}`,
+        district: i,
+      })),
+    };
+    const { files } = build(MORNING, {}, undefined, world);
+    const [, , ...lines] = list({ files, record: '' }, 'm');
+    expect(lines).toHaveLength(10);
+    expect(lines[0]).toBe(
+      'MA districts: https://snowlightmap.com/schools/ks/names/ma-districts.txt',
+    );
+    const [first, second, ...rows] = list({ files, record: '' }, 'ma-districts');
+    expect(first).toBe('Districts in Kansas whose names start with MA. Each line: name | page');
+    expect(second).toBe('What is posted is on each page, not in this list.');
+    expect(rows).toHaveLength(20);
+    const all = reached(files);
+    for (const [file, text] of files) {
+      if (file.startsWith('districts/ks/')) expect(all.has(file), file).toBe(true);
+      if (file.includes('/names/'))
+        expect(new TextEncoder().encode(text).length, file).toBeLessThanOrEqual(NAME_LIST_BYTES);
     }
   });
 });

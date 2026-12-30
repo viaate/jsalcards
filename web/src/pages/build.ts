@@ -104,6 +104,8 @@ import {
 import {
   idLists,
   llmsText,
+  letterKeys,
+  letterLists,
   nameKeys,
   nameLists,
   NOT_FOUND_FINDER,
@@ -930,8 +932,9 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   const names = { files: 0, most: 0, bytes: 0 };
   let privateLists = 0;
   for (const state of states) {
-    const own = byStateName.get(state.code) ?? [];
-    write(fileOf(state.path), statePage(state, css, nameKeys(own)));
+    const own = (byStateName.get(state.code) ?? []).sort(byName);
+    const lettered = { ...state, schools: own };
+    write(fileOf(state.path), statePage(state, css, nameKeys(own), letterKeys(lettered)));
     hubs.push({ path: state.path, modified: state.modified });
     if (state.privates.length > 0) {
       write(fileOf(state.privatePath), privatePage(state, css));
@@ -944,10 +947,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       // A state's own is null where no chances could be read: its schools' pages have none then.
       chance: chance === null || typeof chance === 'string' ? chance : lookupFormat.namesChance,
     };
-    const found = nameLists(own.sort(byName), day, write);
-    names.files += found.files;
-    names.bytes += found.bytes;
-    names.most = Math.max(names.most, found.most);
+    for (const found of [nameLists(own, day, write), letterLists(lettered, write)]) {
+      names.files += found.files;
+      names.bytes += found.bytes;
+      names.most = Math.max(names.most, found.most);
+    }
   }
   // Every school by its NCES id, with its status and chance as its page says them.
   const ids = idLists(schools, write);

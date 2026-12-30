@@ -118,6 +118,11 @@ export function namesPath(state: string, key: string): string {
   return `${statePath(state)}names/${key}.txt`;
 }
 
+/** "/schools/ca/names/sa-districts.txt": districts alone, where a letter has too many for its list. */
+export function districtNamesPath(state: string, key: string): string {
+  return `${statePath(state)}names/${key}-districts.txt`;
+}
+
 /** How many of a public school's 12-digit NCES id name its id file: its state and district. */
 export const ID_KEY_PUBLIC = 7;
 /** How many of any other id (a private school's 8 characters) name its id file. */

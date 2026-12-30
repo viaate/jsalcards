@@ -1044,13 +1044,24 @@ function askLine(address: string, one: string, at: string, example: string): str
   const open = escapeHtml(example);
   return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)} ${escapeHtml(stateFormat.askExample)} <a class="ask" href="${open}" rel="nofollow">${open}</a></p>`;
 }
-function nameFold({ code }: StateEntry, keys: readonly string[]): string {
+/** Lists by name as a folded row: by one letter, or by two. */
+function nameFold(title: string, { code }: StateEntry, keys: readonly string[]): string {
+  if (keys.length === 0) return '';
   const links = keys.map((key) => link(namesPath(code, key), key.toUpperCase())).join(' ');
-  return fold(stateFormat.byName, '', `<p class="abc">${links}</p>`);
+  return fold(title, '', `<p class="abc">${links}</p>`);
 }
 
-/** `keys` are the letters of its lists by name (site-files.ts nameKeys). */
-export function statePage(state: StateEntry, css: string, keys: readonly string[] = []): string {
+/**
+ * `keys` are the letters of its lists by name (site-files.ts nameKeys), `letters` those of the lists
+ * that lead to them and to its districts (letterKeys): before what is posted, which on a storm day
+ * has hundreds of links, so that a reader of the first ones alone gets everywhere.
+ */
+export function statePage(
+  state: StateEntry,
+  css: string,
+  keys: readonly string[] = [],
+  letters: readonly string[] = [],
+): string {
   const frame = {
     path: state.path,
     title: stateFormat.title(state.name),
@@ -1075,9 +1086,10 @@ export function statePage(state: StateEntry, css: string, keys: readonly string[
       stateFormat.askAt(state.code),
       askAddress(state.example, state.code),
     ),
+    nameFold(stateFormat.byLetter, state, letters),
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
-    keys.length === 0 ? '' : nameFold(state, keys),
+    nameFold(stateFormat.byName, state, keys),
     fold(pagesCopy.districts, countMarkup(districts.length), pageRows(districts, first)),
     state.privates.length === 0
       ? ''

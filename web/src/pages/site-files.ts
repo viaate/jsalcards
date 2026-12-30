@@ -58,6 +58,7 @@ import {
   NAME_KEY,
   nameKey,
   namesPath,
+  districtNamesPath,
   plainName,
 } from './slug.ts';
 
@@ -223,10 +224,86 @@ function postedOf({ status }: SchoolEntry, from: LocalDate): string {
 
 /** The first two letters of a state's names, as its lists are filed: "al", "bi". */
 export function nameKeys(schools: readonly SchoolEntry[]): string[] {
-  const keys = schools.flatMap(({ name }) => [nameKey(name), nameKey(name.replace(THE, ''))]);
-  return [...new Set(keys)].filter((key) => key !== '').sort();
+  return keysOf(schools).filter((key) => key.length === NAME_KEY);
 }
 const THE = /^the\s+/iu;
+
+/** The first letters of names, each with a leading "The" and without it. */
+function keysOf(named: readonly { readonly name: string }[], length = NAME_KEY): string[] {
+  const keys = named.flatMap(({ name }) => [name, name.replace(THE, '')]);
+  return [...new Set(keys.map((name) => nameKey(name, length)))].sort();
+}
+
+/** Those whose name's first letters are `key`, with a leading "The" or without it. */
+function under<T extends { readonly name: string }>(named: readonly T[], key: string): T[] {
+  return named.filter((each) => keysOf([each], key.length).includes(key));
+}
+
+/** A state as its lists by one letter need it: its districts and all its schools, by name. */
+export interface Lettered {
+  readonly code: string;
+  readonly name: string;
+  readonly districts: readonly { readonly name: string; readonly path: string }[];
+  readonly schools: readonly SchoolEntry[];
+}
+
+/** The first letters and digits of a state's schools and districts: "a", "b". */
+export function letterKeys({ districts, schools }: Lettered): string[] {
+  return keysOf([...districts, ...schools], 1);
+}
+
+/**
+ * The first step to a state's schools and districts: /schools/<st>/names/<a>.txt for each first
+ * letter or digit, with the address of each of its lists by two letters (nameLists), then its
+ * districts with their pages. A large state's page has more than 300 links to those lists before
+ * its first district, and some readers are given only a page's first links: these few stand before
+ * everything else (render.ts letterFold). Where a letter's list would be over NAME_LIST_BYTES, its
+ * districts are in lists of their own, by the next letter. None says what is posted, so none gets old.
+ */
+export function letterLists(
+  state: Lettered,
+  write: (file: string, text: string) => void,
+): ListsFound {
+  const found = { files: 0, most: 0, bytes: 0 };
+  const put = counted(write, found);
+  const { code, name, districts, schools } = state;
+  const lineOf = (each: { readonly name: string; readonly path: string }): string =>
+    `${plainField(each.name)} | ${SITE}${each.path}`;
+  const listLine = (key: string, path: string, ofDistricts: boolean): string =>
+    lookupFormat.letterLine(key, ofDistricts, `${SITE}${path}`);
+  const lists = nameKeys(schools);
+  // A name of one letter alone has no list by two.
+  const short = schools.filter((each) => keysOf([each]).some((key) => key.length < NAME_KEY));
+  for (const letter of letterKeys(state)) {
+    const own = under(districts, letter);
+    const first = [
+      lookupFormat.letterHeader(name, letter),
+      lookupFormat.letterStatus,
+      ...lists
+        .filter((key) => key.startsWith(letter))
+        .map((key) => listLine(key, namesPath(code, key), false)),
+      ...short.filter((each) => keysOf([each]).includes(letter)).map(lineOf),
+    ];
+    const whole = [...first, ...own.map(lineOf), ''].join('\n');
+    if (bytesOf(whole) <= NAME_LIST_BYTES) {
+      put(namesPath(code, letter), whole);
+      continue;
+    }
+    const keys = keysOf(own).filter((key) => key.startsWith(letter));
+    for (const key of keys) {
+      const lines = under(own, key).map(lineOf);
+      put(
+        districtNamesPath(code, key),
+        [lookupFormat.districtsHeader(name, key), lookupFormat.letterStatus, ...lines, ''].join(
+          '\n',
+        ),
+      );
+    }
+    const longer = keys.map((key) => listLine(key, districtNamesPath(code, key), true));
+    put(namesPath(code, letter), [...first, ...longer, ''].join('\n'));
+  }
+  return found;
+}
 
 /**
  * A state's name lists, from its schools sorted by name: /schools/<st>/names/<ab>.txt for each
@@ -323,7 +400,8 @@ export function nameLists(
   };
   for (const [key, members] of groups(listed, NAME_KEY)) {
     const first = members[0];
-    if (first !== undefined) list(first.school, key, members);
+    // A name of one letter is in that letter's own list (letterLists).
+    if (first !== undefined && key.length === NAME_KEY) list(first.school, key, members);
   }
   return found;
 }
@@ -503,6 +581,7 @@ export function llmsText(schools: number, states: number): string {
     `- [${snowDayCopy.heading}](${SITE}${SNOW_DAY_PATH}): the highest snow day chance, each state’s highest, with their day and time, and how the chance is made`,
     `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is, with links to the plain pages and lists for tools`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (small letters and digits only, never capitals, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and then what is posted for the school, where something is; the top says when the list was made and whether anything is; a long list points to longer ones by the next letter`,
+    `- [Find a district by name](${SITE}/schools/ca/names/l.txt): fetch ${SITE}/schools/<state>/names/<first letter of the name>.txt; it has the addresses of the lists of schools above that start so, then each district's name | its page. Each state's page links these first`,
     `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page. A letter in a private school's id can be capital or small in this file's address (A1234.txt or a1234.txt), but not in the address of the school's own page: take that from the line`,
     '',
     '## Addresses',

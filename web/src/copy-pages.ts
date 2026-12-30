@@ -223,6 +223,21 @@ function notFoundTitle(): string {
   return `${pagesCopy.notFound} | ${copy.appName}`;
 }
 
+/** The first line of a letter's list: "Schools and districts in California whose names start with S. ...". */
+function letterHeader(state: string, letter: string): string {
+  return `Schools and districts in ${state} whose names start with ${letter.toUpperCase()}. Each line: the next letter and the list with those names, or a name | its page`;
+}
+
+/** The first line of a list of districts alone. */
+function districtsHeader(state: string, key: string): string {
+  return `Districts in ${state} whose names start with ${key.toUpperCase()}. Each line: name | page`;
+}
+
+/** A line of a letter's list: "SA schools: https://...", "SA districts: https://...". */
+function letterLine(key: string, districts: boolean, address: string): string {
+  return `${key.toUpperCase()} ${districts ? 'districts' : 'schools'}: ${address}`;
+}
+
 /** How the 404 page says to find a school by its name, at `site`. */
 function notFoundByName(site: string): string {
   return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits. Use small letters only, like ${site}/schools/ca/names/ho.txt. Each line has the school’s page.`;
@@ -436,6 +451,11 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
   namesChance: 'Each school’s page has its chance of a snow day.',
   linesAsOf,
   notFoundTitle,
+  letterHeader,
+  districtsHeader,
+  letterLine,
+  /** The second line of both: a list with no word on closings was read as "nothing is posted". */
+  letterStatus: 'What is posted is on each page, not in this list.',
   /** How it says to ask about one school (docs/ask.md). */
   notFoundAsk: `By name, with the answer in plain words: ${ASK}?q= with its name and state at the end, and a plus sign for each space.`,
   notFoundByName,
@@ -618,6 +638,8 @@ const ASK_FOR_EXAMPLE = 'For example:';
 /** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */
 export const stateFormat = /* @__PURE__ */ deepFreeze({
   heading: stateHeading,
+  /** Over the lists by one letter, before all that is posted. */
+  byLetter: 'Schools and districts by the first letter',
   title: stateTitle,
   indexTitle,
   districts: stateDistricts,

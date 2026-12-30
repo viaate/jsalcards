@@ -14,6 +14,7 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                                                                                                                                                                                |
 | `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`, then what is posted for the school, if anything is; over them the day and time, how many have something posted, and when chances are back (below); a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/<st>/names/<a>.txt`       | plain text for tools, by one letter or digit: the addresses of the lists by two (above) that start so, then the state's districts whose names do, `name \| page`; where those take it over 16,000 B they are in `<ab>-districts.txt`, by two letters (in no sitemap)                                                                                                                                                |
 | `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                                                                                    |
 | `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, links for tools, our accounts (below)                                                                                                                                                                                                                                                           |
 | `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                                                                                            |
@@ -165,6 +166,10 @@ A row's parts are told apart for a screen reader, and for a tool that reads the 
 commas kept out of sight: "Alder Valley, 11 of 12 schools, Closed". On these lists a name NCES left
 hanging loses its end (`listName`): "… School District of the City of", or a county cut short, "…
 School District No. 4 in the county of Cedar and St". Its own page and the map keep it.
+
+A state's lists by name can be over 300 links, and some readers are given only a page's first links, 255 or so. So before
+all that is posted its page has a row with its lists by one letter (`letterLists`), 36 at most: the first 60 links of any
+state's page lead to every one of its districts, in two steps or three, and schools, in five at most, a storm day too.
 
 People stay on these pages and on `/schools/`; only a school's and a district's page sends them on
 to the map.
@@ -420,6 +425,9 @@ nothing was posted, or that it was open. So each list says it itself (`nameLists
 
 What is posted never changes which lists there are (their size is taken without it), and no list is in a sitemap, in the
 record of changed pages or told to a search engine.
+
+The lists by one letter lead only to lists and to districts' pages. They say that what is posted is on each page, and the
+same on every day.
 
 ## When a page last changed
 

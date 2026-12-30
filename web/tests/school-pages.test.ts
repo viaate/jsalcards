@@ -941,7 +941,10 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
 
   it('lists every school once by state and the first two letters of its name, linked from llms.txt', () => {
     const files = build();
-    const lists = [...files.entries()].filter(([file]) => file.includes('/names/'));
+    // Those by one letter lead to these (tests/name-lists.test.ts).
+    const lists = [...files.entries()].filter(
+      ([file]) => file.includes('/names/') && !/\/\w\.txt$/u.test(file),
+    );
     // Under the first line, two on what is posted and on the chances (tests/name-lists.test.ts).
     const lines = lists.flatMap(([, text]) => text.split('\n').slice(3, -1));
     expect(lines).toHaveLength(ROWS.length);

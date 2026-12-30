@@ -104,7 +104,14 @@ const small = (
 
 const KANSAS = 'schools/ks/index.html';
 const KANSAS_PRIVATE = 'schools/ks/private/index.html';
-const htmlOf = (files: Map<string, string>, file: string): string => files.get(file) ?? '';
+/** Before what is posted, a state's page has its lists by one letter, folded away. */
+const LETTERS = 'Schools and districts by the first letter';
+/** A page without that row, which has a test of its own: the tests here are about what is posted. */
+const htmlOf = (files: Map<string, string>, file: string): string =>
+  (files.get(file) ?? '').replace(
+    new RegExp(`<details><summary>[^/]*${LETTERS}<.*?</details>`, 'u'),
+    '',
+  );
 
 /** Four hundred districts of one school each, in four counties. */
 const COUNTIES = ['Aspen County', 'Beech County', 'Clover County', 'Dogwood County'];
@@ -160,6 +167,20 @@ describe('a state’s page says what is closed', () => {
     ]);
     for (const file of [KANSAS, KANSAS_PRIVATE])
       expect(htmlOf(files, file)).not.toMatch(/<h2|class=day/u);
+  });
+
+  it('folds away its lists by one letter under how to ask, before the first closing', () => {
+    const files = small({ [TODAY]: [{ school: 0, status: 0 }] });
+    const top = topOf(files.get(KANSAS) ?? '');
+    const at = top.indexOf(ASK_KANSAS);
+    expect(top.slice(at)).toEqual([
+      ASK_KANSAS,
+      LETTERS,
+      'A B C',
+      'Alder Valley, 1 of 2 schools, Closed',
+    ]);
+    // On no other page.
+    expect([...files.values()].filter((text) => text.includes(LETTERS))).toHaveLength(1);
   });
 
   it('names a district for the highest chance, and none for a low one, which is much the same all over', () => {
