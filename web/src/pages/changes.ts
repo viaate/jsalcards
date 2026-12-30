@@ -45,8 +45,11 @@ export const REWRITTEN = '2026-12-28T09:57:00Z';
 const REWRITTEN_FIRST = '2026-12-28T09:57:00Z';
 const FIRST_AT = Date.parse(REWRITTEN_FIRST) / 1000;
 
-/** What a page is of, for one with the words REWRITTEN is about; the lists have others. */
-export type PageKind = 'district' | 'school';
+/**
+ * What a page is of, for one with the words REWRITTEN is about; the lists have others. A district's
+ * and a high school's are told to the search engines in rounds (tools/indexnow.ts).
+ */
+export type PageKind = 'district' | 'high' | 'school';
 
 /** What is posted on a page, day by day, and the day it is there. */
 export interface PostedKey {
@@ -80,8 +83,9 @@ export interface ChangesFile {
   readonly pages: Readonly<Record<string, Seen>>;
   /** Each page's posted rows by day (PostedKey), of the pages with any. */
   readonly posted?: Readonly<Record<string, string>>;
-  /** REWRITTEN as the build that kept this had it. */
+  /** REWRITTEN as the build that kept this had it, and when a build first had it, in seconds. */
   readonly rewritten?: string;
+  readonly rewrittenAt?: number;
 }
 
 function isSeen(value: unknown): value is Seen {
@@ -129,6 +133,18 @@ export interface ChangedPage {
   readonly why: 'status' | 'chance' | 'facts' | 'words' | 'over';
   /** Its chance of no school now, 0 to 1, or null for none. */
   readonly chance: number | null;
+  /** What it is of; left out for a list. */
+  readonly kind?: PageKind;
+}
+
+/**
+ * When REWRITTEN's words came, and the districts' and high schools' pages that have a round then
+ * (tools/indexnow.ts): those with nothing posted that this build found nothing new on.
+ */
+export interface Rewrite {
+  /** When a build first had those words, or null where no record says. */
+  readonly at: Date | null;
+  readonly pages: readonly ChangedPage[];
 }
 
 /** One build's look at every page, beside the last build's. */
@@ -140,6 +156,11 @@ export class PageChanges {
   readonly #now: number;
   /** REWRITTEN as the record has it, or null for a record from before it was kept, or none. */
   readonly #rewritten: string | null;
+  /** Whether this build is the first with REWRITTEN's words. */
+  readonly #isRewrite: boolean;
+  /** When REWRITTEN's words came, in seconds, or null where the record does not say. */
+  readonly #rewrittenAt: number | null;
+  readonly #same: ChangedPage[] = [];
   /** The pages this build found changed. */
   readonly changed: ChangedPage[] = [];
   /** How many have a known time. */
@@ -150,8 +171,13 @@ export class PageChanges {
     this.#before = recordOf(before);
     this.#postedBefore = this.#before === null ? {} : postedOf(before);
     this.#now = Math.floor(builtAt.getTime() / 1000);
-    const { rewritten } = (this.#before === null ? {} : before) as Partial<ChangesFile>;
+    const { rewritten, rewrittenAt } = (
+      this.#before === null ? {} : before
+    ) as Partial<ChangesFile>;
     this.#rewritten = typeof rewritten === 'string' ? rewritten : null;
+    this.#isRewrite = this.#before !== null && REWRITTEN !== (this.#rewritten ?? REWRITTEN_FIRST);
+    const known = typeof rewrittenAt === 'number' ? rewrittenAt : null;
+    this.#rewrittenAt = this.#isRewrite ? this.#now : known;
   }
 
   /**
@@ -180,8 +206,7 @@ export class PageChanges {
     const moved = differs(before?.[0], status);
     const over = moved && keys.posted !== undefined && onlyOver(rows, keys.posted);
     const left = chance === '' && this.#rewritten === null;
-    const rewritten =
-      kind !== null && before !== null && REWRITTEN !== (this.#rewritten ?? REWRITTEN_FIRST);
+    const rewritten = kind !== null && before !== null && this.#isRewrite;
     const why =
       moved && !over
         ? 'status'
@@ -197,7 +222,11 @@ export class PageChanges {
     let at = why === null ? (before?.[3] ?? 0) : this.#now;
     if (at === 0 && kind !== null && before !== null && this.#rewritten === null) at = FIRST_AT;
     this.#after[id] = [status, chance, facts, at];
-    if (why !== null) this.changed.push({ path, why, chance: now });
+    const page = { path, chance: now, ...(kind === null ? {} : { kind }) };
+    if (why !== null) this.changed.push({ ...page, why });
+    // One with something posted was told of that.
+    else if (kind !== null && kind !== 'school' && this.#posted[id] === undefined)
+      this.#same.push({ ...page, why: 'words' });
     if (at > 0) this.dated++;
     return at > 0 ? new Date(at * 1000) : null;
   }
@@ -209,7 +238,14 @@ export class PageChanges {
       pages: this.#after,
       posted: this.#posted,
       rewritten: REWRITTEN,
+      ...(this.#rewrittenAt === null ? {} : { rewrittenAt: this.#rewrittenAt }),
     };
+  }
+
+  /** What the search engines' round of REWRITTEN's words is made of. */
+  rewrite(): Rewrite {
+    const at = this.#rewrittenAt;
+    return { at: at === null ? null : new Date(at * 1000), pages: this.#same };
   }
 }
 

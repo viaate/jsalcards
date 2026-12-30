@@ -447,22 +447,66 @@ It is on: turn it off by `"on": false` in `web/indexnow.json`, and on again the 
 beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
 has the site; a new key needs both changed.
 
-While it is on, the build picks the addresses that changed since the last one
-(`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
-day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
-new day leaves room for a storm's closings. A school's or a district's page whose posted day is
-only over, with nothing else new, does not count as a status there: such pages come after the new
-closings and before the chances, at most 1,000 a day of those 3,000. Midnight in the east is 05:00
-UTC, and after a storm day thousands of them would otherwise use up the UTC day's 10,000 before the
-new morning's closings are posted. A closing taken back while its day goes on is a status, and so is
-every change of a state's list, of which there are few. The page's lastmod moves in every case. The
-pick and the day's count are kept with the record above before anything is sent; with no record of today, today counts as used. So the first build
-after the switch is turned on sends nothing, and sending starts with the first build of the next UTC
-day, with only what changed since the build before it. After the deploy,
-`scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,
-and says in the run's notices how many it sent and what the answer was. It never tries twice and
-never fails a deploy. A run started again by hand (attempt 2 and up) sends nothing: it could send
-the same addresses twice while the day counts them once. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
+While it is on, the build picks from the addresses that changed since the last one
+(`tools/indexnow.ts`), at most 10,000 a UTC day and at most 5,000 of them for anything but a status,
+so that the morning every chance turns to a new day leaves a storm's closings their 5,000. In this
+order:
+
+1. what a status changed;
+2. a school's or a district's page whose posted day is only over, with nothing else new, at most
+   1,000 a day. Midnight in the east is 05:00 UTC, and after a storm day thousands of them would
+   otherwise use up the UTC day before the new morning's closings are posted. A closing taken back
+   while its day goes on is a status, and so is every change of a state's list, of which there are
+   few;
+3. a new chance day with a chance of 30% or more, the highest first;
+4. new facts, a new page among them;
+5. the rounds (below), districts before high schools.
+
+A page's lastmod moves in every case, told or not.
+
+### Rounds
+
+New words (`REWRITTEN`, above) are on all 136,591 school and district pages at once, and so is a new
+chance day each school morning: a day has no room for that. So two kinds of page have rounds, the
+18,227 districts and the 19,066 high schools (grades 9 and up), and the other schools' pages are left
+to their lastmod in the sitemaps.
+
+**New words** have one round, in which each of those pages is told once: by address, so every district
+before the first high school, 5,000 a day in 8 days. It begins at 16:00 UTC on the day after the words
+came, when the day's new chances are on the pages, so words that change twice within a day are told
+once. A day whose room the closings took only makes it longer: `web/.pages/indexnow.json` keeps the
+last address told (`round`). A page with something posted, or with a chance of 30% or more, is passed
+over, as it is told of that. `REWRITTEN` moved again begins the round anew.
+
+**A new chance day**, once no such round is open, is told for 8 parts of about 4,700 of those pages, one
+a day by the page's address: such a page is told when its chance turns on its own day.
+
+`"rounds": false` in `web/indexnow.json` stops the rounds alone; a file without the word has them off.
+
+What IndexNow's own rules say (read Dec 30, 2026) sets the limits of this:
+
+- it is for an address "which has been added, updated, or deleted"
+  (https://www.indexnow.org/documentation), "not intended for retroactive submission of older
+  changes", and unchanged pages are not to be sent again (https://www.indexnow.org/faq). So there is
+  no round for pages an engine only holds an old copy of: every address told has something new on it
+  since the build before, or the new words of all pages, and is told once for it;
+- "If your entire site has been recently updated ... it is acceptable to submit all URLs" (the same
+  page): the ground for a round after new words;
+- at most 10,000 addresses in a request, and an answer of 429 means too many: wait as long as its
+  Retry-After says. `scripts/indexnow.mjs` then writes until when into `web/.hold/`, a day where the
+  answer does not say, and `preview.yml` keeps that in a cache of its own (`indexnow-hold-<time>`).
+  Until then the deploys send nothing, and what they had picked is left to the sitemaps.
+
+### What is kept, and the one request
+
+The pick and the day's count are kept with the record above before anything is sent; with no record
+of today, today counts as used. So the first build after the switch is turned on sends nothing, and
+sending starts with the first build of the next UTC day, with only what changed since the build
+before it. After the deploy, `scripts/indexnow.mjs` sends that pick in one request, only from this
+repository's default branch, and says in the run's notices how many it sent and what the answer was.
+It never tries twice and never fails a deploy. A run started again by hand (attempt 2 and up) sends
+nothing: it could send the same addresses twice while the day counts them once.
+`node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 

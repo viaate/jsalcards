@@ -9,14 +9,19 @@
  * is not GitHub's; it never tries twice, not in a run started again by hand either; and whatever
  * happens it exits 0, so it can never fail a deploy.
  *
- *   node scripts/indexnow.mjs <folder> [--dry]
+ * An answer of 429 (too many) stops it: it writes the time until which nothing more is sent, the
+ * answer's Retry-After or else a day, into <hold>/indexnow.json, and gives it to the workflow as
+ * `held`, which keeps that folder for the next deploys. What they pick until then is not sent.
+ *
+ *   node scripts/indexnow.mjs <folder> [--hold <folder>] [--dry]
  *
  * --dry says what it would send, and sends nothing.
  */
-import { readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 export const ENDPOINT = 'https://api.indexnow.org/indexnow';
 const SITE = 'https://snowlightmap.com';
@@ -28,6 +33,9 @@ const MOST = 10_000;
 const SETTINGS = fileURLToPath(new URL('../indexnow.json', import.meta.url));
 /** How long the one request may take. */
 const TIMEOUT_MS = 30_000;
+/** How long nothing is sent after a 429 that does not say, and at most, whatever it says. */
+const HOLD_MS = 24 * 60 * 60_000;
+const HOLD_MOST_MS = 7 * HOLD_MS;
 
 /** @param {string} file @returns {unknown} */
 function readJson(file) {
@@ -76,19 +84,43 @@ export function requestFor(settings, record) {
 }
 
 /**
+ * Until when nothing more may be sent, after a 429 with this Retry-After: seconds or a date.
+ * @param {string | null} retryAfter @param {number} now
+ */
+export function heldUntil(retryAfter, now) {
+  const text = (retryAfter ?? '').trim();
+  const wait = /^\d+$/u.test(text) ? Number(text) * 1000 : Date.parse(text) - now;
+  return now + (wait > 0 ? Math.min(wait, HOLD_MOST_MS) : HOLD_MS);
+}
+
+/**
  * @param {string} folder @param {boolean} dry
  * @param {Readonly<Record<string, string | undefined>>} env
  * @param {(url: string, init: RequestInit) => Promise<Response>} [fetchImpl]
  * @param {unknown} [settings] web/indexnow.json's own where left out
+ * @param {string | null} [hold] the folder a 429 is remembered in
  * @returns {Promise<string>} what happened, for the log
  */
-export async function tell(folder, dry, env, fetchImpl = fetch, settings = readJson(SETTINGS)) {
+export async function tell(
+  folder,
+  dry,
+  env,
+  fetchImpl = fetch,
+  settings = readJson(SETTINGS),
+  hold = null,
+) {
   const request = requestFor(settings, readJson(join(folder, 'indexnow.json')));
   if ('none' in request) return `sent nothing: ${request.none}`;
   const count = `${String(request.body.urlList.length)} addresses`;
   if (dry) return `would send ${count}`;
   const refused = refusal(env);
   if (refused !== null) return `sent nothing: ${refused}`;
+  const kept =
+    hold === null
+      ? null
+      : /** @type {{ until?: unknown } | null} */ (readJson(join(hold, 'indexnow.json')));
+  const until = typeof kept?.until === 'string' ? Date.parse(kept.until) : NaN;
+  if (until > Date.now()) return `sent nothing: told to wait until ${String(kept?.until)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -98,7 +130,16 @@ export async function tell(folder, dry, env, fetchImpl = fetch, settings = readJ
       body: JSON.stringify(request.body),
       signal: controller.signal,
     });
-    return `sent ${count}: the answer was ${String(response.status)}`;
+    const said = `sent ${count}: the answer was ${String(response.status)}`;
+    if (response.status !== 429) return said;
+    const held = new Date(heldUntil(response.headers.get('retry-after'), Date.now()));
+    if (hold !== null) {
+      mkdirSync(hold, { recursive: true });
+      writeFileSync(join(hold, 'indexnow.json'), JSON.stringify({ until: held.toISOString() }));
+      if (env.GITHUB_OUTPUT !== undefined)
+        appendFileSync(env.GITHUB_OUTPUT, `held=${String(held.getTime())}\n`);
+    }
+    return `${said}, so nothing more until ${held.toISOString()}`;
   } catch (error) {
     return `could not send ${count}: ${error instanceof Error ? error.message : String(error)}`;
   } finally {
@@ -107,10 +148,18 @@ export async function tell(folder, dry, env, fetchImpl = fetch, settings = readJ
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  const folder = args.find((arg) => !arg.startsWith('--')) ?? '.pages';
-  const said = await tell(folder, args.includes('--dry'), process.env).catch((error) => {
-    return `stopped: ${error instanceof Error ? error.message : String(error)}`;
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { dry: { type: 'boolean', default: false }, hold: { type: 'string' } },
   });
+  const [folder = '.pages'] = positionals;
+  const said = await tell(
+    folder,
+    values.dry,
+    process.env,
+    fetch,
+    readJson(SETTINGS),
+    values.hold ?? null,
+  ).catch((error) => `stopped: ${error instanceof Error ? error.message : String(error)}`);
   process.stdout.write(`::notice::IndexNow: ${said}\n`);
 }

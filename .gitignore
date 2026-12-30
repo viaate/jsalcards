@@ -36,6 +36,8 @@ web/public/data/
 web/.live/
 # What the last build saw of each page, for its lastmod (web/src/pages/changes.ts); never committed
 web/.pages/
+# Until when the search engines are told nothing (web/scripts/indexnow.mjs); never committed
+web/.hold/
 web/playwright-report/
 web/blob-report/
 

@@ -109,8 +109,8 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
     second.see('1', '/1/', { status: 'x', chance: '2026-12-03', facts: 'b' }, 'school', 0.4);
     second.see('2', '/2/', { ...OPEN, chance: '2026-12-03', facts: 'b' }, 'school', 0.1);
     expect(second.changed).toEqual([
-      { path: '/1/', why: 'status', chance: 0.4 },
-      { path: '/2/', why: 'chance', chance: 0.1 },
+      { path: '/1/', why: 'status', chance: 0.4, kind: 'school' },
+      { path: '/2/', why: 'chance', chance: 0.1, kind: 'school' },
     ]);
   });
 
@@ -223,6 +223,42 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
       expect(next(other, { ...OPEN, chance: '' }).whys).toEqual(['chance', 'chance']);
       const again = next(first.file);
       expect([again.times, again.whys]).toEqual([[NOW, NOW, null], []]);
+    });
+
+    it('are given on, for the districts’ and high schools’ pages, with when they came', () => {
+      const other = { schema_version: 1, pages, rewritten: '2026-11-01T00:00:00Z' };
+      const see = (record: object, at: Date, keys: PageKeys): PageChanges => {
+        const changes = new PageChanges(record, at);
+        changes.see('1', '/1/', keys, 'school');
+        changes.see('2', '/2/', keys, 'high');
+        return changes;
+      };
+      const first = see(other, FIRST, OPEN);
+      expect(first.rewrite()).toEqual({ at: new Date('2026-12-01T12:00:00Z'), pages: [] });
+      const second = see(first.file(), LATER, OPEN);
+      expect(second.rewrite()).toEqual({
+        at: new Date('2026-12-01T12:00:00Z'),
+        pages: [{ path: '/2/', why: 'words', chance: null, kind: 'high' }],
+      });
+      // One that this build found changed is among those, and is not said twice.
+      const third = see(second.file(), LAST, { ...OPEN, chance: '' });
+      expect(third.rewrite().pages).toEqual([]);
+      expect(third.changed).toHaveLength(2);
+      expect(see(third.file(), LAST, { ...OPEN, chance: '' }).rewrite().pages).toHaveLength(1);
+      // Nor one that was told of its closing.
+      const posted = { rows: '2026-12-02:a', today: '2026-12-02' };
+      const closed = see(third.file(), LAST, { ...OPEN, status: 'x', chance: '', posted });
+      expect(
+        see(closed.file(), LAST, { ...OPEN, status: 'x', chance: '', posted }).rewrite(),
+      ).toEqual({
+        at: new Date('2026-12-01T12:00:00Z'),
+        pages: [],
+      });
+      // After a record that does not say when they came, none is.
+      expect(see({ schema_version: 1, pages }, LATER, OPEN).rewrite()).toEqual({
+        at: null,
+        pages: [{ path: '/2/', why: 'words', chance: null, kind: 'high' }],
+      });
     });
 
     it('leave a page of a record that knows no time of it without one', () => {

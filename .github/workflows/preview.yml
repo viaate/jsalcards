@@ -445,9 +445,26 @@ jobs:
         with:
           path: web/.pages
           key: ${{ needs.build.outputs.indexnow }}
+      # Until when nothing is sent, where an earlier deploy was answered that it was too much (429).
       - if: needs.build.outputs.indexnow != ''
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: web/.hold
+          key: indexnow-hold-newest
+          restore-keys: indexnow-hold-
+      - if: needs.build.outputs.indexnow != ''
+        id: tell
         continue-on-error: true
         timeout-minutes: 1
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node web/scripts/indexnow.mjs web/.pages
+        run: node web/scripts/indexnow.mjs web/.pages --hold web/.hold
+      - if: steps.tell.outputs.held != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: web/.hold
+          key: indexnow-hold-${{ steps.tell.outputs.held }}

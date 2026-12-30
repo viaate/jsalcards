@@ -498,13 +498,29 @@ def test_indexnow_is_told_only_after_the_deploy_and_never_fails_it(
     assert [str(step.get("uses", step.get("run"))) for step in after] == [
         "actions/checkout@v4",
         "actions/cache/restore@v4",
-        "node web/scripts/indexnow.mjs web/.pages",
+        "actions/cache/restore@v4",
+        "node web/scripts/indexnow.mjs web/.pages --hold web/.hold",
+        "actions/cache/save@v4",
     ]
     for step in after:
-        assert step["if"] == "needs.build.outputs.indexnow != ''"
         assert step["continue-on-error"] is True
         assert step["timeout-minutes"] == 1
+    for step in after[:4]:
+        assert step["if"] == "needs.build.outputs.indexnow != ''"
     assert after[1]["with"] == {"path": "web/.pages", "key": "${{ needs.build.outputs.indexnow }}"}
+    # An answer of 429 holds the next deploys back: kept in a cache of its own when there is one.
+    hold = "indexnow-hold-"
+    assert after[2]["with"] == {
+        "path": "web/.hold",
+        "key": f"{hold}newest",
+        "restore-keys": hold,
+    }
+    assert after[3]["id"] == "tell"
+    assert after[4]["if"] == "steps.tell.outputs.held != ''"
+    assert after[4]["with"] == {
+        "path": "web/.hold",
+        "key": f"{hold}${{{{ steps.tell.outputs.held }}}}",
+    }
     for name in ("web/indexnow.json", "web/scripts/indexnow.mjs"):
         assert name in after[0]["with"]["sparse-checkout"]
         assert (REPO_ROOT / name).is_file()

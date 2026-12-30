@@ -51,7 +51,7 @@ import type { UnitFacts } from './snow-day.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
 import { PageChanges, shortKey } from './changes.ts';
-import type { ChangedPage, ChangesFile } from './changes.ts';
+import type { ChangedPage, ChangesFile, Rewrite } from './changes.ts';
 import { chanceBlock, closingsAt, liveContext, reasonOf } from './lines.ts';
 import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
 import type { Block, ChanceUnit, LiveInputs } from './lines.ts';
@@ -76,6 +76,7 @@ import {
   placeOf,
   privatePage,
   schoolPage,
+  schoolType,
   statePage,
   tieBreaks,
 } from './render.ts';
@@ -142,7 +143,7 @@ export interface RawInputs {
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
   readonly seen?: unknown;
   /** Takes what this build saw of each page, for the next to read as `seen`, and what changed. */
-  readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[]) => void;
+  readonly keep?: (seen: ChangesFile, changed: readonly ChangedPage[], rewrite: Rewrite) => void;
   /**
    * Asked once everything is written: whether the site is then larger than it may be. Where it is,
    * the school pages are written again without "Near here"; their districts' pages keep it.
@@ -565,7 +566,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           facts: factsKey([facts, extra]),
           ...(status === null ? {} : { posted: { rows: status.key, today: todayOf(status) } }),
         },
-        'school',
+        schoolType(school.grades) === 'HighSchool' ? 'high' : 'school',
         chance?.chance,
       ),
     };
@@ -824,7 +825,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     facts: aboutKey(counts, developers),
   });
 
-  raw.keep?.(changes.file(), changes.changed);
+  raw.keep?.(changes.file(), changes.changed, changes.rewrite());
 
   const writeSchool = (school: SchoolEntry): void => {
     write(

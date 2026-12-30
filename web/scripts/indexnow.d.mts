@@ -22,4 +22,6 @@ export function tell(
   env: Env,
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>,
   settings?: unknown,
+  hold?: string | null,
 ): Promise<string>;
+export function heldUntil(retryAfter: string | null, now: number): number;

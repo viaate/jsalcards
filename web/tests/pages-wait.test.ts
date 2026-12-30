@@ -454,13 +454,7 @@ describe('a chance that leaves a page is a change of it, the words in its place 
       JAN_3,
       { ...JAN_3, at: '2027-01-03T18:00:00Z' },
     ]);
-    expect(found.map(({ changed, told }) => [changed, told])).toEqual([
-      [0, 0],
-      [0, 0],
-      [0, 0],
-      [5, 5],
-      [0, 0],
-    ]);
+    expect(found.map(({ changed }) => changed)).toEqual([0, 0, 0, 5, 0]);
     expect(found.slice(0, 3).map(({ dates }) => dates)).toEqual(['', '', '']);
     expect(found[3]?.dates).toContain('2027-01-03T08:25:00Z');
     expect(found[4]?.dates).toBe(found[3]?.dates);
