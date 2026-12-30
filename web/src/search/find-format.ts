@@ -11,6 +11,8 @@
  *     <school or district>                                 a line each, LINE's fields between tabs
  *     @:jcps                                               a short name (short-names.ts) and its
  *                                                          districts, with the towns of their schools
+ *     @:town boulder                                       a town (townKey), and on one line how
+ *                                                          many schools each state has in towns so called
  *     @:48104                                              a ZIP code, in the file of its first three
  *                                                          digits: the districts there, then the
  *                                                          schools nearest, without their words
@@ -25,6 +27,7 @@
  */
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { filedUnder, lookedUpBy, saidFor } from './filed.ts';
+import { tokenize } from './normalize.ts';
 import { keyOf, placeKeys, readName } from './said.ts';
 import type { Candidate, NameRead, Said } from './said.ts';
 import { NEW_YORK_PART, SHORT_NAMES } from './short-names.ts';
@@ -48,6 +51,18 @@ export const shortKey = (short: string): string => `:${short}`;
 export const shortFile = (short: string): string => wordFile(bucketOf(shortKey(short)));
 /** ZIP codes that start alike have the same schools near them: together they pack to less. */
 export const zipFile = (zip: string): string => wordFile(bucketOf(shortKey(zip.slice(0, 3))));
+
+/** Under what the towns of a name stand, by its words as they are said: Edmonds is not Edmond. */
+export const townKey = (words: readonly string[]): string => `town ${words.join(' ')}`;
+
+/** How many schools each state has in the towns under `key`, in the text of its file. */
+export function schoolsInTowns(text: string, key: string): Map<string, number> {
+  const title = `\n@${shortKey(key)}\n`;
+  const at = text.indexOf(title);
+  const from = at + title.length;
+  const line = at < 0 ? '' : text.slice(from, text.indexOf('\n', from));
+  return new Map(list(line).map((each) => [each.slice(0, 2), Number(each.slice(2))]));
+}
 
 /** There whenever the folder is: a word file that is missing beside it holds no word. */
 export const FIND_HEAD = 'all.bin';
@@ -253,6 +268,17 @@ export function packFind(
       zip,
       there.map((each) => [each.state, ['', '', '', '', '', '', ...factsOf(each)].join('\t')]),
     );
+  const towns = new Map<string, Map<string, number>>();
+  for (const { each } of read) {
+    if (each.city === null) continue;
+    const key = townKey(tokenize(each.city));
+    const states = towns.get(key) ?? new Map<string, number>();
+    towns.set(key, states.set(each.state, (states.get(each.state) ?? 0) + 1));
+  }
+  for (const [key, states] of towns) {
+    const line = [...states].map(([state, count]) => state + String(count)).join(' ');
+    add(shortFile(key), `@${shortKey(key)}\n${line}\n`, head);
+  }
   for (const word of placesOf) if (!words.has(word)) words.set(word, 0);
   const spelled = [...words]
     .flatMap(([name, count]) => saidFor(name).map((word) => [word, count] as const))

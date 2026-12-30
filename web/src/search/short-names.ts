@@ -21,18 +21,18 @@ export const DISTRICT_LETTERS: readonly string[] = [
   'aacps: 2400060', // Anne Arundel County, MD
   'aaps: 2602820', // Ann Arbor, MI
   'aasd: 5500390', // Appleton, WI
-  'acps: 2400030 5100120', // Allegany County, MD; Alexandria, VA
+  'acps: 5100090 2400030 5100120', // Albemarle County, VA; Allegany County, MD; Alexandria, VA
   'aisd: 4808940 4807710 4808700 4808130 4807830 4808090', // Austin, TX; Aldine, TX; Arlington, TX; Amarillo, TX; Alief, TX; Alvin, TX
   'aps: 3500060 1300120 0802340 5100270 3904348', // Albuquerque; Atlanta; Aurora, CO; Arlington, VA; Akron
-  'bcps: 2400120 5100420 5100510 2607560', // Baltimore County, MD; Botetourt County, VA; Buchanan County, VA; Byron Center, MI
+  'bcps: 2400120 1200180 5100420 5100510 2607560', // Baltimore County, MD; Broward, FL; Botetourt County, VA; Buchanan County, VA; Byron Center, MI
   'bcsd: 4501170 0603630 3619950 3604290 3605460', // Berkeley, SC; Bakersfield City, CA; Bedford, NY; Beekmantown, NY; Brighton, NY
   'bisd: 4811680 4810230 4809670 4811790 4809860 4811190 4812180 4809570', // Brownsville, TX; Birdville, TX; Beaumont, TX; Bryan, TX; Belton, TX; Brazosport, TX; Burleson, TX; Bastrop, TX
   'bps: 2502790 3605850 2503090 3800014 3005140 2905580', // Boston; Buffalo; Brockton, MA; Bismarck; Browning Elementary, MT; Boonville, MO
   'bvsd: 0802490', // Boulder Valley, CO
   'ccisd: 4815270 4814280 4815240 4815300', // Corpus Christi, TX; Clear Creek, TX; Copperas Cove, TX; Corrigan-Camden, TX
-  'ccps: 2400240 5100600 5100660 5100750', // Cecil County, MD; Campbell County, VA; Caroline County, VA; Charlotte County, VA
+  'ccps: 1301230 5100840 2400270 2400240 5100600 5100660 5100750', // Clayton County, GA; Chesterfield County, VA; Charles and Cecil County, MD; Campbell, Caroline and Charlotte County, VA
   'ccs: 3904380 3700011 1801200 2610380 3607770', // Columbus, OH; Cumberland County, NC; Carmel Clay, IN; Coloma, MI; Clinton, NY
-  'ccsd: 3200060 4501440 0802910 4900120 5601470 3620340 3500390 1907170 3606470 4205370', // Clark County, NV; Charleston, SC; Cherry Creek, CO; Cache, UT; Campbell County, WY; Clarkstown, NY; Central, NM; Cherokee, IA; Canton, NY; Central Columbia, PA
+  'ccsd: 3200060 1301290 4501440 0802910 4900120 5601470 3620340 3500390 1907170 3606470 4205370', // Clark County, NV; Cobb County, GA; Charleston, SC; Cherry Creek, CO; Cache, UT; Campbell County, WY; Clarkstown, NY; Central, NM; Cherokee, IA; Canton, NY; Central Columbia, PA
   'cfisd: 4816110', // Cypress-Fairbanks, TX
   'cjusd: 0609390', // Colton Joint, CA
   'cms: 3702970', // Charlotte-Mecklenburg, NC
@@ -42,8 +42,8 @@ export const DISTRICT_LETTERS: readonly string[] = [
   'cusd: 0607440 0609030 0401870 0609620 0609390 0607970 0608130 0608370 0606900 0608760 0607560 0608970', // Capistrano, CA; Clovis, CA; Chandler #80, AZ; Compton, CA; Colton, CA; Central, CA; Ceres, CA; Chico, CA; Calexico, CA; Claremont, CA; Carpinteria, CA; Cloverdale, CA
   'cvesd: 0608610', // Chula Vista Elementary, CA
   'cvsd: 5301110 4205700', // Central Valley, WA; Chartiers Valley, PA
-  'dcps: 1100030 2400300 5101140', // Washington, D.C.; Dorchester County, MD; Dickenson County, VA
-  'dcsd: 0803450 3200090', // Douglas County, CO; Douglas County, NV
+  'dcps: 1100030 1200480 2400300 5101140', // Washington, D.C.; Duval, FL; Dorchester County, MD; Dickenson County, VA
+  'dcsd: 0803450 1301740 3200090', // Douglas County, CO; DeKalb County, GA; Douglas County, NV
   'dmps: 1908970', // Des Moines
   'dps: 0803360 3701260 3904384 0901020 1711850', // Denver; Durham, NC; Dayton; Danbury, CT; Decatur, IL
   'dpscd: 2601103', // Detroit
@@ -69,7 +69,7 @@ export const DISTRICT_LETTERS: readonly string[] = [
   'grps: 2616440', // Grand Rapids, MI
   'gusd: 0403400 0615240 0615180 0615510 0600051 0615840 0615150', // Gilbert, AZ; Glendale, CA; Gilroy, CA; Goleta Union Elementary, CA; Gridley, CA; Gravenstein Union Elementary, CA; Geyserville, CA
   'hcisd: 4822530', // Harlingen, TX
-  'hcps: 5101890 2400390 5101830', // Henrico County, VA; Harford County, MD; Hanover County, VA
+  'hcps: 5101890 1200870 2400390 5101830', // Henrico County, VA; Hillsborough, FL; Harford County, MD; Hanover County, VA
   'hcpss: 2400420', // Howard County, MD
   'hisd: 4823640 4822170', // Houston; Hallsville, TX
   'hsd: 4100023 2306510', // Hillsboro, OR; Hermon, ME
@@ -141,7 +141,7 @@ export const DISTRICT_LETTERS: readonly string[] = [
   'svusd: 0633860 0636840 0636820 0600159', // Saddleback Valley, CA; Simi Valley, CA; Silver Valley, CA; Scott Valley, CA
   'svvsd: 0805370', // St. Vrain Valley, CO
   'swcsd: 3904480', // South-Western City, OH
-  'tps: 4030240 3904490 2633720', // Tulsa; Toledo, OH; Tecumseh, MI
+  'tps: 4030240 3904490 5308700 2633720', // Tulsa; Toledo, OH; Tacoma, WA; Tecumseh, MI
   'trusd: 0601332', // Twin Rivers, CA
   'tsd: 0805400 4223550', // Thompson School District, CO; Towanda, PA
   'tusd: 0408800 0639420 0640150 0600047 0600158', // Tucson, AZ; Torrance, CA; Tustin, CA; Tracy, CA; Turlock, CA
