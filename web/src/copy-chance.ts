@@ -2313,7 +2313,8 @@ const headline = {
           ? 'No cold warning is out.'
           : null
         : out === 'over'
-          ? `A cold weather advisory was out for ${weekday(day)}. It is over now, but it still sets this chance.`
+          ? // Of no day: from 6 PM on one counts for the next day, and it may end before midnight.
+            'A cold weather advisory was out. It is over now, but it still sets this chance.'
           : out === 'new' && rose
             ? 'A cold weather advisory is out now.'
             : other

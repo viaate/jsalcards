@@ -1039,8 +1039,9 @@ describe('a very cold morning with no cold warning out (docs/predict.md, "A very
     expect(say({ out: 'new' }, { rose: true })).toContain('A cold weather advisory is out now.');
     expect(say({ out: 'new' })).toContain('A cold weather advisory is out, not a warning.');
     expect(say({ out: 'advisory' }, { rose: true })).toContain('is out, not a warning.');
+    // From 6 PM on it counts for the next day, and it may have ended before that day began.
     expect(say({ out: 'over' })).toContain(
-      'A cold weather advisory was out for Tuesday. It is over now, but it still sets this chance.',
+      'at 7 AM. A cold weather advisory was out. It is over now, but it still sets this chance. It gets',
     );
     for (const out of ['new', 'advisory', 'over'] as const) {
       expect(say({ out })).not.toContain('No cold warning');

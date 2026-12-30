@@ -3330,9 +3330,10 @@ Under the chance, in this order, each line only where its case is there (`chance
    left the feel out;
 4. "A cold weather advisory is out now." under a chance that just went up for it, "A cold weather advisory is
    out, not a warning." else, or "A cold weather advisory is out for that day." while another winter alert is
-   out too (a cold warning until noon today, say; the file does not say which); "A cold weather advisory was
-   out for Tuesday. It is over now, but it still sets this chance."; or, with none and no other winter alert
-   out, "No cold warning is out.";
+   out too (a cold warning until noon today, say; the file does not say which). Once it is over: "A cold
+   weather advisory was out. It is over now, but it still sets this chance.", of no day, as one that ended at
+   midnight counts for the morning after too. With none and no other winter alert out: "No cold warning is
+   out.";
 5. "It gets this cold here about one school morning a winter.", "... about 3 school mornings a winter.", "Cold
    like this is very rare here on school mornings." (under half a morning), or below -24 F, where nobody
    counted, "This is one of the coldest mornings here.";
