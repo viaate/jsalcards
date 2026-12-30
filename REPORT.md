@@ -1,6 +1,6 @@
-READY: side/one-fetch at eccb38f. GitHub's run on it is green in every job.
+READY: side/one-fetch at 29c3c63. GitHub's run on 5b025d0 is green in every job; 29c3c63 only takes out a cache file (below).
 
-It is on top of the live branch as of 2dba1c6 and of the lookup lane 081ed5e. That live commit had rewritten the same front-page sentences; I kept mine and took over its two best ones (storm: "each school has the same answer"; break: no chance exists yet for any school).
+It is on top of the live branch as of 1a4773f. Two live commits (2dba1c6, 1a4773f) had rewritten the same front-page sentences while I worked. In the eight or nine files where both changed those words I kept mine, because they fit beside the new address and were tested with it, and took over two sentences of 2dba1c6 (storm: "each school has the same answer"; break: no chance exists yet for any school). **Left out from 1a4773f:** "named here or not", the 48 states and Washington, DC, "not for tomorrow either", "Is a school closed or open?", and its test and notes for them. Its lookup by name is all in.
 
 ## The front page's words (schools are made up)
 After each of these come the same two paragraphs:
@@ -24,7 +24,7 @@ Each ends with ENDING = "To ask about another school or district, open https://a
 4. **Not found:** You asked: “zzyzx academy of nowhere” / Snowlight found no school or district called "zzyzx academy of nowhere", so it can't say if it is closed. Check the spelling, or give the full name with the city and state. / ENDING
 
 ## 30 questions, one page, a small model that saw nothing else
-A = answered from the page. L = it wrote the right one /ask address. – = "unknown". One run per page, so read it as a sign, not a measurement.
+A = answered from the page. L = it wrote the right one /ask address. – = "unknown". After: three readers for each page, the same totals each time (30, 30, 30 and 27, 27, 27); the letters are the first reader's. Before: one reader, so read 16 as a sign.
 
 | | 1-10 single schools and districts | 11-13 states | 14 ZIP | 15-17 chances | 18-19 break | 20-30 the site | Total |
 |---|---|---|---|---|---|---|---|
@@ -32,7 +32,7 @@ A = answered from the page. L = it wrote the right one /ask address. – = "unkn
 | After, quiet day | LLLLLLLLLL | AAA | L | AAA | AA | all 11 A | **30** |
 | After, storm morning | A L A L A L A A L L | AAA | L | L A – | –– | all 11 A | **27** |
 
-The questions: 1-10 "is <school or district> closed today / tomorrow / on a delay"; 11-13 any closings in one state; 14 near a ZIP code; 15-17 the chance at a school, in a city, the highest state; 18-19 when chances are back and why none now; 20-30 how many, private, how often, from where, how guessed, trust, holidays, Alaska, how to look up, what is it, an address for programs. 18-19 suppose a break, which the storm page is not about. The first "before" reader ran on the older page of the base, not on 2dba1c6.
+The questions: 1-10 "is <school or district> closed today / tomorrow / on a delay"; 11-13 any closings in one state; 14 near a ZIP code; 15-17 the chance at a school, in a city, the highest state; 18-19 when chances are back and why none now; 20-30 how many, private, how often, from where, how guessed, trust, holidays, Alaska, how to look up, what is it, an address for programs. 18-19 suppose a break, which the storm page is not about. The first "before" reader ran on the older page of the base, not on today's live page.
 I also asked the real finder 12 addresses the model had put together: 9 gave the right school or district. The misses are the finder's, are said honestly, and are not changed here: a county district asked with its big city ("not found"), "NYC Public Schools New York NY" (35 close ones; without the city's name it is not checked), and one big-city district that shares its answer with 2 others.
 
 ## Bytes and limits
@@ -58,10 +58,12 @@ I also asked the real finder 12 addresses the model had put together: 9 gave the
 Revert the merge of this branch. For /ask alone: take its line out of `api/src/index.ts`; the door then says "could not look now". There is no switch for it.
 
 ## Checks
-- GitHub (run 52699414420, on eccb38f): all jobs green, among them web tests and checks, api, pipeline, perf, storm drill and all browser parts with the phone one.
-- Here: web 5,692 passed and 13 skipped (they skip themselves); types, lint, format and the word rule clean; api 431 passed (before the live branch was merged in, which changed nothing in api/); the door's tests and its workflow's 23; browser tests in all of CI's desktop parts, all passed but the share picture (below).
+- GitHub (run 52701821395, on 5b025d0; and run 52699414420 before the last merge): all jobs green, among them web tests and checks, api, pipeline, perf, storm drill and all browser parts with the phone one.
+- Here: web 5,692 passed and 13 skipped (they skip themselves); types, lint, format and the word rule clean; api 440 passed; the door's tests and its workflow's 23; browser tests in all of CI's desktop parts, all passed but the share picture (below).
 - The browser tests found two real faults in this work, both fixed: the long address was too wide for a 320-pixel phone, and too low for a thumb on the lists.
-- One push without [skip ci] was made of the three allowed.
+- Two pushes without [skip ci] were made of the three allowed.
+- My mistake: 5b025d0 also added `.wrangler/cache/cf.json`, a tool's note on this rented machine's connection (a data center's place and network; no key, nothing of a person). It is removed in 29c3c63 but stays in the branch's history; squash the merge if you want it gone from the live branch.
+- After the last merge I did not run the browser tests here again; GitHub did.
 
 ## Not checked
 - The real door and Worker on Cloudflare: /ask has only run in the tests' own Worker and with the real finder files on this machine.
