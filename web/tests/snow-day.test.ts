@@ -332,10 +332,14 @@ describe('its words', () => {
       'How cold it feels at 7 AM counts too.',
       'Missouri is different. Its own list sets the start for each day with a winter advisory there.',
       'How often storms come does not change these.',
+      'One that closes more easily can start higher. One that closes less easily can start lower',
     ])
       expect(how, fact).toContain(fact);
     expect(lines.join(' ')).toContain('A 30% chance means about 3 in 10 days');
     expect(lines.join(' ').match(/\d+%/gu)).toEqual(['30%']);
     expect(lines.join(' ')).toContain('A day with an extreme cold warning has its own rule.');
+    expect(lines.join(' ')).toContain(
+      'A district that closes more easily than those near it can start higher.',
+    );
   });
 });

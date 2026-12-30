@@ -54,7 +54,7 @@ export const snowDayCopy = /* @__PURE__ */ Object.freeze({
     heading: 'How the chance is made',
     lines: Object.freeze([
       'Snowlight gives each school a chance of no school for each school day. A 30% chance means about 3 in 10 days like this would have no school.',
-      'It starts from the winter alert out for that day, such as a winter storm warning. It looks at what schools did on days like that before. In most states, a place that gets lots of storm alerts starts lower, because it closes less for each one.',
+      'It starts from the winter alert out for that day, such as a winter storm warning. It looks at what schools did on days like that before. In most states, a place that gets lots of storm alerts starts lower, because it closes less for each one. A district that closes more easily than those near it can start higher. One that holds out can start lower.',
       'Then it follows the National Weather Service forecast. More snow and ice raise the chance on most storm alert days. Less than usual lowers it.',
       'A day with an extreme cold warning has its own rule. Where such days are rare, the chance starts high. Where they are common, it starts low. How cold it feels at 7 AM counts too.',
       'With no winter alert, the chance comes from past days like this, so it is most often low. Snow or ice in the forecast raises it. The day after a snow day can start higher.',
