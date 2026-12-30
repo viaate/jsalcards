@@ -6,10 +6,11 @@
  *
  * Every answer is typed, and has one sentence ready to be read out. It never says that a school is
  * open, nor a chance of 0%: a list that names nobody is "no closing posted", and where there is no
- * chance it says why and when the next one comes.
+ * chance it says why and when the next one comes. It speaks of today and of tomorrow, each by its
+ * date, whichever was asked for.
  */
 import { isSchoolDay, nextChance } from '../../web/src/data/school-calendar.ts';
-import { MAP_DAY_TURN } from '../../web/src/data/map-day.ts';
+import { MAP_DAY_TURN, regionOf } from '../../web/src/data/map-day.ts';
 import { partOf } from '../../web/src/data/open-address.ts';
 import { districtPath, schoolPath } from '../../web/src/pages/slug.ts';
 import type { Entry } from '../../web/src/search/find-format.ts';
@@ -26,7 +27,7 @@ import {
   type Counts,
   type Runs,
 } from './open/answer';
-import { TOO_OLD, outlookAt, percent } from './open/chance';
+import { TOO_OLD, outlookAt, percent, type Outlook, type Place } from './open/chance';
 import { OpenError } from './open/errors';
 import { plainGrades } from './open/find';
 import type { Finding } from './finder';
@@ -67,20 +68,21 @@ interface Posted {
 }
 
 export interface Status extends Posted {
-  /** When the closings lists were last read. Null where they could not be. */
+  /** When the closings lists were last read, and the same in words. Null where they could not be. */
   readonly updated_at: string | null;
+  readonly updated_text: string | null;
   /** When the closing was first seen, why, and by how long a delay is or when the day ends. */
   readonly posted_at: string | null;
   readonly reason: string | null;
   readonly delay_minutes: number | null;
   readonly time: string | null;
-  /** The other days something is posted for. */
+  /** The other one of today and tomorrow, and every further day something is posted for. */
   readonly other_days: readonly Posted[];
 }
 
 export interface Chance {
   readonly available: boolean;
-  /** Of no school that day: whole, never 0 and never 100. */
+  /** The snow day chance of that day: whole, never 0 and never 100. */
   readonly percent: number | null;
   readonly for_date: string | null;
   readonly updated_at: string | null;
@@ -88,6 +90,7 @@ export interface Chance {
   /** The day the next chance first shows, and the school day it is for. */
   readonly next_available_date: string | null;
   readonly next_for_date: string | null;
+  /** In words, with tomorrow's too where `for_date` is today and both are there. */
   readonly text: string;
 }
 
@@ -130,28 +133,41 @@ export function clockText(minute: number): string {
   return `${hour % 12 === 0 ? 12 : hour % 12}:${String(minute % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
-/** "2:05 PM on Tue, Dec 29", on the place's own clock. */
+const CLOCKS: Readonly<Record<ReturnType<typeof regionOf>, string>> = {
+  eastern: 'Eastern',
+  central: 'Central',
+  mountain: 'Mountain',
+  arizona: 'Arizona',
+  pacific: 'Pacific',
+  alaska: 'Alaska',
+  hawaii: 'Hawaii',
+  other: 'local',
+};
+/**
+ * "2:05 PM Eastern time on Tue, Dec 29". The clock has its name: it is the place's own, or, where
+ * the forecast was not read, the one most of its state keeps, and then "local time" would be false.
+ */
 const momentText = (at: number, zone: string): string =>
-  `${clockText(localMinute(at, zone))} on ${dayText(localDate(at, zone))}`;
+  `${clockText(localMinute(at, zone))} ${CLOCKS[regionOf(zone)]} time on ${dayText(localDate(at, zone))}`;
 
 const STATUS_TEXT: Readonly<Record<StatusCode, string>> = {
-  none_posted: 'No closing or delay posted',
+  none_posted: 'No closing or delay posted so far',
   closed: 'Closed',
   delayed: 'Delayed start',
   remote: 'Remote day',
   early_dismissal: 'Early dismissal',
   some_schools: 'Some schools closed or delayed',
-  no_report: 'Closings could not be read',
+  no_report: "Closings can't be given right now",
 };
 /** What a school does, for the sentence: "is closed on Tue, Dec 29". */
 const SAYS: Readonly<Record<StatusCode, string>> = {
-  none_posted: 'has no closing or delay posted for',
+  none_posted: 'has no closing or delay posted so far for',
   closed: 'is closed on',
   delayed: 'has a delayed start on',
   remote: 'has a remote day on',
   early_dismissal: 'lets out early on',
   some_schools: 'has some schools closed or delayed on',
-  no_report: 'could not be checked for closings for',
+  no_report: 'could not be checked for closings right now',
 };
 
 /** What some of a district's schools do: "10 of 12 schools closed". */
@@ -173,23 +189,84 @@ function shownDay(now: number, zone: string): string {
   return localMinute(now, zone) >= turn ? addDays(today, 1) : today;
 }
 
-/**
- * "10 of 12 schools closed", where not every school of a district has the same posted, or null.
- * Said of the whole district it would be false for the others.
- */
-function someText(counts: Counts, schools: number): string | null {
-  const kinds = (Object.keys(DOES) as (keyof Counts)[]).filter((kind) => counts[kind] > 0);
-  if (kinds.length === 0 || counts[kinds[0]!] === schools) return null;
-  return kinds
-    .map((kind, n) => `${counts[kind]} of ${schools}${n === 0 ? ' schools' : ''} ${DOES[kind]}`)
-    .join(' and ');
+/** What is posted for one day. */
+interface Report extends Posted {
+  /** The same as a sentence about the place goes on: "is closed on Tue, Dec 29". */
+  readonly says: string;
+  /** Of a district's schools that none of it names, or ''. */
+  readonly others: string;
+  readonly reason: string | null;
+  readonly posted_at: string | null;
+  readonly delay_minutes: number | null;
+  readonly time: string | null;
 }
 
-/** "Delayed start by 120 minutes for Tue, Dec 29". */
-function postedText(code: StatusCode, some: string | null, day: string, minutes: number | null) {
-  const by = code === 'delayed' && minutes !== null ? ` by ${minutes} minutes` : '';
-  return `${some ?? STATUS_TEXT[code]}${by} for ${dayText(day)}`;
+/**
+ * "10 of 12 schools closed", where not every school of a district has the same posted, or null.
+ * Said of the whole district it would be false for the others. `others` have nothing posted.
+ */
+function someOf(counts: Counts, schools: number): { some: string; others: number } | null {
+  const kinds = (Object.keys(DOES) as (keyof Counts)[]).filter((kind) => counts[kind] > 0);
+  if (kinds.length === 0 || counts[kinds[0]!] === schools) return null;
+  const some = kinds
+    .map((kind, n) => `${counts[kind]} of ${schools}${n === 0 ? ' schools' : ''} ${DOES[kind]}`)
+    .join(' and ');
+  return { some, others: schools - kinds.reduce((sum, kind) => sum + counts[kind], 0) };
 }
+
+/** What a day's list says of a place; it can be nothing. */
+function reportAt(file: ClosingsFile, day: string, { runs, schools }: Whose, zone: string): Report {
+  const found = reportOver(file, day, runs, schools);
+  const { word, minutes, time } = found;
+  const code: StatusCode = word === 'no_report' ? 'none_posted' : word;
+  const on = dayText(day);
+  const some = someOf(found.counts, schools);
+  const by =
+    code === 'delayed' && minutes !== null
+      ? ` by ${minutes} minutes`
+      : code === 'early_dismissal' && time !== null
+        ? ` at ${clockText(Number(time.slice(0, 2)) * 60 + Number(time.slice(3)))}`
+        : '';
+  const others =
+    some === null || some.others === 0
+      ? ''
+      : `Nothing posted so far for the other ${some.others === 1 ? 'one' : some.others}`;
+  return {
+    code,
+    for_date: day,
+    // "Delayed start by 120 minutes for Tue, Dec 29".
+    text: `${some?.some ?? STATUS_TEXT[code]}${by} for ${on}${others === '' ? '' : `. ${others}`}`,
+    says: `${some === null ? SAYS[code] : `has ${some.some} on`} ${on}${by === '' ? '' : `,${by}`}`,
+    others,
+    posted_at: found.posted_at === null ? null : zonedIso(Date.parse(found.posted_at), zone),
+    reason: found.reason,
+    delay_minutes: minutes,
+    time,
+  };
+}
+
+/**
+ * What is posted, day by day, a sentence each and without the full stop: the days with something
+ * first, whatever day it is, then those with nothing in one. Whoever asks of tomorrow at noon, or of
+ * today in the evening, must not read "no closing" before the closing.
+ */
+export function daysText(status: Status): string[] {
+  const days = [status, ...status.other_days];
+  const none = days.filter(({ code }) => code === 'none_posted');
+  return [
+    ...days
+      .filter((day) => !none.includes(day))
+      .map(({ text }, n) => (n === 0 ? text : `Also posted: ${text}`)),
+    ...(none.length === 0 ? [] : [`${STATUS_TEXT.none_posted} for ${orDays(none)}`]),
+  ];
+}
+/** "Tue, Dec 29 or Wed, Dec 30". */
+const orDays = (days: readonly Posted[]): string =>
+  days
+    .map(({ for_date: day }) => day)
+    .sort()
+    .map(dayText)
+    .join(' or ');
 
 /** Whose status it is: one run of schools, or a city's, a run for each of its districts. */
 interface Whose {
@@ -201,84 +278,104 @@ const whoseIs = ({ first, schools }: Entry): Whose => ({
   schools,
 });
 
-/** The status, and what the sentence says of the place: "is closed on". */
+/** The status, and what is said of the place in a sentence that begins with its name. */
 function statusOf(
-  { runs, schools }: Whose,
+  whose: Whose,
   file: ClosingsFile | null,
   now: number,
   zone: string,
 ): { status: Status; says: string } {
   const shown = shownDay(now, zone);
-  const nothing = { posted_at: null, reason: null, delay_minutes: null, time: null };
   if (file === null)
     return {
       status: {
         code: 'no_report',
         for_date: shown,
         updated_at: null,
-        ...nothing,
+        updated_text: null,
+        posted_at: null,
+        reason: null,
+        delay_minutes: null,
+        time: null,
         other_days: [],
-        text: `${STATUS_TEXT.no_report} right now`,
+        text: STATUS_TEXT.no_report,
       },
-      says: SAYS.no_report,
+      says: `${SAYS.no_report} (as of ${momentText(now, zone)}).`,
     };
   const today = localDate(now, zone);
-  const days = [...new Set([today, shown, ...file.days.map(({ day }) => day)])]
-    .filter((day) => day >= today)
-    .sort();
-  const reports = days.map((day) => {
-    const { word, counts, reason, posted_at, minutes, time } = reportOver(file, day, runs, schools);
-    const code: StatusCode = word === 'no_report' ? 'none_posted' : word;
-    const at = posted_at === null ? null : zonedIso(Date.parse(posted_at), zone);
-    const some = someText(counts, schools);
-    return { day, code, some, reason, posted_at: at, delay_minutes: minutes, time };
-  });
-  const main = reports.find(({ day }) => day === shown)!;
-  const { day, code, some, ...facts } = main;
   const readAt = readAtOf(file);
+  // A reading has each school's own today and tomorrow: one from before midnight has no new tomorrow.
+  const known = [today, addDays(today, 1)].filter(
+    (day) => day === shown || day <= addDays(localDate(readAt, zone), 1),
+  );
+  const reports = [...new Set([...known, ...file.days.map(({ day }) => day)])]
+    .filter((day) => day >= today)
+    .sort()
+    .map((day) => reportAt(file, day, whose, zone))
+    .filter(({ code, for_date: day }) => code !== 'none_posted' || known.includes(day));
+  const main = reports.find(({ for_date: day }) => day === shown)!;
+  const rest = reports.filter((report) => report !== main);
+  const { says: _, others: __, ...facts } = main;
   const status: Status = {
-    code,
-    for_date: day,
+    ...facts,
     updated_at: zonedIso(readAt, zone),
-    ...(code === 'none_posted' ? nothing : facts),
-    other_days: reports
-      .filter((report) => report !== main && report.code !== 'none_posted')
-      .map((other) => ({
-        code: other.code,
-        for_date: other.day,
-        text: postedText(other.code, other.some, other.day, other.delay_minutes),
-      })),
-    text: postedText(code, some, day, facts.delay_minutes),
+    updated_text: momentText(readAt, zone),
+    other_days: rest.map(({ code, for_date, text }) => ({ code, for_date, text })),
   };
-  return { status, says: some === null ? SAYS[code] : `has ${some} on` };
+  const first = [main, ...rest].find(({ code }) => code !== 'none_posted');
+  const says = first?.says ?? `${SAYS.none_posted} ${orDays(reports)}`;
+  const also = [first?.others ?? '', ...daysText(status).slice(1)].filter((each) => each !== '');
+  return {
+    status,
+    says: `${says} (as of ${status.updated_text}).${also.map((each) => ` ${each}.`).join('')}`,
+  };
 }
 
 /** A chance in whole percent. The forecast keeps them from 1 to 99 (map-day.ts parsePredictions). */
 const percentOf = (chance: number): number => Math.min(99, Math.max(1, Math.round(chance * 100)));
 
+/** Never "no chance", which reads as a chance of 0%. */
+const NOT_GIVEN = 'The snow day chance is not given now, as';
 const WHY: Readonly<Record<WhyNone, string>> = {
-  closing_posted: 'No chance now, as a closing or delay is posted',
-  winter_break: 'No chance now, as most schools are on winter break',
-  summer_break: 'No chance now, as most schools are out for the summer',
-  weekend: 'No chance now, as the next day is no school day',
-  not_a_school_day: 'No chance now, as the next day is no school day',
-  not_made_yet: 'The next chance is not made yet',
-  not_read: 'The chance could not be read right now',
+  closing_posted: `${NOT_GIVEN} a closing or other change is posted`,
+  winter_break: `${NOT_GIVEN} most schools are on winter break`,
+  summer_break: `${NOT_GIVEN} most schools are out for the summer`,
+  weekend: `${NOT_GIVEN} the next day is not a school day`,
+  not_a_school_day: `${NOT_GIVEN} the next day is not a school day`,
+  not_made_yet: 'The next snow day chance is not made yet',
+  not_read: "The snow day chance can't be given right now",
 };
 
+/**
+ * The days from `today` on that are decided for a place: something is posted at every school of it,
+ * or the same at most of them. A chance for such a day would speak against what is posted.
+ */
+function decidedDays(closings: ClosingsFile, { school, schools }: Place, today: string) {
+  const days = closings.days.map(({ day }) => day).filter((day) => day >= today);
+  return new Set(
+    days.filter((day) => {
+      const { word, counts } = reportOn(closings, day, school, schools);
+      if (word !== 'some_schools') return word !== 'no_report';
+      return Object.values(counts).reduce((sum, count) => sum + count, 0) === schools;
+    }),
+  );
+}
+
 function chanceOf(
-  entry: Entry,
-  closings: ClosingsFile | null,
+  /** Null where the closings or the forecast could not be read. */
+  outlook: Outlook | null,
+  /** The same once today is over, which has tomorrow's chance beside today's own. */
+  after: Outlook | null,
   file: PredictionsFile | null | undefined,
   now: number,
   zone: string,
 ): Chance {
+  const updated = file ? zonedIso(Date.parse(file.generated_at), zone) : null;
   const without = (reason: WhyNone, next: ReturnType<typeof nextChance> | null): Chance => ({
     available: false,
     percent: null,
     for_date: null,
-    updated_at:
-      file === null || file === undefined ? null : zonedIso(Date.parse(file.generated_at), zone),
+    updated_at: updated,
     reason,
     next_available_date: next?.shows ?? null,
     next_for_date: next?.day ?? null,
@@ -290,36 +387,34 @@ function chanceOf(
         : `${WHY[reason]}. The next one is for ${dayText(next.day)} and shows on ${dayText(next.shows)}`,
   });
   // A chance beside a closing nobody could read would be worse than none.
-  if (closings === null || file === null || file === undefined) return without('not_read', null);
-  const place = {
-    district: entry.districtPosition,
-    school: entry.first,
-    schools: entry.schools,
-  };
-  const outlook = outlookAt(place, closings, file, now);
+  if (outlook === null) return without('not_read', null);
   if (outlook.none === null) {
     const { day, forecast } = outlook;
-    // Most of a district's schools have that day decided: its chance is for the few others.
-    const { word } = reportOn(closings, day, entry.first, entry.schools);
-    if (word !== 'no_report' && word !== 'some_schools')
-      return without('closing_posted', nextChance(day));
+    const tomorrow =
+      after?.none === null
+        ? `, and for ${dayText(after.day)}: ${percent(after.forecast.p_no_school)}`
+        : '';
     return {
       available: true,
       percent: percentOf(forecast.p_no_school),
       for_date: day,
-      updated_at: zonedIso(Date.parse(file.generated_at), zone),
+      updated_at: updated,
       reason: null,
       next_available_date: null,
       next_for_date: null,
-      text: `Chance of no school on ${dayText(day)}: ${percent(forecast.p_no_school)}`,
+      // Not "chance of no school": on a holiday that Snowlight doesn't know, 4% would be false.
+      text: `Snow day chance for ${dayText(day)}: ${percent(forecast.p_no_school)}${tomorrow}`,
     };
   }
   const today = localDate(now, zone);
   switch (outlook.none) {
     case 'posted':
-      return without('closing_posted', nextChance(outlook.posted ?? today));
     case 'no_school_day': {
+      const { posted } = outlook;
+      if (posted !== null && posted > today) return without('closing_posted', nextChance(posted));
       const next = nextChance(today);
+      // Only today is decided, and tomorrow's chance should be there by now: no day is named for it.
+      if (next.shows === today) return without('closing_posted', null);
       if (next.after !== null)
         return without(next.after === 'winter' ? 'winter_break' : 'summer_break', next);
       const first = isSchoolDay(today) ? addDays(today, 1) : today;
@@ -338,23 +433,8 @@ function calledOf({ name, city, state }: Pick<Answered, 'name' | 'city' | 'state
   return city === null ? `${name} (${state})` : `${name} in ${city}, ${state}`;
 }
 
-function sentenceOf(
-  called: string,
-  { status, says }: ReturnType<typeof statusOf>,
-  chance: Chance,
-  now: number,
-  zone: string,
-): string {
-  const { code, for_date: day, updated_at: updated, other_days: others } = status;
-  const by =
-    code === 'delayed' && status.delay_minutes !== null
-      ? `, by ${status.delay_minutes} minutes`
-      : '';
-  // The day the closings are as of; without them, now.
-  const at = updated === null ? now : Date.parse(updated);
-  const also = others.map(({ text }) => ` Also posted: ${text}.`).join('');
-  return `${called} ${says} ${dayText(day)}${by} (as of ${momentText(at, zone)}, local time).${also} ${chance.text}.`;
-}
+const sentenceOf = (called: string, says: string, chance: Chance): string =>
+  `${called} ${says} ${chance.text}.`;
 
 function answered(
   entry: Entry,
@@ -363,11 +443,18 @@ function answered(
   file: PredictionsFile | null | undefined,
   now: number,
 ): Answered {
+  const { districtPosition: district, first: school, schools } = entry;
+  const outlookOf = (postedOn: typeof decidedDays): Outlook | null =>
+    closings === null || !file
+      ? null
+      : outlookAt({ district, school, schools }, closings, file, now, postedOn);
+  const outlook = outlookOf(decidedDays);
+  const after =
+    outlook?.none === null ? outlookOf((...asked) => decidedDays(...asked).add(outlook.day)) : null;
   // Its own clock is in the forecast; without that, its state's.
-  const own = closings === null || !file ? null : outlookZone(entry, closings, file, now);
-  const zone = own ?? zoneOf(entry.state);
-  const posted = statusOf(whoseIs(entry), closings, now, zone);
-  const chance = chanceOf(entry, closings, file, now, zone);
+  const zone = outlook?.zone ?? zoneOf(entry.state);
+  const { status, says } = statusOf(whoseIs(entry), closings, now, zone);
+  const chance = chanceOf(outlook, after, file, now, zone);
   const place = { name: entry.name, city: entry.town, state: entry.state };
   const path = (entry.isDistrict ? districtPath : schoolPath)(entry.state, entry.name, entry.id);
   return {
@@ -376,20 +463,10 @@ function answered(
     grades: plainGrades(entry.grades),
     id: entry.id,
     url: SITE + path,
-    status: posted.status,
+    status,
     chance,
-    answer: sentenceOf(calledOf(place), posted, chance, now, zone),
+    answer: sentenceOf(calledOf(place), says, chance),
   };
-}
-
-function outlookZone(
-  entry: Entry,
-  closings: ClosingsFile,
-  file: PredictionsFile,
-  now: number,
-): string | null {
-  const place = { district: entry.districtPosition, school: entry.first, schools: entry.schools };
-  return outlookAt(place, closings, file, now).zone;
 }
 
 // --- The whole answer ------------------------------------------------------------------------
@@ -455,10 +532,8 @@ function citySentence(
   const text = chance.available ? `${chance.text} in ${biggest!.name}, its largest` : chance.text;
   const says = sentenceOf(
     `${city} (its ${cityCount} public school districts together)`,
-    statusOf({ runs, schools }, closings, now, zone),
+    statusOf({ runs, schools }, closings, now, zone).says,
     { ...chance, text },
-    now,
-    zone,
   );
   const others = matches.filter(({ state }) => state !== parts[0]!.state);
   return others.length === 0
@@ -478,8 +553,9 @@ function nearSentence({ name, near }: Finding, matches: readonly Answered[]): st
   return `${unknown}Near ${near}:${says} ${nearest}. Which school do you mean? Ask again with its name.`;
 }
 
-/** A name as it was typed, but on one line and without what could close its quotes. */
-const lineOf = (name: string | null): string => (name ?? '').replace(/["\s]+/gu, ' ').trim();
+/** A name as it was typed, but on one line and without what could close its quotes or turn it around. */
+const lineOf = (name: string | null): string =>
+  (name ?? '').replace(/["“”\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
 
 function whole(
   text: string | null,
@@ -511,25 +587,28 @@ function whole(
       ? `${none} The closest is: ${says[0]!}`
       : `${none} ${alike} are close: ${placesText(matches, alike)}. Which one do you mean?`;
   }
-  const head = `${alike} fit "${text}" equally well. `;
+  const head = `${alike} fit "${text}" equally well. Which one do you mean? `;
   if (alike <= SENTENCES) return `${head}${says.join(' ')}`;
   // Campuses of one school in one town: its place tells none of them from the others.
   const places = placed.finding.found.slice(0, alike).map(({ entry: e }) => `${e.town} ${e.state}`);
   const say = new Set(places).size === 1 ? 'its full name' : 'the city and state';
-  return `${head}Which one do you mean? ${placesText(matches, alike)}. Ask again with ${say}.`;
+  return `${head}${placesText(matches, alike)}. Ask again with ${say}.`;
 }
 
 const placesText = (matches: readonly Answered[], alike: number): string =>
   matches.map(calledOf).join('; ') +
   (alike > matches.length ? `; and ${alike - matches.length} more` : '');
 
-/** Answers a text for `state` (two letters) or for all of them, with what was found for it. */
+/**
+ * Answers a text for `state` (two letters) or for all of them, with what was found for it, and
+ * whether a file was out of reach: nobody should keep such an answer.
+ */
 export async function ask(
   text: string,
   state: string | null,
   now: number,
   reader = new Reader(now),
-): Promise<{ answer: Asked; placed: Placed }> {
+): Promise<{ answer: Asked; placed: Placed; unread: boolean }> {
   const placed = await readPlaces(reader, text, state);
   const { finding, directory } = placed;
   const chosen = finding.found.slice(0, Math.min(finding.alike, MATCHES)).map(({ entry }) => entry);
@@ -546,12 +625,17 @@ export async function ask(
             orNull(chancesOf(reader, directory, chosen.find(({ id }) => partOf(id) === part)!.id)),
           ),
         ]);
-  const matches = chosen.map((entry) =>
-    answered(entry, closings, files[parts.indexOf(partOf(entry.id))], now),
+  const fileOf = ({ id }: Entry) => files[parts.indexOf(partOf(id))];
+  const matches = chosen.map((entry) => answered(entry, closings, fileOf(entry), now));
+  const unread = matches.some(
+    ({ status, chance }, n) =>
+      status.code === 'no_report' ||
+      (chance.reason === 'not_read' && fileOf(chosen[n]!) !== undefined),
   );
   const said = finding.name === null ? null : lineOf(finding.name);
   return {
     placed,
+    unread,
     answer: {
       match: finding.match,
       match_count: finding.alike,

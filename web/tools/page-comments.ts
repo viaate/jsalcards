@@ -7,12 +7,12 @@ import { leanLines } from './lean-lines.ts';
 /**
  * The map's built page without what is there for its readers alone: index.html explains itself in
  * HTML comments and in its inline scripts' comments, and sets its markup and those scripts in by
- * lines, and a phone downloads none of it (e2e/shell.spec.ts PAGE_GZIP_BUDGET). A marker comment,
- * `<!-- name:part:start -->` and the like, stays, since the build's own scripts look for them
- * (scripts/build-geo.mjs geo:still).
+ * lines, and a phone downloads none of it (e2e/shell.spec.ts PAGE_GZIP_BUDGET). A marker of one word,
+ * `<!-- answer -->`, stays: a later step puts something in its place (tools/front-answer.ts). Those
+ * around a part, `<!-- geo:still:start -->`, go: the scripts that look for them read index.html.
  */
 const COMMENT = /[ \t]*<!--([\s\S]*?)-->[ \t]*\n?/gu;
-const MARKER = /^ [\w-]+(?::[\w-]+)* $/u;
+const MARKER = /^ [\w-]+ $/u;
 /** A classic inline script: no src and no type, or a JavaScript one. */
 const SCRIPT =
   /(<script(?![^>]*\bsrc=)(?![^>]*\btype="(?!text\/javascript")[^"]*")[^>]*>)([\s\S]*?)(<\/script>)/gu;
@@ -56,7 +56,9 @@ export function joinLines(html: string): string {
 /** The state lines of the still map, a path that is only stroked (.still-state). */
 const STATE_LINES = /(<path\b[^>]*\bclass="still-state"[^>]*\bd=")([^"]+)(")/gu;
 /** A tag of the page's markup: none of its attributes holds a ">". */
-const TAG = /<[a-z][^>]*>/giu;
+const TAG = /<\/?[a-z][^>]*>/giu;
+/** A space at a paragraph's start or end, which nothing shows. */
+const EDGE = /(<p(?: [^>]*)?>) | (?=<\/p>)/gu;
 /**
  * What Lightning CSS writes beside `color-scheme` for light-dark(), which this page does not use.
  */
@@ -71,9 +73,10 @@ function leanTag(tag: string): string {
 }
 
 /**
- * The body with nothing in it that says nothing: no space before a tag's end, no quotes around a
- * value that needs none, as on the school pages (src/pages/tight.ts), and the still's state lines in
- * fewer characters (lean-lines.ts). Every element keeps its end tag and every space between two.
+ * The body with nothing in it that says nothing: no space before a tag's end or at a paragraph's
+ * edges, no quotes around a value that needs none, as on the school pages (src/pages/tight.ts), and
+ * the still's state lines in fewer characters (lean-lines.ts). Every element keeps its end tag and
+ * every space between two.
  */
 export function leanBody(html: string): string {
   const start = html.indexOf('<body');
@@ -84,7 +87,7 @@ export function leanBody(html: string): string {
       [open, leanLines(d), close].join(''),
     )
     .split(WHOLE_SPLIT)
-    .map((part, i) => (i % 2 === 1 ? part : part.replace(TAG, leanTag)))
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(TAG, leanTag).replace(EDGE, '$1')))
     .join('');
   return html.slice(0, start) + body;
 }
@@ -94,7 +97,7 @@ export function leanStyle(html: string): string {
   return html.includes('var(--lightningcss-') ? html : html.replaceAll(SCHEME_VARS, '');
 }
 
-/** The page without its comments, its markers kept. */
+/** The page without its comments, but for what a later step fills in. */
 export function dropComments(html: string): string {
   return html
     .replace(COMMENT, (all, text: string) => (MARKER.test(text) ? all : ''))

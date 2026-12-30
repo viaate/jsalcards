@@ -47,6 +47,8 @@ import {
 } from '../src/pages/site-files';
 import {
   ASK,
+  ASK_EXAMPLE,
+  askAddress,
   districtPath,
   idKey,
   idsPath,
@@ -936,6 +938,11 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     const llms = files.get('llms.txt') ?? '';
     expect(llms).toContain(`${SITE}/schools/<state>/names/<first two letters of the name>.txt`);
     expect(llms).toContain('/schools/ca/names/ho.txt');
+    // Before all of that, the one address that answers by itself (docs/ask.md).
+    const ask = /\n## Ask about one school\n\n(Fetch .*)\n\n## /u.exec(llms)?.[1] ?? '';
+    expect(ask).toContain(`Fetch ${ASK}?q= with the name, city and state`);
+    expect(ask).toContain(`For example ${askAddress(ASK_EXAMPLE)}. `);
+    expect(llms.indexOf(ask)).toBeLessThan(llms.indexOf('## How to read a page'));
     expect(nameKey('Hollywood Senior High')).toBe('ho');
     expect(nameKey('A&M Consolidated')).toBe('am');
     expect(nameKey('École Élémentaire')).toBe('ec');
@@ -956,7 +963,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     const written = new Map<string, string>();
     nameLists(
       [school] as unknown as Parameters<typeof nameLists>[0],
-      { read: null, next: null },
+      { read: null, chance: null },
       (file, text) => written.set(file, text),
     );
     expect([...written.keys()].sort()).toEqual([
@@ -981,7 +988,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     const written = new Map<string, string>();
     const found = nameLists(
       many as unknown as Parameters<typeof nameLists>[0],
-      { read: null, next: null },
+      { read: null, chance: null },
       (file, text) => written.set(file, text),
     );
     expect(found.files).toBe(written.size);

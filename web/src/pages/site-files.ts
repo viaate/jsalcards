@@ -205,8 +205,8 @@ export interface NamesDay {
     readonly timeZone: string;
     readonly days: readonly LocalDate[];
   } | null;
-  /** When the next chance shows, where there is none now. */
-  readonly next: string | null;
+  /** Where a school's chance is, or when the next one shows; null where the chances are not known. */
+  readonly chance: string | null;
 }
 
 /**
@@ -286,7 +286,7 @@ export function nameLists(
           schools: members.length,
           posted: members.filter(({ school }) => posted.has(school)).length,
         }),
-    day.next ?? lookupFormat.namesChance,
+    ...(day.chance === null ? [] : [day.chance]),
   ];
   const lineOf = ({ school }: Listed): string => {
     const said = posted.get(school);

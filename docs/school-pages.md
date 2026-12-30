@@ -133,7 +133,7 @@ state's page, whenever the file was read. It ends with "How to find a school" (`
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
 
-Under the answer, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md).
+Under the button, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md).
 A state's page lists districts, not schools, so it also has a folded row of links to that state's own name lists.
 
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
@@ -236,7 +236,7 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   named, at most 10 in a list (4 where the lists would have over 12 in all, for the page's 16,000 B), and sent to their pages: a copy read hours later must not tell anybody
   that a school in a storm is not closed. Where a list is cut, or the chances are not known, nothing
   is said of the other states.
-- **In a long break**, with no more than 3 districts or schools posted, it names each one (and how
+- **In a long break**, with no more than 2 districts or schools posted, it names each one (and how
   many of a district's schools, where not all), and says when the chances are back. It never says
   "no chance", which reads as a chance of 0%.
 - **It never says a school is open**, and it is not in a title or a description.
@@ -390,8 +390,9 @@ nothing was posted, or that it was open. So each list says it itself (`nameLists
 - A school with something posted has its page's own words at the end of its line, each with its day. They come after the
   page's address, as the Worker and older tools take the address as the fifth part.
 - The third line: when chances are back, where all schools wait for the same day, or that each school's page has its
-  chance.
-- If the closings could not be read, the second line says that and nothing else.
+  chance. Without a forecast to say so there is none.
+- If the closings could not be read, or the forecast, which knows each school's clock, the second line says that the list
+  can't say what is posted and where the live map is.
 
 What is posted never changes which lists there are (their size is taken without it), and no list is in a sitemap, in the
 record of changed pages or told to a search engine.

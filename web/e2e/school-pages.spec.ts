@@ -402,7 +402,11 @@ test.describe('the open site', () => {
   }) => {
     const plain = await browser.newContext({ javaScriptEnabled: false });
     const still = await plain.newPage();
+    // The front page's words fit the smallest phone, its long example address too.
+    await still.setViewportSize({ width: 320, height: 700 });
     await still.goto(`${site}/`);
+    await expect(still.locator('#words a[href*="/ask?q="]')).toBeVisible();
+    expect(await still.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await still.locator('#words').getByRole('link', { name: snowDayCopy.link }).click();
     await expect(still).toHaveURL(`${site}/snow-day-chance/`);
     await expect(still.locator('h1')).toHaveText(snowDayCopy.heading);

@@ -110,7 +110,9 @@ describe('the landing (get/index.html)', () => {
     const count = /school directory holds ([\d,]+) US K-12 schools/u.exec(facts)?.[1];
     expect(count).toBeDefined();
     expect(getCopy.map.schools).toBe(count);
-    expect(getCopy.faq.coveredAnswer).toContain(`All ${count ?? ''} `);
+    expect(getCopy.faq.coveredAnswer).toContain(
+      `${count ?? ''} public and private schools are on the map, none in Alaska or Hawaii.`,
+    );
   });
 
   it('links nothing that does not exist: only its own sections and the map', () => {

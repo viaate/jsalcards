@@ -159,10 +159,12 @@ describe('/ask at the door', () => {
       }
   });
 
-  it('says so in plain words where the Worker is gone or has no /ask yet', async () => {
+  it('says so in plain words where the Worker is gone, breaks or has no /ask yet', async () => {
     for (const worker of [
       () => Promise.reject(new Error('gone')),
       () => new Response('{"error":"not_found"}', { status: 404 }),
+      () => new Response('error code: 1102', { status: 500 }),
+      () => new Response('error code: 1101', { status: 530 }),
     ]) {
       const { answer } = await knock('/ask?q=oak+glen', {}, worker, ask);
       expect(answer.status).toBe(503);
@@ -173,6 +175,9 @@ describe('/ask at the door', () => {
       expect(text).toContain('it can’t say if the school is closed');
       expect(text).toContain(`<a href="${LIST}">${LIST}</a>`);
       expect(text).not.toContain('oak');
+      // Its file is there for the rest of a day.
+      expect(text).toContain('Try again later.');
+      expect(text).not.toContain('minute');
       // The file that Cloudflare serves once the day's requests are used up says the same.
       expect(text).toBe(file('public/ask.html'));
       const json = await knock('/ask?q=oak+glen&format=json', {}, worker, ask);
@@ -185,6 +190,7 @@ describe('/ask at the door', () => {
   it('takes no other method', async () => {
     const { answer, asked } = await knock('/ask', { method: 'POST' }, undefined, ask);
     expect([answer.status, asked.length]).toEqual([405, 0]);
+    expect(answer.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
   });
 
   it('lets a reader ask, and keeps crawlers from walking endless questions', () => {
@@ -201,7 +207,10 @@ describe('/ask at the door', () => {
     for (const reader of ['ChatGPT-User', 'Claude-User', 'Perplexity-User', 'MistralAI-User'])
       expect(file('public/robots.txt')).not.toContain(reader);
     expect(file('public/_headers')).toMatch(
-      /\/robots\.txt\n {2}! Content-Type\n {2}Content-Type: text\/plain; charset=utf-8\n/u,
+      /^\/robots\.txt\n {2}! Content-Type\n {2}Content-Type: text\/plain; charset=utf-8$/mu,
+    );
+    expect(file('public/_headers')).toMatch(
+      /^\/ask\n {2}! Content-Type\n {2}Content-Type: text\/html; charset=utf-8$/mu,
     );
   });
 });

@@ -130,12 +130,16 @@ export type Outlook =
       readonly posted: string | null;
     };
 
-/** The chance the site shows for a place at `now`, as the forecast has it, or why it shows none. */
+/**
+ * The chance the site shows for a place at `now`, as the forecast has it, or why it shows none.
+ * `postedOn` says which days have none because of what is posted.
+ */
 export function outlookAt(
   place: Place,
   closings: ClosingsFile,
   file: PredictionsFile,
   now: number,
+  postedOn = postedDays,
 ): Outlook {
   const made = Date.parse(file.generated_at);
   const entry = entryOf(file, place);
@@ -145,7 +149,7 @@ export function outlookAt(
   const today = localDate(now, zone);
   const at = file.days.indexOf(today);
   if (at < 0 || entry.days[at] === undefined) return { none: 'not_here', zone, posted: null };
-  const posted = postedDays(closings, place, today);
+  const posted = postedOn(closings, place, today);
   const tomorrow = addDays(today, 1);
   /** The two days a chance is given for, and whether each has none for now. */
   let waits = true;

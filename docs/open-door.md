@@ -37,15 +37,15 @@ Cloudflare offers to move the domain or its name servers, do not.
 |---|---|
 | `GET`, `HEAD`, `OPTIONS` on `/open/v1/closings`, `/find`, `/usage`, `/chance` | the Worker: status, headers and body as it gave them |
 | Another method on those four | the door: 404 `no_such_path` |
-| `GET`, `HEAD`, `OPTIONS` on `/ask` | the Worker, in the same way. If it can't: the door, 503 in plain words, with the address of the list of schools. Another method: 405 |
+| `GET`, `HEAD`, `OPTIONS` on `/ask` | the Worker, in the same way. If it can't, or breaks: the door, 503 in plain words, with the address of the list of schools. Another method: 405 |
 | `GET /` | a file: one line with the link to the page for developers and the address of `/ask` |
 | `GET /robots.txt` | a file: crawlers are asked to stay off `/ask`, whose questions have no end; everybody else is let in |
 | Everything else, the keys' and the admin's addresses too | a file: 404 `no_such_path`. Anything but `GET` and `HEAD` gets an empty 405 |
 
 - Making keys goes through the site's own pages to the Worker, never through here.
 - No cookie passes, in or out. Nothing is logged: a question carries somebody's key.
-- `public/_routes.json` names the five addresses. The Functions (`functions/open/v1/[question].ts`, `functions/ask.ts`)
-  check them again, and hand on through `pass.ts`.
+- `public/_routes.json` names the five addresses. The Functions hand on through `pass.ts`:
+  `functions/open/v1/[question].ts` checks its four again, `functions/ask.ts` only the method.
 
 ## What Cloudflare says about it
 
@@ -66,9 +66,9 @@ Read in its own pages on Dec 28, 2026.
 - **No Worker.** The door cannot be deployed before the Worker exists. If the Worker breaks off or is gone, the door
   answers 503 `try_again`. On `/ask` it says so in words. So it does while the Worker is one from before `/ask`, which
   knows no such address.
-- **The day's requests used up.** Pages then serves the files alone, so a question gets the 404 until midnight UTC, and `/ask` its file
-  `public/ask.html`, which says to look on the school's own page. To
-  get Cloudflare's error page in its place: the project's **Settings** > **Runtime** > **Fail closed**.
+- **The day's requests used up.** Pages then serves the files alone, so a question gets the 404 until midnight UTC,
+  and `/ask` its file `public/ask.html`, which says to look on the school's own page. To get Cloudflare's error page in
+  its place: the project's **Settings** > **Runtime** > **Fail closed**.
 
 ## Changing it
 

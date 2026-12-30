@@ -1034,12 +1034,12 @@ export function statePage(state: StateEntry, css: string, keys: readonly string[
     `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
     postedTop(state.posted, false),
     stateLines(state),
+    AREA_BUTTON,
     askLine(
       `${ASK}?state=${state.code.toLowerCase()}`,
       stateFormat.askOne(state.name),
       stateFormat.askAt(state.code),
     ),
-    AREA_BUTTON,
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
     keys.length === 0 ? '' : nameFold(state, keys),
@@ -1185,8 +1185,8 @@ export function indexPage(
         ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
-    askLine(ASK, findCopy.askOne, findCopy.askAt),
     AREA_BUTTON,
+    askLine(ASK, findCopy.askOne, findCopy.askAt),
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
     list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
@@ -1256,7 +1256,7 @@ details details{margin-left:16px}
 .early{color:#fff}
 .abc{margin:0;padding:0 0 12px 16px}
 .abc a{display:inline-block;min-width:44px;padding:10px 0}
-.ask{display:inline-block;padding:10px 0}
+.ask{display:inline-block;margin:-10px 0;padding:10px 0}
 .day{margin-top:24px}
 .all{margin-top:32px}
 .rows a,summary{-webkit-tap-highlight-color:#ffffff1f}

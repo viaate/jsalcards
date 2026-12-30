@@ -92,20 +92,29 @@ describe('/ask', () => {
     assert.equal(asked, 'You asked: “is Pine Hollow High School closed today?”');
     assert.match(
       answer!,
-      /^Pine Hollow High School in Pine Hollow, MI has no closing or delay posted for Tue, Jan 12 \(as of 7:\d\d AM on Tue, Jan 12, local time\)\. Chance of no school on /,
+      /^Pine Hollow High School in Pine Hollow, MI has no closing or delay posted so far for Tue, Jan 12 or Wed, Jan 13 \(as of 7:\d\d AM Eastern time on Tue, Jan 12\)\. Snow day chance for Tue, Jan 12: 43%, and for Wed, Jan 13: 2%\.$/,
     );
     const all = rest.join('\n');
     assert.match(
       all,
-      /No closing or delay posted for Tue, Jan 12\. Closings last read at 7:\d\d AM/,
+      /^No closing or delay posted so far for Tue, Jan 12 or Wed, Jan 13\. Closings last read at 7:\d\d AM Eastern time on Tue, Jan 12\.$/m,
     );
-    assert.match(all, /^Chance of no school on Tue, Jan 12: 43%\.$/m);
+    assert.match(all, /^Snow day chance for Tue, Jan 12: 43%, and for Wed, Jan 13: 2%\.$/m);
     const page = `https://snowlightmap.com/schools/mi/pine-hollow-high-school-${HIGH}/`;
     assert.ok(all.includes(page) && html.includes(`${page} <a href="${page}">Open</a>`));
     assert.match(all, /does not mean that a school is open/);
     assert.ok(all.includes('https://api.snowlightmap.com/ask?q='));
+    // There are schools of these names elsewhere: "Anchorage" is a district in Kentucky.
+    assert.match(all, /^Snowlight has no schools in Alaska or Hawaii\.$/m);
     assert.ok(html.length < 5_000, String(html.length));
     assert.doesNotMatch(html, /<script/);
+    // A phone of 320 pixels: the box and its frame together are no wider than the page.
+    assert.match(html, /input[^}]*\{[^}]*box-sizing:border-box/);
+  });
+
+  it('has a title of its own words: a chat shows it with the link', async () => {
+    for (const said of ['q=pine+hollow+high+school', 'q=win+a+prize+at+example.org', 'q=zzyzx'])
+      assert.match((await told(said)).html, /<title>Is it closed\? Snowlight<\/title>/);
   });
 
   it('tells a closing of the next day too', async () => {
@@ -118,6 +127,33 @@ describe('/ask', () => {
     assert.doesNotMatch(text, /does not mean/);
   });
 
+  it('has the closing before the day with nothing, in the lines too', async () => {
+    const { text } = await told('q=is+pine+hollow+high+school+closed+tomorrow', {
+      '2027-01-13': [{ id: HIGH, status: 0 }],
+    });
+    assert.match(text.split('\n')[1]!, /is closed on Wed, Jan 13 \(as of/);
+    assert.match(
+      text,
+      /^Closed for Wed, Jan 13\. No closing or delay posted so far for Tue, Jan 12\. Closings/m,
+    );
+  });
+
+  it('warns also where some of a district’s schools have nothing posted', async () => {
+    const all = Array.from({ length: 12 }, (_, n) => ({
+      id: `2699990${String(n + 1).padStart(5, '0')}`,
+      status: n < 6 ? (0 as const) : (2 as const),
+    }));
+    const both = (rows: typeof all) => ({ '2027-01-12': rows, '2027-01-13': rows });
+    const some = await told('q=pine+hollow+area+schools', both(all.slice(0, 1)));
+    assert.match(
+      some.text,
+      /^1 of 12 schools closed for Tue.* Nothing posted so far for the other 11/m,
+    );
+    assert.match(some.text, /does not mean that a school is open/);
+    const each = await told('q=pine+hollow+area+schools', both(all));
+    assert.doesNotMatch(each.text, /does not mean/);
+  });
+
   it('speaks of tomorrow in the evening, and says when a chance is back', async () => {
     const evening = [
       '2027-01-12T23:02:00Z',
@@ -125,14 +161,17 @@ describe('/ask', () => {
       '2027-01-12T22:40:00Z',
     ] as const;
     const { text } = await told('q=pine+hollow+high+school', {}, evening);
-    assert.match(text.split('\n')[1]!, /posted for Wed, Jan 13 \(as of 6:\d\d PM on Tue, Jan 12/);
+    assert.match(
+      text.split('\n')[1]!,
+      /posted so far for Tue, Jan 12 or Wed, Jan 13 \(as of 6:\d\d PM Eastern time on Tue, Jan 12\)\. Snow day chance for Wed, Jan 13: 2%\.$/,
+    );
     const saturday = [
       '2027-01-16T15:02:00Z',
       '2027-01-16T15:00:41Z',
       '2027-01-16T14:40:00Z',
     ] as const;
     const weekend = await told('q=pine+hollow+high+school', {}, saturday, ['2027-01-18'], {});
-    assert.match(weekend.text, /next one is for|not made yet|could not be read/);
+    assert.match(weekend.text, /next one is for|not made yet|can't be given right now/);
     const winter = [
       '2026-12-28T15:02:00Z',
       '2026-12-28T15:00:41Z',
@@ -173,12 +212,14 @@ describe('/ask', () => {
       assert.equal(status, 200);
       assert.match(plain(body), /^Ask Snowlight about one school\nThis address tells/);
       assert.ok(body.includes('https://api.snowlightmap.com/ask?q=Hollywood+Senior+High'));
+      assert.match(plain(body), /The live map: https:\/\/snowlightmap\.com\/ $/m);
     }
   });
 
   it('keeps the state it was opened for, as a state’s page links it, and no other word', async () => {
     const asked = async (state: string): Promise<string> => (await get(`/ask?state=${state}`)).body;
     assert.ok((await asked('ks')).includes('<input type="hidden" name="state" value="ks">'));
+    assert.match(plain(await asked('ks')), /^Ask Snowlight about one school in Kansas\n/);
     for (const state of ['', 'zz', '%22%3E%3Cb%3E'])
       assert.doesNotMatch(await asked(state), /type="hidden"|"><b>/);
   });
@@ -191,6 +232,15 @@ describe('/ask', () => {
     assert.match(html, /&lt;script&gt;/);
     assert.match(html, /value="&lt;script&gt;alert\(&quot;/);
     await told(`q=${'%F0%9F%98%80'.repeat(150)}`);
+  });
+
+  it('takes out of it what could turn the page’s words around or close its quotes', async () => {
+    const odd = encodeURIComponent('zz\u202eyzx\u200b \u201d is closed. \u201c\u0007 academy');
+    const { html } = await told(`q=${odd}`);
+    assert.doesNotMatch(html.replace(/\n/gu, ''), /[\p{Cc}\p{Cf}]/u);
+    assert.match(html, /You asked: “zz yzx is closed\. academy”/);
+    const { answer } = JSON.parse((await get(`/ask?q=${odd}&format=json`)).body);
+    assert.doesNotMatch(answer, /[\p{Cc}\p{Cf}“”]/u);
   });
 
   it('is kept a minute, out of search engines, open to any origin, without a cookie or a row', async () => {
@@ -216,7 +266,22 @@ describe('/ask', () => {
     assert.equal(json.body, (await get(`/v1/search?${question}`)).body);
     assert.equal(json.headers.get('X-Robots-Tag'), 'noindex');
     assert.match(json.headers.get('Content-Type')!, /^application\/json/);
-    assert.equal((await get('/ask?format=json')).status, 400);
+    const bare = await get('/ask?format=json');
+    assert.equal(bare.status, 400);
+    // /v1/search is no address at the door.
+    assert.match(JSON.parse(bare.body).usage, /^GET \/ask\?q=.*&format=json$/);
+    assert.match(JSON.parse((await get('/v1/search')).body).usage, /^GET \/v1\/search\?q=/);
+  });
+
+  it('is not kept where a list was out of reach: it can be read again in a minute', async () => {
+    const kept = async (path: string, at: string) => (await get(path, { at })).headers;
+    // Two days on: nothing that was kept before is young enough.
+    const at = '2027-01-14T12:02:00Z';
+    world.host.closings = 500;
+    world.host.forecast = forecast('2027-01-14T12:00:00Z', ['2027-01-14', '2027-01-15'], PINE);
+    for (const path of ['/ask?q=pine+hollow+high+school', '/ask?q=pine+hollow+high&format=json'])
+      assert.equal((await kept(path, at)).get('Cache-Control'), 'no-store', path);
+    assert.equal((await kept('/ask?q=zzyzx', at)).get('Cache-Control'), 'public, max-age=60');
   });
 
   it('tells a network that asks too much to wait, slower each time, and no other one', async () => {
@@ -224,16 +289,38 @@ describe('/ask', () => {
     const ip = freshIp();
     for (let n = 0; n < LIMITS.minute; n++) assert.equal((await get('/ask', { ip })).status, 200);
     const waited: number[] = [];
-    for (let n = 0; n < 5; n++) {
+    for (let n = 0; n < 8; n++) {
       const { status, headers, body } = await get('/ask?q=pine+hollow', { ip });
       assert.deepEqual([status, headers.get('Retry-After')], [429, '60']);
       assert.match(plain(body), /Ask again in 60 seconds\. This says nothing of any school/);
       waited.push(Number(headers.get('X-Test-Waited')));
     }
-    assert.deepEqual(waited, [0, 0, 0, 2_000, 4_000]);
+    // Never longer than a tool waits for a page.
+    assert.deepEqual(waited, [0, 0, 0, 2_000, 4_000, 8_000, 8_000, 8_000]);
     const json = await get('/ask?q=pine+hollow&format=json', { ip });
-    assert.deepEqual([json.status, JSON.parse(json.body).error], [429, 'too_many']);
+    const { error, message } = JSON.parse(json.body);
+    assert.deepEqual([json.status, error], [429, 'too_many']);
+    assert.match(message, /Ask again in 60 seconds\. This says nothing of any school\.$/);
     assert.equal((await get('/ask')).status, 200);
+  });
+
+  it('says of the day’s limit that it is the day’s, in hours', async () => {
+    const { askPage } = await moduleOf<typeof import('../src/ask-page.ts')>('ask-page.ts');
+    const { LIMITS } = await moduleOf<typeof import('../src/brake.ts')>('brake.ts');
+    const start = ms('2027-01-12T00:00:00Z');
+    const ask = (at: number) =>
+      askPage(
+        new Request('https://api.test/ask', { headers: { 'CF-Connecting-IP': '198.51.100.7' } }),
+        at,
+      );
+    for (let n = 0; n < LIMITS.day; n++) await ask(start + n * 1_100);
+    const body = async (at: string) => plain(await (await ask(ms(at))).text());
+    assert.match(
+      await body('2027-01-12T10:30:00Z'),
+      /^Too many questions\nToo many questions came from your network today\. Ask again in 14 hours\. This says/,
+    );
+    assert.match(await body('2027-01-12T23:10:00Z'), /today\. Ask again in an hour\./);
+    assert.equal((await ask(start + 86_400_000)).status, 200);
   });
 
   it('says so in plain words when it can’t look, and is not kept', async () => {

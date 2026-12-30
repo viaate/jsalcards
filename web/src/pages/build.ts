@@ -27,6 +27,7 @@
 import { shortDistrictName } from '../app/chance.ts';
 import type { DistrictNaming, Names } from '../app/chance.ts';
 import { format } from '../copy-format.ts';
+import { lookupFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import { decodedDay, parseClosings } from '../data/closings.ts';
 import { parseShard, parseShardIndex, recordOf } from '../data/details.ts';
@@ -918,7 +919,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     const { posted, highest: chance } = state;
     const day = {
       read: posted === null ? null : { ...posted, days: answeredDays(posted) },
-      next: typeof chance === 'string' ? chance : null,
+      // A state's own is null where no chances could be read: its schools' pages have none then.
+      chance: chance === null || typeof chance === 'string' ? chance : lookupFormat.namesChance,
     };
     const found = nameLists(own.sort(byName), day, write);
     names.files += found.files;

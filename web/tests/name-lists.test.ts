@@ -33,6 +33,8 @@ const MORNING = '2026-12-01T12:10:00Z';
 const TODAY = '2026-12-01';
 const LIMIT = 'Some closings can be missing, so check with the school.';
 const CHANCE = 'Each school’s page has its chance of a snow day.';
+const UNREAD =
+  'This list can’t say what is posted right now. The latest is on the live map: https://snowlightmap.com/';
 
 interface Built {
   readonly files: ReadonlyMap<string, string>;
@@ -84,7 +86,13 @@ describe('a list of schools by name says when it was made and what is posted', (
     expect(row.split(' | ')[5]).toMatch(/^Closed Tue, Dec 1 · Winter storm/u);
     expect(rows.filter((line) => line.split(' | ').length === 5)).toHaveLength(2);
     // The next list has nobody closed, and says so of its own school alone.
-    expect(list(built, 'bi')[1]).toContain('none of the 1 school in Kansas');
+    expect(list(built, 'bi')[1]).toBe(
+      `As of Tue, Dec 1, 6:00 AM CST: the one school in Kansas whose name starts with BI has no closing, delay or remote day posted for Tue, Dec 1. ${LIMIT}`,
+    );
+    const alone = build(MORNING, { [TODAY]: [{ school: 3, status: 0 }] });
+    expect(list(alone, 'bi')[1]).toContain(
+      ': the one school in Kansas whose name starts with BI has a closing or another change posted. It is at the end of the school’s line, with its day. Some',
+    );
   });
 
   it('the evening before: the next day, and a day that is over is not said of anybody', () => {
@@ -119,16 +127,20 @@ describe('a list of schools by name says when it was made and what is posted', (
 
   it('closings that could not be read: says so, and never that nothing is posted', () => {
     const built = build(MORNING, {}, (inputs) => ({ ...inputs, closings: null }));
-    const [, posted] = list(built);
-    expect(posted).toBe(
-      'The closings could not be read when this list was made. Each school’s page has the latest.',
-    );
+    const [, posted, chance] = list(built);
+    // Not on the school's page either: it was made with the same files.
+    expect(posted).toBe(UNREAD);
+    expect(problems(UNREAD)).toEqual([]);
+    expect(chance).toBe(CHANCE);
     expect(list(built).join('\n')).not.toMatch(/none of|posted for/u);
   });
 
-  it('chances that are not known: points to the school’s page', () => {
+  it('chances that are not known: speaks of none, and of no closings, whose days they tell', () => {
     const built = build(MORNING, {}, (inputs) => ({ ...inputs, predictions: null }));
-    expect(list(built)[2]).toBe(CHANCE);
+    const [, posted, ...rows] = list(built);
+    expect(posted).toBe(UNREAD);
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toContain(' | https://snowlightmap.com/schools/ks/');
   });
 });
 
@@ -142,6 +154,7 @@ describe('a storm', () => {
     })),
   };
   const storm = { [TODAY]: many.schools.map((_, school) => ({ school, status: 0 as const })) };
+  const half = { [TODAY]: storm[TODAY].slice(0, 100) };
   const lists = ({ files }: Built): string[] =>
     [...files.keys()].filter((file) => file.includes('/names/')).sort();
 
@@ -156,6 +169,19 @@ describe('a storm', () => {
     expect(closed.files.get('schools/ks/names/ma.txt')).toContain('260 of the 260 schools');
     for (const file of lists(quiet))
       expect((quiet.files.get(file) ?? '').length, file).toBeLessThan(NAME_LIST_BYTES + 500);
+  });
+
+  it('splits no list for a storm’s words, though they take it over the size', () => {
+    const near: World = { ...many, schools: many.schools.slice(0, 100) };
+    const quiet = build(MORNING, {}, undefined, near);
+    const closed = build(MORNING, half, undefined, near);
+    const [only, ...more] = lists(quiet);
+    expect([only, more]).toEqual(['schools/ks/names/ma.txt', []]);
+    expect(lists(closed)).toEqual([only]);
+    const size = ({ files }: Built): number =>
+      new TextEncoder().encode(files.get(only ?? '')).length;
+    expect(size(quiet)).toBeLessThan(NAME_LIST_BYTES);
+    expect(size(closed)).toBeGreaterThan(NAME_LIST_BYTES);
   });
 
   it('names no other schools where every one has something', () => {
@@ -174,10 +200,10 @@ describe('a state’s page, which lists districts', () => {
   const page = (): string => build(MORNING, {}).files.get('schools/ks/index.html') ?? '';
   const words = (html: string): string => html.replace(/<[^>]+>/gu, '').replace(/&amp;/gu, '&');
 
-  it('says near its top how to ask about one school in it, before any list', () => {
+  it('says near its top how to ask about one school in it, under the button, before any list', () => {
     const html = page();
     const at = html.indexOf('Ask about one school in Kansas');
-    expect(at).toBeGreaterThan(html.indexOf('<h1>'));
+    expect(at).toBeGreaterThan(html.indexOf('Show my area'));
     expect(at).toBeLessThan(html.indexOf('<details>'));
     expect(words(html)).toContain(
       `Ask about one school in Kansas. Put its name at the end of this address: ${ASK}?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name.`,
@@ -196,5 +222,19 @@ describe('a state’s page, which lists districts', () => {
       'schools/ks/names/th.txt',
     ]);
     for (const file of linked) expect(files.has(file), file).toBe(true);
+  });
+
+  it('links the letters of a name without its “The” too', () => {
+    const { files } = build(MORNING, {}, undefined, {
+      ...WORLD,
+      schools: [
+        { name: 'The Grove School', district: null },
+        { name: 'Birch High', district: 0 },
+      ],
+    });
+    for (const key of ['bi', 'gr', 'th']) {
+      expect(files.get('schools/ks/index.html')).toContain(`href=/schools/ks/names/${key}.txt>`);
+      expect(files.has(`schools/ks/names/${key}.txt`), key).toBe(true);
+    }
   });
 });

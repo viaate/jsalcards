@@ -4,7 +4,7 @@
  * show that it does not fit.
  */
 import { STATES } from '../../src/search/states.ts';
-import { answerFormat } from '../../src/copy-answer.ts';
+import { NAMED_UNITS_MOST, answerFormat } from '../../src/copy-answer.ts';
 import type { AnswerDay, AnswerInput, NamedUnit } from '../../src/copy-answer.ts';
 
 /** The states on the map, those with the longest names first. */
@@ -36,12 +36,35 @@ export function longestAnswers(): readonly (readonly [name: string, markup: stri
     days: each,
     schools,
   });
-  const unit = (n: number): NamedUnit => ({
-    status: 'delayed',
-    name: `The ${'North Aspen Valley '.repeat(3)}School ${String(n)}`,
-    place: 'Saint Everard on the Lake, North Carolina',
-    href: `/districts/nc/the-${'north-aspen-valley-'.repeat(3)}school-370000${String(n)}/`,
-    some: [11, 12],
+  // Each adds as much to the packed page as the longest real ones, and no two are alike: one name
+  // again and again would add hardly anything.
+  const units = [
+    {
+      name: 'Garland/Avery Visual & Performing Arts Academy for STEM District',
+      place: 'Fernway Valley, California',
+      href: '/districts/ca/garland-avery-visual-performing-arts-academy-for-stem-district-0699981/',
+    },
+    {
+      name: 'EASTMOOR CONSOLIDATED SCHOOL DISTRICT (Gladhill)',
+      place: 'Jasperville, Arkansas',
+      href: '/districts/ar/eastmoor-consolidated-school-district-gladhill-0599962/',
+      some: [1, 3] as const,
+    },
+    {
+      name: 'Our Lady of the Dunes Preparatory High School/Junior College',
+      place: 'Bay Haven, Massachusetts',
+      href: '/schools/ma/our-lady-of-the-dunes-preparatory-high-school-junior-college-Z9999943/',
+    },
+  ].slice(0, NAMED_UNITS_MOST);
+  /** Every one of them posted for a day, each with another status than its neighbor's. */
+  const named = (day: string, statuses: readonly NamedUnit['status'][]): AnswerDay => ({
+    day,
+    states: [
+      ['AR', 1],
+      ['CA', 1],
+    ],
+    kinds: statuses,
+    named: units.map((unit, i) => ({ ...unit, status: statuses[i] ?? 'closed' })),
   });
   const inputs: readonly (readonly [string, AnswerInput])[] = [
     // Four in each of three lists, no state twice, and none left out.
@@ -77,13 +100,8 @@ export function longestAnswers(): readonly (readonly [name: string, markup: stri
       'a few with long names in a break',
       {
         ...days(
-          { day: TODAY, states: [['NC', 3]], kinds: ['delayed'], named: [1, 2, 3].map(unit) },
-          {
-            day: '2026-12-31',
-            states: [['NC', 3]],
-            kinds: ['delayed'],
-            named: [4, 5, 6].map(unit),
-          },
+          named(TODAY, ['delayed', 'earlyDismissal']),
+          named('2026-12-31', ['remote', 'closed']),
         ),
         chance: { none: true },
       },

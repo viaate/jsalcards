@@ -32,6 +32,7 @@ import {
   US_STATES_FILE,
 } from '../src/map/basemap/us-geo';
 import { longestAnswers } from '../tests/fixtures/longest-answer';
+import { withAnswer } from '../tools/front-answer';
 import { FLIGHTS_SWITCH } from '../tools/flights-switch';
 import { test } from './streets';
 
@@ -1232,13 +1233,9 @@ test.describe('handover to the WebGL map', () => {
     expect(gzipped(html)).toBeLessThanOrEqual(PAGE_GZIP_BUDGET);
     expect(gzipped(themes ?? '')).toBeLessThanOrEqual(PAGE_THEMES_GZIP_BUDGET);
     // On any day: the page's answer (tools/front-answer.ts) is longest in a storm.
-    // This build has no data, so no answer.
-    const under = /<div class="?plain-words/u;
-    expect(html).toMatch(under);
+    // This build has no data, so no answer: each goes in as a build with data puts it in.
     for (const [day, markup] of longestAnswers())
-      expect(gzipped(html.replace(under, (div) => markup + div)), day).toBeLessThanOrEqual(
-        PAGE_GZIP_BUDGET,
-      );
+      expect(gzipped(withAnswer(html, markup)), day).toBeLessThanOrEqual(PAGE_GZIP_BUDGET);
   });
 
   test('loads MapLibre after first paint, through a dynamic import', async ({

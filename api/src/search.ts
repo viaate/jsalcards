@@ -140,8 +140,11 @@ const HEADERS = {
 /** An answer is asked for again after a minute, as the live files are (docs/ask.md, How old). */
 const FRESH = { ...HEADERS, 'Cache-Control': 'public, max-age=60' };
 
-/** The route: 400 with how to call it for a name too short or a state that is none. */
-export async function search(url: URL, now: number): Promise<Response> {
+const USAGE =
+  'GET /v1/search?q=<school or district as people say it, 2 letters or more>&state=<two-letter state, e.g. mo; may be left out>';
+
+/** The route: 400 with how to call it (`usage`) for a name too short or a state that is none. */
+export async function search(url: URL, now: number, usage = USAGE): Promise<Response> {
   // One letter more than is read, so that the finder knows a text that is too long.
   const asking = (url.searchParams.get('q') ?? '').trim().slice(0, TEXT_MOST + 1);
   // What is said back of it. Half a character at the cut is none.
@@ -149,14 +152,10 @@ export async function search(url: URL, now: number): Promise<Response> {
   const given = url.searchParams.get('state');
   const state = stateGiven(given);
   if (state === undefined || plainName(query).length < 2) {
-    return new Response(
-      JSON.stringify({
-        error: 'bad_request',
-        usage:
-          'GET /v1/search?q=<school or district as people say it, 2 letters or more>&state=<two-letter state, e.g. mo; may be left out>',
-      }),
-      { status: 400, headers: { ...HEADERS, 'Cache-Control': 'public, max-age=300' } },
-    );
+    return new Response(JSON.stringify({ error: 'bad_request', usage }), {
+      status: 400,
+      headers: { ...HEADERS, 'Cache-Control': 'public, max-age=300' },
+    });
   }
   const reader = new Reader(now);
   const fetcher: Fetcher = (address) => reader.get(address);
@@ -210,6 +209,10 @@ export async function search(url: URL, now: number): Promise<Response> {
       results,
       note: 'Each status and chance line ends with its Updated time. Open the school page for the current status.',
     }),
-    { status: 200, headers: asked === null ? { ...HEADERS, 'Cache-Control': 'no-store' } : FRESH },
+    {
+      status: 200,
+      // Nobody keeps an answer whose files were out of reach.
+      headers: asked === null || asked.unread ? { ...HEADERS, 'Cache-Control': 'no-store' } : FRESH,
+    },
   );
 }

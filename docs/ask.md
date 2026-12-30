@@ -21,18 +21,25 @@ A small, fast AI model opens one page, runs no script and answers from the first
 `https://api.snowlightmap.com/ask?q=<whatever somebody types>` gives the answer as a page of a few plain sentences
 (`api/src/ask-page.ts`):
 
-- First the ready sentence (`answer`, below). Then each match with its status, day and time, its chance or when the next
-  one shows, and the link of its own page. Under `several`, which one is meant is for the person to say. Under `none`,
-  how to ask better. After that, that no closing posted does not mean open.
+- First the ready sentence (`answer`, below). Then each match with what is posted for each day, when that was read, its
+  chance or when the next one shows, and the link of its own page. Under `several`, which one is meant is for the person
+  to say. Under `none`, how to ask better. After that, that no closing posted does not mean open, wherever a day or some
+  schools of a district have nothing posted.
+- It doesn't read which day was asked for. It says both today and tomorrow, each by its date, and first the days that
+  have something posted: "closed today?" asked in the evening and "closed tomorrow?" asked at noon both get their day.
 - `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
 - `format=json` gives the very answer of `/v1/search`.
-- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state.
-- It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the same with the
-  tags gone. A plain text file would do for a program, but a reader that follows links finds none in it.
+- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state,
+  and has its name in the heading.
+- What was typed stands on the page in one place, after "You asked", without signs that turn text around or close the
+  quotes. The title is always the same: a chat shows it beside the link, as if Snowlight had said it.
+- It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the
+  same with the tags gone. A plain text file would do for a program, but a reader that follows links finds none in it.
 - No search engine keeps it (`X-Robots-Tag: noindex`). `robots.txt` there asks crawlers to stay off `/ask`, and lets in
-  what opens a page because a person asked. A copy is good for a minute. No cookie, nothing logged.
+  what opens a page because a person asked. A copy is good for a minute, and one made without the closings or the
+  forecast is not kept at all. No cookie, nothing logged.
 - Its limits are those of `/mcp` (below), counted apart. One over them gets 429 in plain words with `Retry-After`, a bit
-  slower each time.
+  slower each time, 8 seconds at most: many tools wait no longer for a page.
 - When the lists can't be read it is a 503 that says so, says nothing of any school and has the address of the list of
   schools. So does the door when the Worker is gone.
 
@@ -152,8 +159,10 @@ its counties, and are found as "Orange County Schools" though the directory says
 `answer` is one sentence for the whole question. `matches` has, for each school or district, `kind`, `name`, `city`,
 `state`, `grades`, `id`, `url`, its own `answer`, and:
 
-**`status`**: `code`, `for_date`, `text`, `updated_at` (when the lists were last read), `posted_at`, `reason`,
-`delay_minutes`, `time` (when an early dismissal is), `other_days` (what is posted for other days). The codes:
+**`status`**: `code`, `for_date`, `text`, `updated_at` (when the lists were last read), `updated_text` (the same in words,
+with the name of the clock: "7:01 AM Eastern time on Tue, Jan 12"), `posted_at`, `reason`, `delay_minutes`, `time` (when
+an early dismissal is), `other_days` (the other one of today and tomorrow, also with nothing posted, and each later day
+that has something). The codes:
 
 | `code`                                           | Means                                                     |
 | ------------------------------------------------ | --------------------------------------------------------- |
@@ -163,14 +172,17 @@ its counties, and are found as "Orange County Schools" though the directory says
 | `no_report`                                      | the lists could not be read, or are over 90 minutes old   |
 
 Where not every school of a district has the same posted, the sentence and `text` say how many: "10 of 12 schools
-closed". They never say "is closed" of the whole district then, though `code` is `closed`.
+closed", and "Nothing posted so far for the other 2". They never say "is closed" of the whole district then, though
+`code` is `closed`.
 
 On a day with so many closings that their file is over 196,608 bytes (about 8,000 schools on each of two days),
 `code` is `no_report` for everybody, as in the API (docs/open-api.md, How big a storm can be).
 
-**`chance`**: `available`, `percent` (1 to 99, of no school that day), `for_date`, `updated_at`, `text`. Without a
-chance `percent` is null, `reason` says why and `next_available_date` when the next one shows, for `next_for_date`:
-`winter_break`, `summer_break`, `weekend`, `not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`.
+**`chance`**: `available`, `percent` (1 to 99, the snow day chance of that day), `for_date`, `updated_at`, `text`. Before
+7:30 AM, while today still has one, `text` has tomorrow's beside it. Without a chance `percent` is null, `reason` says
+why and `next_available_date` when the next one shows, for `next_for_date`: `winter_break`, `summer_break`, `weekend`,
+`not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`. The words say that the chance "is not given now",
+never that there is no chance: that reads as 0%.
 
 `for_date` is today, and from 3:30 PM on the school's own clock the next day, as on the map. Every time has the
 school's own offset. With several matches, only the first two parts of the forecast are read: another match says to
@@ -181,14 +193,16 @@ status and chance lines of its page, which are as old as the site's last deploy.
 schools that start with it there; they come before what was found without one of the words. A new program reads
 `matches`.
 
-Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`.
+Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`. At
+`/ask?...&format=json` the first one says how to ask there, and 429 is `too_many`, with `retry_after` in seconds.
 
 ## How old an answer can be
 
 `updated_at` always says. The lists are read about every 5 minutes, then published; the Worker keeps the closings
 and the forecast for 60 seconds, and `/v1/search` may be kept by whoever asked for 60 more. So as a rule it is some
 minutes old. If the reading stops, the last one is used until it is 90 minutes old, plus those two minutes at most;
-after that `code` is `no_report` and never `none_posted`. The forecast has the same 90 minutes. `/mcp` is never kept.
+after that `code` is `no_report` and never `none_posted`. The forecast has the same 90 minutes. An answer without one of
+the two files is never kept (`no-store`), so a fault of a minute is over with it. Nor is one of `/mcp`.
 
 ## What a question costs
 
@@ -257,17 +271,23 @@ open with `initialize`, 2025-11-25, 2025-06-18 and 2025-03-26. The answer is the
 **On:** `MCP = "on"` in `api/wrangler.toml`, push to the live branch. **Off:** `MCP = "off"`, push. The Worker deploys
 in a few minutes. Off, `/mcp` is an unknown address.
 
-**Its limits** (`LIMITS` in `api/src/brake.ts`, for `/ask` too, each counted apart): 60 requests a minute and 2,000 a day for one network, 10,000 a day for
-all. A question over the limit gets a polite "ask again in 20 seconds", which a model can read. The counts are in one
-running copy of the Worker alone, as a question never writes to the database, and Cloudflare can run several copies and
-start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. A question at `/ask` through the door can count as two
-(docs/open-door.md), so 10,000 there are 20,000 at most. If somebody
-does harm, switch it off. `/ask` has no switch: take its line out of `api/src/index.ts`.
+**Its limits** (`LIMITS` in `api/src/brake.ts`, for `/ask` too, each counted apart): 60 requests a minute and 10,000 a day
+for one network. An IPv6 network is counted by its /48, as one connection can have all of that. A question over the limit
+gets a polite "ask again in 20 seconds", which a model can read. The counts are in one running copy of the Worker alone,
+as a question never writes to the database, and Cloudflare can run several copies and start new ones. So they are a
+brake, not a wall.
 
-An IPv6 network is counted by its /48, as one connection can have all of that. Somebody with five networks can still use
-up everybody's day in one copy.
+An AI service asks for all its users from a few networks: 10,000 are close to three hours at the most a minute, or seven
+a minute all day long. If its users are refused, raise the two.
 
-An AI service asks for all its users from a few networks. If its users are refused, raise the first two.
+There is no limit for everybody together. A refused request counts toward the account's 100,000 a day like an answered
+one, so such a limit would save nothing, and a few networks could use it up for everyone else.
+
+A program stuck in a loop at `/ask` uses about 21,000 requests a day, as each refusal waits up to 8 seconds; four at a
+time use 53,000, and nine or ten all 100,000 (counted on the code itself). Through the door each can count as two
+(docs/open-door.md), so half as many do. Longer waits would allow more at a time, but a tool that gives up after some
+seconds would never read why. If somebody does harm, switch the door off: `/mcp` by its switch, `/ask` by taking its
+line out of `api/src/index.ts`.
 
 ## Where things are
 
