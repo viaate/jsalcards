@@ -20,6 +20,7 @@ import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { THEME_STORAGE_KEY } from '../src/theme/event';
 import { THEMES, THEME_IDS } from '../src/theme/themes';
 import type { ThemeId } from '../src/theme/themes';
+import type { GlowLayer } from '../src/map/glow';
 import { UNRELEASED_IDS } from '../src/theme/unreleased';
 
 interface Engine {
@@ -636,4 +637,95 @@ test('a flat theme’s marks go under the national names, and the glow back over
   await page.evaluate(() => window.snowlightTheme?.useTheme('daylight'));
   now = await order();
   for (const name of now.names) expect(now.glow).toBeLessThan(name);
+});
+
+/** What the layer drew last, and how much of the map's middle has another color than its land. */
+interface Drawn {
+  readonly water: boolean;
+  readonly mode: string;
+  readonly lit: number;
+}
+
+/** Lights a made-up block of closed schools in the middle of Kansas and draws it, by the layer itself. */
+async function drawBlock(page: Page): Promise<Drawn> {
+  await page.waitForFunction(
+    (id) => window.snowlightMap?.getLayer(id) !== undefined,
+    BASEMAP_IDS.glow,
+  );
+  return page.evaluate(async (id) => {
+    const map = window.snowlightMap;
+    if (map === undefined) throw new Error('no map');
+    const own = map.getLayer(id) as unknown as { implementation: GlowLayer };
+    const layer = own.implementation;
+    const [lng, lat] = [-98.5, 38.5];
+    const at = Array.from({ length: 49 }, (_, i) => [
+      lng + ((i % 7) - 3) * 0.05,
+      lat + (Math.floor(i / 7) - 3) * 0.05,
+    ]);
+    layer.setData({
+      lngLat: Float64Array.from(at.flat()),
+      status: new Uint8Array(at.length),
+    });
+    map.jumpTo({ center: [lng, lat], zoom: 6 });
+    // The school dots' pulse, and the water's code where it is on its way.
+    await new Promise((done) => setTimeout(done, 2500));
+    const gl = map.getCanvas().getContext('webgl2');
+    if (gl === null) throw new Error('no WebGL2');
+    const side = 24;
+    const pixels = new Uint8Array(4 * side * side);
+    const [x, y] = [gl.drawingBufferWidth, gl.drawingBufferHeight].map((n) => (n - side) >> 1);
+    map.once('render', () => {
+      gl.readPixels(x ?? 0, y ?? 0, side, side, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    });
+    map.redraw();
+    let lit = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const [red = 0, green = 0, blue = 0] = pixels.subarray(i, i + 3);
+      if (blue - red > 25 && blue > green) lit++;
+    }
+    const { water, mode } = layer.stats;
+    return { water, mode, lit: lit / side ** 2 };
+  }, BASEMAP_IDS.glow);
+}
+
+/** Every script of the water's own that the page asks for. */
+function waterAsked(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (/\/assets\/water-[^/]*\.js$/.test(request.url())) asked.push(request.url());
+  });
+  return asked;
+}
+
+test('the white map draws closed schools as water, and the black one loads none of it', async ({
+  page,
+}) => {
+  const asked = waterAsked(page);
+  await page.goto('/');
+  await page.waitForFunction(() => window.snowlightMap?.isStyleLoaded() === true);
+  expect((await drawBlock(page)).water).toBe(false);
+  await keep(page, 'aurora');
+  await page.reload();
+  await mapReady(page);
+  expect((await drawBlock(page)).water).toBe(false);
+  expect(asked).toEqual([]);
+  // The theme changes while the map is open: the same schools become water, once.
+  await page.evaluate(() => window.snowlightTheme?.useTheme('daylight'));
+  const day = await drawBlock(page);
+  expect(day).toMatchObject({ water: true, mode: 'float' });
+  expect(day.lit).toBeGreaterThan(0.95);
+  expect(asked).toHaveLength(1);
+  await page.evaluate(() => window.snowlightTheme?.useTheme(null));
+  expect((await drawBlock(page)).water).toBe(false);
+});
+
+test('a white map whose water does not load shows its schools in flat steps', async ({ page }) => {
+  await page.route(/\/assets\/water-[^/]*\.js$/, (route) => route.abort());
+  await keep(page, 'daylight');
+  await page.goto('/');
+  await mapReady(page);
+  const day = await drawBlock(page);
+  expect(day.water).toBe(false);
+  // Their pale tones and the ink round each: never nothing.
+  expect(day.lit).toBeGreaterThan(0.5);
 });

@@ -94,6 +94,18 @@ const block = (selector: string, props: readonly (readonly [string, string])[]):
   `${selector}{${props.map(([name, value]) => `${name}:${value}`).join(';')}}`;
 
 /**
+ * The map's key on a flat theme: the water's middle colors (STATUS_POOL in
+ * map/glow/water.ts, which loads only with the map; its tests hold
+ * the two together). The words and every other mark keep the status colors.
+ */
+export const KEY_COLORS: readonly (readonly [string, string])[] = [
+  ['--status-closed', '#2a8dd6'],
+  ['--status-delayed', '#ec961a'],
+  ['--status-remote', '#8a69ea'],
+  ['--status-early-dismissal', '#20a36d'],
+];
+
+/**
  * A theme's CSS as single rules, for a style sheet's insertRule: none for
  * Midnight. `extra` is the theme's own rules (snowball.ts), already scoped to it.
  */
@@ -113,6 +125,11 @@ export function themeRules(theme: Theme, extra: readonly string[] = []): readonl
     rules.push(
       `${root} .map::after{position:absolute;inset:0;z-index:1;pointer-events:none;content:'';background:var(--amb);mix-blend-mode:screen}`,
     );
+    // Screened over water, whose depth is what it tells, light would show a storm shallower the
+    // farther north it lies: over the schools' map it is a soft light, which keeps deep deep.
+    if (theme.glow.mode === 'flat') {
+      rules.push(`${root}:not([data-mode]) .map::after{mix-blend-mode:soft-light}`);
+    }
   }
   // On a light ground the veils at the top and bottom edges are fainter and shorter: a full
   // veil of light would wash the marks under it into paler ones, which read as another status.
@@ -134,6 +151,8 @@ export function themeRules(theme: Theme, extra: readonly string[] = []): readonl
       `${root} .glyph.is-delayed,${root} .glyph.is-early-dismissal{box-shadow:inset 0 0 0 1.5px currentcolor}`,
       `${root} .glyph.is-delayed{color:var(--status-delayed)}`,
       `${root} .glyph.is-early-dismissal{color:var(--status-early-dismissal)}`,
+      // The schools' key has the water's colors, as the app's has; another mode's key keeps its own.
+      block(`${root}:not([data-mode]) .legend`, KEY_COLORS),
     );
   }
   return [...rules, ...extra];

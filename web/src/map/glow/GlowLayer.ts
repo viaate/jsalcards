@@ -30,6 +30,14 @@
  * them. The fallback's glow is a little tighter than the float path's; see
  * FALLBACK_ALPHA_STOPS in curves.ts.
  *
+ * A flat theme (a white map, GlowLook mode 'flat') shows the same schools as
+ * water instead (water.ts, setWater): the light pass draws each as a small
+ * round spot, one downsample and the blend's blur make a second, wide picture
+ * of them, both no finer than the spots are round; a cubic read brings each to
+ * the screen's scale, and one pass over what is lit lays the water over the map. Where that
+ * code has not come or this GPU cannot run it (the 8-bit fallback, sprites too
+ * small), the light is laid on in flat steps (drawCompositeFlat).
+ *
  * Points pulse in once from their bornAt. The layer clock is re-based on
  * every setData and a bornAt later than now is moved back to now, so the
  * layer asks for frames for at most one pulse after each setData.
@@ -128,6 +136,7 @@ import {
   compositeFrag,
   lightFrag,
 } from './shaders';
+import type * as WaterCode from './water';
 
 export interface GlowLayerOptions {
   /** Layer id in the map style. */
@@ -191,6 +200,15 @@ export const GLOW_LOOK: GlowLook = Object.freeze({
 });
 
 /**
+ * A flat theme's water: its code (water.ts, loaded by glow-mount.ts for such a
+ * theme alone) and the map it lies on; or 'coming' while that loads, in which
+ * the layer draws no light, so a school is not shown in one look and then in
+ * the other.
+ */
+export type GlowWater =
+  { readonly code: typeof WaterCode; readonly look: WaterCode.WaterLook } | 'coming' | null;
+
+/**
  * 'none' until the layer first has points to draw (an empty layer compiles
  * no shaders and allocates nothing), or after the GPU could not run it.
  */
@@ -209,6 +227,8 @@ export interface GlowLayerStats {
   readonly targetHeight: number;
   /** Bloom levels drawn in the last frame. */
   readonly bloomLevels: number;
+  /** Whether the last frame drew a flat theme's schools as water (setWater). */
+  readonly water: boolean;
   /** Device pixels per CSS pixel the last frame was drawn at. */
   readonly pixelRatio: number;
   /** Points on the GPU, and how many of them glow. */
@@ -253,6 +273,8 @@ interface GpuResources {
   readonly compositeDense: Program;
   /** A flat theme's cel-shaded composite, made the first time one draws. */
   compositeFlat: Program | null;
+  /** A flat theme's water, made the first time one draws; 'none' where this GPU cannot run it. */
+  water: WaterParts | 'none' | null;
   /** The map drawn so far, under a flat theme's light, which keeps off its ground beyond. */
   under: { readonly texture: WebGLTexture; width: number; height: number } | null;
   readonly glyph: Program;
@@ -384,6 +406,77 @@ function layerAfter(map: MapLibreMap, id: string): string | undefined {
   return index >= 0 ? order[index + 1] : undefined;
 }
 
+/** What draws a flat theme's water, and its two pictures at the screen's scale (null until the first). */
+interface WaterParts {
+  readonly smooth: Program;
+  readonly lay: Program;
+  pair: readonly [near: LightTarget, wide: LightTarget] | null;
+}
+
+/** A picture of the map, in the middle of a texture of `size`, `px` of its texels a CSS px. */
+interface Picture {
+  readonly size: readonly [number, number];
+  readonly px: number;
+}
+
+/** The canvas as a picture of the map: nothing but it. */
+function canvasOf(frame: FrameState): Picture {
+  return { size: [frame.width, frame.height], px: frame.deviceRatio };
+}
+
+/** The map's share of a picture of it each way, for a map of `css` CSS px. */
+function shareOf(picture: Picture, css: readonly [number, number]): readonly [number, number] {
+  return [(css[0] * picture.px) / picture.size[0], (css[1] * picture.px) / picture.size[1]];
+}
+
+/** What two boxes share. */
+function sharedBox(a: TexelBox, b: TexelBox): TexelBox {
+  const box: TexelBox = [
+    Math.max(a[0], b[0]),
+    Math.max(a[1], b[1]),
+    Math.min(a[2], b[2]),
+    Math.min(a[3], b[3]),
+  ];
+  return isEmpty(box) ? [0, 0, -1, -1] : box;
+}
+
+/** Draws in `target` within `box`; `empty` first, that and as many texels round it. */
+function drawIn(
+  gl: WebGL2RenderingContext,
+  target: LightTarget,
+  [x0, y0, x1, y1]: TexelBox,
+  empty: number | null,
+): void {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+  gl.viewport(0, 0, target.width, target.height);
+  gl.enable(gl.SCISSOR_TEST);
+  const [width, height] = [x1 - x0 + 1, y1 - y0 + 1];
+  if (empty !== null) {
+    gl.scissor(x0 - empty, y0 - empty, width + 2 * empty, height + 2 * empty);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  gl.scissor(x0, y0, width, height);
+}
+
+function dropPair(gl: WebGL2RenderingContext, parts: WaterParts): void {
+  for (const target of parts.pair ?? []) deleteLightTarget(gl, target);
+  parts.pair = null;
+}
+
+/** The pixels of `to` that `box` of `from` covers, `slack` more each way. */
+function boxIn(box: TexelBox, from: Picture, to: Picture, slack: number): TexelBox {
+  if (isEmpty(box)) return box;
+  const at = (texel: number, axis: 0 | 1): number =>
+    ((texel - from.size[axis] / 2) * to.px) / from.px + to.size[axis] / 2;
+  const [x0, y0, x1, y1] = [
+    Math.max(Math.floor(at(box[0], 0)) - slack, 0),
+    Math.max(Math.floor(at(box[1], 1)) - slack, 0),
+    Math.min(Math.ceil(at(box[2] + 1, 0)) + slack, to.size[0]) - 1,
+    Math.min(Math.ceil(at(box[3] + 1, 1)) + slack, to.size[1]) - 1,
+  ];
+  return x0 > x1 || y0 > y1 ? [0, 0, -1, -1] : [x0, y0, x1, y1];
+}
+
 /** Where the blend's two passes run, from the light target's lit texels down to its level; null for everywhere. */
 function blurRegions(
   lit: TexelBox | null,
@@ -420,6 +513,9 @@ export class GlowLayer implements CustomLayerInterface {
   private readonly linearTokens = new Float32Array(12);
   private readonly srgbColors = new Float32Array(STATUS_COUNT * 3);
   private look: GlowLook = GLOW_LOOK;
+  private water: GlowWater = null;
+  /** The canvas's pixels this frame's water can reach (row 0 the lowest); null where it draws none. */
+  private waterBox: TexelBox | null = null;
   private readonly outline = new Float32Array(3);
   /** A flat theme's grounds beyond the US, in display space (GlowLook beyond). */
   private readonly beyond = new Float32Array(3 * BEYOND_MAX);
@@ -511,6 +607,12 @@ export class GlowLayer implements CustomLayerInterface {
   /** Whether lit schools are drawn as flat glyphs at every zoom (no light). */
   private get flat(): boolean {
     return this.look.mode === 'flat';
+  }
+
+  /** Draws a flat theme's light as water, in flat steps (null), or not yet ('coming'). */
+  setWater(water: GlowWater): void {
+    this.water = water;
+    this.map?.triggerRepaint();
   }
 
   /**
@@ -699,6 +801,7 @@ export class GlowLayer implements CustomLayerInterface {
       targetWidth: target?.width ?? 0,
       targetHeight: target?.height ?? 0,
       bloomLevels: this.lastBloomLevels,
+      water: this.waterBox !== null,
       pixelRatio: this.lastPixelRatio,
       count: this.packed?.count ?? 0,
       glowCount: this.packed?.glowCount ?? 0,
@@ -745,6 +848,7 @@ export class GlowLayer implements CustomLayerInterface {
   prerender(gl: WebGL2RenderingContext, args: CustomRenderMethodInput): void {
     const started = performance.now();
     this.frame = null;
+    this.waterBox = null;
     this.cpuMs = 0;
     const res = this.ensureResources(gl);
     // MapLibre can draw once more before it hears that the browser took the context away.
@@ -752,11 +856,15 @@ export class GlowLayer implements CustomLayerInterface {
     if (args.shaderData.variantName !== 'mercator') return;
     const frame = this.beginFrame(gl, res);
     const packed = this.packed;
+    // Another theme's light has pictures of its own.
+    if (!this.flat && res.water !== null && res.water !== 'none') dropPair(gl, res.water);
     // A flat theme's light shows only until its glyphs are whole (render).
-    const lightShown = !this.flat || frame.style.glyphOpacity < 1;
+    const lightShown = !this.flat || (frame.style.glyphOpacity < 1 && this.water !== 'coming');
     if (packed !== null && packed.glowCount > 0 && lightShown) {
       res.timer?.begin();
-      if (this.ensureLevels(gl, res, frame)) {
+      if (this.flat && this.gatherWater(gl, res, packed, frame, args)) {
+        // A flat theme's water has its two pictures (layWater).
+      } else if (this.ensureLevels(gl, res, frame)) {
         const radius = this.drawLight(gl, res, packed, frame, args);
         if (res.float) this.drawBloom(gl, res, frame, this.litBox(packed, frame, args, radius));
       }
@@ -769,6 +877,8 @@ export class GlowLayer implements CustomLayerInterface {
 
   render(gl: WebGL2RenderingContext, args: CustomRenderMethodInput): void {
     const started = performance.now();
+    // The map's own colors, before a speck of dust lies on a shore.
+    const shores = this.waterBox === null ? null : this.waterShores(gl);
     // Under the glow's light, which the composite screens over it.
     this.dustDrawn = this.drawDust(gl, args);
     const res = this.res;
@@ -789,8 +899,9 @@ export class GlowLayer implements CustomLayerInterface {
 
     if (this.flat) {
       // The cel-shaded light gives way to the glyphs as they come in.
-      const fade = 1 - frame.style.glyphOpacity;
-      if (packed.glowCount > 0 && fade > 0) this.drawCompositeFlat(gl, res, frame, fade);
+      const fade = this.water === 'coming' ? 0 : 1 - frame.style.glyphOpacity;
+      if (this.waterBox !== null) this.layWater(gl, res, frame, this.waterBox, shores, fade);
+      else if (packed.glowCount > 0 && fade > 0) this.drawCompositeFlat(gl, res, frame, fade);
     } else if (packed.glowCount > 0) this.drawComposite(gl, res, frame);
     if (frame.style.glyphOpacity > 0) this.drawGlyphs(gl, res, packed, frame, args);
     gl.bindVertexArray(null);
@@ -1223,6 +1334,15 @@ export class GlowLayer implements CustomLayerInterface {
    * the glow's slot) into a texture the canvas's size; null where it cannot.
    */
   private copyUnder(gl: WebGL2RenderingContext, res: GpuResources): WebGLTexture | null {
+    return this.copyPart(gl, res, null);
+  }
+
+  /** copyUnder for `box` of the canvas alone (null for all). The GPU copies it: nothing waits. */
+  private copyPart(
+    gl: WebGL2RenderingContext,
+    res: GpuResources,
+    box: TexelBox | null,
+  ): WebGLTexture | null {
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
     if (width <= 0 || height <= 0) return null;
@@ -1243,7 +1363,8 @@ export class GlowLayer implements CustomLayerInterface {
       under.width = width;
       under.height = height;
     }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    const [x0, y0, x1, y1] = box ?? [0, 0, width - 1, height - 1];
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
     return under.texture;
   }
 
@@ -1434,6 +1555,277 @@ export class GlowLayer implements CustomLayerInterface {
     return true;
   }
 
+  // --- a flat theme's water (water.ts) -------------------------------------
+
+  /** What draws the water, made the first time; null where this GPU cannot run it. */
+  private waterParts(gl: WebGL2RenderingContext, res: GpuResources): WaterParts | null {
+    if (res.water === null && this.water !== null && this.water !== 'coming') {
+      const { SMOOTH_FRAG, WATER_FRAG } = this.water.code;
+      try {
+        res.water = {
+          smooth: createProgram(gl, FULLSCREEN_VERT, SMOOTH_FRAG, 'glow water smooth'),
+          lay: createProgram(gl, FULLSCREEN_VERT, WATER_FRAG, 'glow water'),
+          pair: null,
+        };
+      } catch (error) {
+        res.water = 'none';
+        console.error(error);
+      }
+    }
+    return res.water === 'none' ? null : res.water;
+  }
+
+  /** The water's two pictures as they are read, of `size`; null where the GPU cannot hold them. */
+  private waterPair(
+    gl: WebGL2RenderingContext,
+    res: GpuResources,
+    parts: WaterParts,
+    size: readonly [number, number],
+  ): WaterParts['pair'] {
+    const old = parts.pair;
+    if (old?.[0].width === size[0] && old[0].height === size[1]) return old;
+    dropPair(gl, parts);
+    const near = createLightTarget(gl, size[0], size[1], res.format);
+    const wide = near === null ? null : createLightTarget(gl, size[0], size[1], res.format);
+    if (near !== null && wide === null) deleteLightTarget(gl, near);
+    parts.pair = near === null || wide === null ? null : [near, wide];
+    return parts.pair;
+  }
+
+  /**
+   * Gathers a flat theme's schools in the water's two pictures: near, each a
+   * small round spot, and wide, that one halved and blurred; both no finer
+   * than the spots are round, then smoothed to the screen's scale. False
+   * where there is no water to draw: its flat steps are drawn then.
+   */
+  private gatherWater(
+    gl: WebGL2RenderingContext,
+    res: GpuResources,
+    packed: PackedPoints,
+    frame: FrameState,
+    args: CustomRenderMethodInput,
+  ): boolean {
+    const water = this.water;
+    // The 8-bit fallback's pictures cannot hold the sums.
+    if (water === null || water === 'coming' || !res.float || res.blur === null) return false;
+    const { DROP_REACH, dropSigma, gatheredDrop, waterPxPerCss, waterSpread } = water.code;
+    const css = [frame.width / frame.deviceRatio, frame.height / frame.deviceRatio] as const;
+    // The pictures keep one size, and the map in their middle is as big as its drops ask for: a
+    // zoom allocates nothing.
+    const most = this.pictureOf(res, css, waterPxPerCss(0));
+    const px = Math.min(waterPxPerCss(frame.zoom), most.px);
+    const coarse: Picture = { size: most.size, px };
+    const drop = gatheredDrop(dropSigma(frame.zoom) * px);
+    const radius = DROP_REACH * drop.sigma;
+    // A sprite cut short would be a smaller drop, or a square one.
+    if (2 * radius * (1 + PULSE_GROW) > res.maxPointSize) return false;
+    const parts = this.waterParts(gl, res);
+    if (parts === null) return false;
+    const { sigma, radius: taps, weight } = waterSpread(frame.zoom, px);
+    const blur: BlendBlur = {
+      level: 1,
+      sigmaTexels: sigma,
+      radius: taps,
+      weight,
+      floorGain: 1,
+      floorKnee: 1,
+    };
+    const mapShare = shareOf(coarse, css);
+    const pictures: FrameState = {
+      ...frame,
+      targetSize: coarse.size,
+      mapShare,
+      bloomWeights: [1],
+      blur,
+    };
+    if (!this.ensureLevels(gl, res, pictures)) return false;
+    const [near, wide] = res.levels;
+    const across = res.blurTarget;
+    if (near === undefined || wide === undefined || across === null) return false;
+    const read = this.waterPictures(res, water.code, css, frame.zoom);
+    const pair = this.waterPair(gl, res, parts, read[0].size);
+    if (pair === null) return false;
+    // Only what is lit and tells on the screen: the map, and as far round it as the blur reads.
+    const reach = 2 * taps + 8;
+    const seen = boxIn([0, 0, frame.width - 1, frame.height - 1], canvasOf(frame), coarse, reach);
+    const drawn = this.litBox(packed, pictures, args, radius);
+    const lit = drawn === null ? seen : sharedBox(drawn, seen);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.colorMask(true, true, true, true);
+    gl.clearColor(0, 0, 0, 0);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    // What the passes after this one read round the box is empty, and nothing farther is read.
+    drawIn(gl, near, lit, reach + 4);
+    const light = res.light;
+    gl.useProgram(light.program);
+    this.setPointUniforms(gl, light, args, frame, mapShare, res.maxPointSize);
+    gl.uniform1f(uniform(light, 'u_radius'), radius);
+    gl.uniform1f(uniform(light, 'u_coreFalloff'), (DROP_REACH * DROP_REACH) / 2);
+    gl.uniform1f(uniform(light, 'u_coreWeight'), 1);
+    gl.uniform1f(uniform(light, 'u_haloFalloff'), 0);
+    gl.uniform1f(uniform(light, 'u_haloWeight'), 0);
+    gl.uniform1f(uniform(light, 'u_hole'), 0);
+    gl.uniform1f(uniform(light, 'u_gain'), drop.gain);
+    gl.bindVertexArray(res.vaoAll);
+    gl.drawArrays(gl.POINTS, 0, packed.glowCount);
+
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(res.vaoEmpty);
+    gl.activeTexture(gl.TEXTURE0);
+    const down = res.down;
+    gl.useProgram(down.program);
+    gl.uniform1i(uniform(down, 'u_source'), 0);
+    gl.uniform2f(uniform(down, 'u_texel'), 1 / near.width, 1 / near.height);
+    // Every light counts in full here: the bloom's knee is the night's.
+    gl.uniform1f(uniform(down, 'u_limit'), 0);
+    const halved = levelBox(lit, coarse.size, [wide.width, wide.height]);
+    drawIn(gl, wide, halved ?? [0, 0, wide.width - 1, wide.height - 1], reach + 4);
+    gl.bindTexture(gl.TEXTURE_2D, near.texture);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+
+    const boxes = blurRegions(lit, res.levels, blur);
+    this.drawBlur(gl, res, blur, wide, across, [1 / wide.width, 0], 1, boxes?.across);
+    this.drawBlur(gl, res, blur, across, wide, [0, 1 / wide.height], weight, boxes?.down);
+
+    const smooth = parts.smooth;
+    gl.useProgram(smooth.program);
+    gl.uniform1i(uniform(smooth, 'u_source'), 0);
+    [near, wide].forEach((source, i) => {
+      const to = read[i === 0 ? 0 : 1];
+      const scale = to.px / px;
+      const part = ([w, h]: readonly [number, number]): readonly [number, number] => [
+        to.size[0] / (scale * w),
+        to.size[1] / (scale * h),
+      ];
+      drawIn(gl, pair[i === 0 ? 0 : 1], boxIn(lit, coarse, to, Math.ceil(reach * scale)), null);
+      gl.uniform2f(uniform(smooth, 'u_part'), ...part(coarse.size));
+      gl.bindTexture(gl.TEXTURE_2D, source.texture);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.disable(gl.SCISSOR_TEST);
+    this.waterBox = boxIn(lit, coarse, canvasOf(frame), 3);
+    return true;
+  }
+
+  /** How the map lies in the two pictures the water is laid from: as at its drops' own size, in textures of one. */
+  private waterPictures(
+    res: GpuResources,
+    code: typeof WaterCode,
+    css: readonly [number, number],
+    zoom: number,
+  ): readonly [near: Picture, wide: Picture] {
+    const most = this.pictureOf(res, css, code.WATER_RESOLUTION);
+    const [near, wide] = code.waterResolution(zoom);
+    return [
+      { size: most.size, px: Math.min(near, most.px) },
+      { size: most.size, px: Math.min(wide, most.px) },
+    ];
+  }
+
+  /** A picture of the map of `css` with a guard round it, `px` texels a CSS px where the screen and the GPU have as many. */
+  private pictureOf(res: GpuResources, css: readonly [number, number], px: number): Picture {
+    const [width, height] = [css[0] + 2 * GUARD_CSS_PX, css[1] + 2 * GUARD_CSS_PX];
+    const most = Math.min(
+      px,
+      Math.max(this.lastPixelRatio, 1),
+      Math.sqrt(MAX_LIGHT_TARGET_PX / (width * height)),
+      res.maxTarget[0] / width,
+      res.maxTarget[1] / height,
+    );
+    return {
+      size: [Math.max(1, Math.floor(width * most)), Math.max(1, Math.floor(height * most))],
+      px: most,
+    };
+  }
+
+  /** The map's picture under the water, where a shore is looked for at this zoom; null where none is. */
+  private waterShores(gl: WebGL2RenderingContext): WebGLTexture | null {
+    const { water, res, frame, waterBox: box } = this;
+    if (water === null || water === 'coming' || res === null || frame === null || box === null)
+      return null;
+    const { sea, lake } = water.code.waterStyle(frame.zoom, water.look);
+    if ((sea[3] === 0 && lake[3] === 0) || isEmpty(box)) return null;
+    // The shader reads the pixels of a square of four together.
+    const [x0, y0, x1, y1] = box;
+    const picture = this.copyPart(gl, res, [
+      x0 & ~1,
+      y0 & ~1,
+      Math.min(x1 | 1, frame.width - 1),
+      Math.min(y1 | 1, frame.height - 1),
+    ]);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    return picture;
+  }
+
+  /** Lays the water over the map at `fade`, within `box`: the pixels it can reach. */
+  private layWater(
+    gl: WebGL2RenderingContext,
+    res: GpuResources,
+    frame: FrameState,
+    box: TexelBox,
+    shores: WebGLTexture | null,
+    fade: number,
+  ): void {
+    const water = this.water;
+    const parts = this.waterParts(gl, res);
+    const pair = parts?.pair ?? null;
+    if (water === null || water === 'coming' || parts === null || pair === null || isEmpty(box))
+      return;
+    const program = parts.lay;
+    const [near, wide] = pair;
+    const { look, code } = water;
+    const style = code.waterStyle(frame.zoom, look);
+    gl.useProgram(program.program);
+    [near.texture, wide.texture, shores].forEach((texture, i) => {
+      const unit = i === 2 ? UNDER_UNIT : i;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.uniform1i(uniform(program, ['u_near', 'u_wide', 'u_under'][i] ?? ''), unit);
+    });
+    const css = [frame.width / frame.deviceRatio, frame.height / frame.deviceRatio] as const;
+    const pictures = this.waterPictures(res, code, css, frame.zoom);
+    // Slopes are read half a CSS px to each side, and never over less than a texel: read in
+    // straight lines between them, a slope over less would jump from one to the next.
+    const half = Math.max(0.5, ...pictures.map(({ px }) => 0.5 / px));
+    gl.uniform1f(uniform(program, 'u_slope'), 0.5 / half);
+    pictures.forEach(({ size, px }, i) => {
+      const name = i === 0 ? 'Near' : 'Wide';
+      const [sx, sy] = shareOf({ size, px }, css);
+      gl.uniform4f(uniform(program, `u_at${name}`), sx, sy, (1 - sx) / 2, (1 - sy) / 2);
+      gl.uniform2f(uniform(program, `u_half${name}`), (half * px) / size[0], (half * px) / size[1]);
+    });
+    gl.uniform1f(uniform(program, 'u_pixels'), frame.deviceRatio);
+    gl.uniform1f(uniform(program, 'u_shown'), fade);
+    gl.uniform1i(uniform(program, 'u_shores'), shores === null ? 0 : 1);
+    gl.uniform1i(uniform(program, 'u_chances'), look.chances === true ? 1 : 0);
+    gl.uniform3f(uniform(program, 'u_shape'), ...style.shape);
+    gl.uniform4f(uniform(program, 'u_shore'), ...style.shore);
+    gl.uniform4f(uniform(program, 'u_depth'), ...style.depth);
+    gl.uniform1f(uniform(program, 'u_heart'), 1 / Math.log((1 + style.depth[0]) / 2));
+    gl.uniform4f(uniform(program, 'u_sea'), ...style.sea);
+    gl.uniform4f(uniform(program, 'u_lake'), ...style.lake);
+    const pool = look.chances === true ? code.CHANCE_POOL : code.STATUS_POOL;
+    gl.uniform3fv(uniform(program, 'u_colors'), code.poolUniform(pool));
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.viewport(0, 0, frame.width, frame.height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(box[0], box[1], box[2] - box[0] + 1, box[3] - box[1] + 1);
+    gl.bindVertexArray(res.vaoEmpty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+    for (const unit of [UNDER_UNIT, 1, 0]) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+  }
+
   /** The dust's program and buffer, made once, and filled again when the positions change. */
   private ensureDust(gl: WebGL2RenderingContext): DustResources | null {
     if (this.dustRes === null) {
@@ -1543,6 +1935,7 @@ export class GlowLayer implements CustomLayerInterface {
       composite,
       compositeDense,
       compositeFlat: null,
+      water: null,
       under: null,
       glyph,
       buffer: gl.createBuffer(),
@@ -1570,6 +1963,7 @@ export class GlowLayer implements CustomLayerInterface {
       res.composite,
       res.compositeDense,
       res.compositeFlat,
+      ...(res.water === null || res.water === 'none' ? [] : [res.water.smooth, res.water.lay]),
       res.glyph,
     ]) {
       if (program !== null) gl.deleteProgram(program.program);
@@ -1581,6 +1975,7 @@ export class GlowLayer implements CustomLayerInterface {
     for (const level of res.levels) deleteLightTarget(gl, level);
     res.levels = [];
     if (res.blurTarget !== null) deleteLightTarget(gl, res.blurTarget);
+    if (res.water !== null && res.water !== 'none') dropPair(gl, res.water);
     res.blurTarget = null;
     if (res.under !== null) gl.deleteTexture(res.under.texture);
     res.under = null;

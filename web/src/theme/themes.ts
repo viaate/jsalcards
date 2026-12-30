@@ -48,9 +48,10 @@ export type ThemeAccess = 'free' | 'shop' | 'trophy';
 
 /**
  * How the map draws a lit school: 'glow', today's soft light (screened onto a
- * dark ground); 'flat', the same light cel shaded in flat tones laid over the
- * ground, edged in `outline` (a light ground, where light added would wash
- * out). Up close both draw each school's glyph, ringed in `outline`.
+ * dark ground); 'flat', clear water laid over the ground (map/glow/water.ts; a
+ * light ground, where light added would wash out), or where a device cannot
+ * draw that, the same light cel shaded in flat tones, edged in `outline`. Up
+ * close both draw each school's glyph, ringed in `outline`.
  */
 export interface GlowLook {
   readonly mode: 'glow' | 'flat';

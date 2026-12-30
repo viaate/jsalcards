@@ -11,6 +11,12 @@
  * it later would make the map draw every frame again. Until schools are lit
  * it holds no points, draws nothing and compiles nothing on the GPU.
  *
+ * A flat theme's schools are drawn as water (glow/water.ts), whose code loads
+ * here for such a theme alone. The layer draws no light while it is on its way
+ * (it is asked for with the look, before the map's first frame, and the live
+ * file comes later), for WATER_WAIT_MS at most: then, and where it cannot be
+ * had, the light is laid on in flat steps.
+ *
  * Each school it lights loses its quiet white dot (basemap/schools.ts), so
  * its light shows in its status's color alone. So does each school at the
  * place of one it lights (under 2 m apart, as the panel's "Same place";
@@ -56,6 +62,7 @@ import type { GlowLook } from './glow/GlowLayer';
 import { STATUS_HEX } from './glow/color';
 import { BURST_HALF_WIDTH, BURST_RADIUS, glowStyleAtZoom } from './glow/curves';
 import type { DustStyle } from './glow/dust';
+import type * as WaterCode from './glow/water';
 import { THEME_EVENT } from '../theme/event';
 
 export const GLOW_LAYER_ID = BASEMAP_IDS.glow;
@@ -75,7 +82,21 @@ export function litRadius(zoom: number, look: GlowLook = shownLook): number {
     return style.glyphRadiusPx * reach + look.outlineWidth;
   }
   const blend = 1 - style.coreShare;
-  return Math.max(2 * style.coreSigmaPx, 2 * style.blendSigmaPx * blend * blend);
+  // A flat theme's lone school is a bead of water, wider than that at most zooms.
+  const bead = look.mode === 'flat' ? (waterCode?.beadRadius(zoom) ?? 0) : 0;
+  return Math.max(2 * style.coreSigmaPx, 2 * style.blendSigmaPx * blend * blend, bead);
+}
+
+/** A flat theme's water (glow/water.ts), once a page has loaded it. */
+let waterCode: typeof WaterCode | null = null;
+
+/** How long the layer waits for that code, drawing no light, in milliseconds. */
+export const WATER_WAIT_MS = 2000;
+
+/** The map's grounds the water is laid on and keeps off, from the page's theme; null where one is not told. */
+export function waterLook(token: (name: string) => string = pageToken): WaterCode.WaterLook | null {
+  const [land = '', sea = '', lake = ''] = ['--land', '--bg', '--map-water'].map(token);
+  return [land, sea, lake].every((color) => HEX.test(color)) ? { land, sea, lake } : null;
 }
 
 /** The look the glow draws in now: the page's theme's (glowLook), for a tap's reach. */
@@ -318,10 +339,41 @@ export function mountGlow(map: MapLibreMap, options: GlowOptions = {}): Glow {
   const dots = markLitDots(map);
   // No worker made, nor anything built, until a light has schools lit (same-places.ts).
   const covers = new SamePlaceCovers(coverMarks(dots, layer), options.covers);
+  let waterAsked = false;
+  /** A flat theme's water from the page's theme, its code asked for the first time. */
+  const takeWater = (): void => {
+    const look = shownLook.mode === 'flat' ? waterLook() : null;
+    if (look === null || waterCode !== null) {
+      layer.setWater(look === null || waterCode === null ? null : { code: waterCode, look });
+      return;
+    }
+    if (waterAsked) return;
+    waterAsked = true;
+    layer.setWater('coming');
+    const late = setTimeout(() => {
+      layer.setWater(null);
+    }, WATER_WAIT_MS);
+    void import('./glow/water')
+      .then(
+        (code) => {
+          waterCode = code;
+        },
+        () => null,
+      )
+      .then(() => {
+        clearTimeout(late);
+        // Asked for again with the next look where it did not come.
+        waterAsked = false;
+        if (removed) return;
+        if (waterCode === null) layer.setWater(null);
+        else takeWater();
+      });
+  };
   /** The page's theme, now and each time the theme engine puts another on (theme/engine.ts). */
   const takeLook = (): void => {
     shownLook = glowLook();
     layer.setLook(shownLook);
+    takeWater();
     if (map.getLayer(GLOW_LAYER_ID) !== undefined) place();
   };
   /** Puts the layer right over its slot for the look, or moves it there. */
@@ -338,11 +390,11 @@ export function mountGlow(map: MapLibreMap, options: GlowOptions = {}): Glow {
       hideWhileMarked(map, GLOW_LAYER_ID);
     } else if (before !== GLOW_LAYER_ID) map.moveLayer(GLOW_LAYER_ID, before);
   };
+  let removed = false;
   // Midnight is the layer's own look: a page with no theme on reads no style for it.
   const page = typeof document === 'undefined' ? null : document;
   if (page?.documentElement.hasAttribute('data-theme') === true) takeLook();
   page?.addEventListener(THEME_EVENT, takeLook);
-  let removed = false;
   // A function, so each check reads it afresh after an await.
   const gone = (): boolean => removed;
   let dustAsked = false;

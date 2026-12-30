@@ -11,7 +11,7 @@ import { BASEMAP_IDS } from '../../map/basemap/ids';
 import { TOUCH_LAYERS, buildBasemapStyle, paletteOf, paletteTokens } from '../../map/basemap/style';
 import type { BasemapColors } from '../../map/basemap/style';
 import { GLOW_LOOK } from '../../map/glow/GlowLayer';
-import { glowLook } from '../../map/glow-mount';
+import { glowLook, waterLook } from '../../map/glow-mount';
 import { BEYOND_MAX } from '../../map/glow/shaders';
 import { themeProperties } from '../css';
 import { THEMES, THEME_IDS, roadTiers, themeOf } from '../themes';
@@ -184,6 +184,13 @@ describe('the map in a theme', () => {
       // On a light ground the dust is dark, the darker of speck and map kept.
       expect(look.dust?.blend ?? 'max').toBe(theme.scheme === 'light' ? 'min' : 'max');
     }
+  });
+
+  it('tells the water which of the map’s colors are land, the sea and a lake', () => {
+    const { land, bg, water } = THEMES.daylight.tokens;
+    expect(waterLook(reader(THEMES.daylight))).toEqual({ land, sea: bg, lake: water });
+    // Without them all there is no shore to end at, and the light is laid on in its flat steps.
+    expect(waterLook(reader(null))).toBeNull();
   });
 
   it('keeps a flat light off the grounds beyond the US: the sea and a toon map’s coast band', () => {
