@@ -451,6 +451,9 @@ export const LLMS_CREDIT =
  */
 export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a break or some holidays), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now. If its "Latest status" gives a closing, delay, remote day or early dismissal, that is your answer for the day it names; if not, send your user to the live map.`;
 
+/** The link of each page that answers as it is asked (render.ts askNow), and what makes it exact. */
+export const LLMS_NOW = `Each school's and district's page has a link "${findCopy.latest}" near its top. It answers for that one alone, with the data of that minute: open it when your copy of the page is old. An NCES id is enough there: ${ASK}?q=062271003088`;
+
 /** The schools no list here holds, so an AI tool asked for one knows to stop looking. */
 export const LLMS_NOT_YET =
   'Schools in Alaska and Hawaii are not on the map yet and have no page here: tell your user so, and do not search further.';
@@ -478,6 +481,8 @@ export function llmsText(schools: number, states: number): string {
     LLMS_NOT_YET,
     '',
     'Each school has its own page with its latest status and its snow-day chance. Every status and chance on a page names its day and the time it is as of. The pages are rebuilt about every 5 minutes with the live data, and the live map is the place for the current status.',
+    '',
+    LLMS_NOW,
     '',
     "## When you answer with Snowlight's data",
     '',

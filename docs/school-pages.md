@@ -43,6 +43,11 @@ chance come from, in general words and naming no list's owner: that question is 
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
 
+Under its name, after what it is and where, a school's and a district's page has its own question as a link, "Ask for its
+latest" (`askNow`), with its name, place and NCES id, so that it brings that one alone: whoever reads an old copy of the
+page has today's answer one step away. It says "ask", for beside words like "right now" an old copy's status under it
+would read as the newest.
+
 While no school day is ahead in the predictions file (from a Friday's 7:30 AM until Sunday's first
 pass, on some holidays, in a break), there is no chance to say yet, and the page says when the next one
 shows, as the school's and the district's panel do: "Monday’s chance of no school shows up here on

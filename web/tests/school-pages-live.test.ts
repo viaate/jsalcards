@@ -244,7 +244,11 @@ describe('the refresh (src/pages/live.ts)', () => {
 
   it('gives way to the live map when the files are more than 90 minutes old', () => {
     const doc = eastPage();
+    const asks = (): number => doc.querySelectorAll('a[href*="/ask?q="]').length;
+    expect(asks()).toBe(1);
     expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
+    // The link to its own answer stays: it has the data of that minute.
+    expect(asks()).toBe(1);
     expect(section(doc, 'Latest status')).not.toContain('Delayed');
     expect(section(doc, 'Latest status')).not.toContain('Closed');
     expect(section(doc, 'Snow day chance')).toContain('on the live map');

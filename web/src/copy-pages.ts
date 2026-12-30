@@ -457,6 +457,8 @@ export const findCopy = /* @__PURE__ */ deepFreeze({
   tools:
     'Apps and other tools can find it in a plain list, by the state and the first two letters of the name. Here are one school, one such list and the guide:',
   guide: 'Guide for apps and other tools',
+  /** On a school's and a district's page, after what it is and where: its own answer at /ask. */
+  latest: 'Ask for its latest',
   /** Over the pages the finder offers, and over one alone. */
   mean: 'Did you mean one of these?',
   meanOne: 'Did you mean this one?',

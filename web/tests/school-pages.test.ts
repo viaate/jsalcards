@@ -34,6 +34,7 @@ import {
   LLMS_FRESH,
   LLMS_NO_CHANCE,
   LLMS_NOT_YET,
+  LLMS_NOW,
   LLMS_NO_GUESS,
   LLMS_OLD,
   LLMS_TELL,
@@ -435,6 +436,24 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(html).toContain(
       `<a href=${address(files, BELINDER)}>Belinder Elementary</a> · Prairie Village, KS · 0.9\u00a0mi`,
     );
+  });
+
+  it('links its own answer at /ask under its name, by its name, place and id, as a district’s page does', () => {
+    const files = build();
+    const linkOf = (html: string): string => {
+      const all = [...html.matchAll(/<a href="([^"]+)" rel=nofollow>([^<]+)<\/a>/gu)];
+      expect(all.map((found) => found[2])).toEqual(['Ask for its latest']);
+      expect(html).toMatch(
+        /<\/h1><p>[^\n]{1,200} · <a href="https:\/\/api\.[^>]+>[^<]+<\/a><\/p>/u,
+      );
+      return all[0]?.[1] ?? '';
+    };
+    expect(linkOf(schoolOf(files, SHAWNEE_MISSION_EAST))).toBe(
+      'https://api.snowlightmap.com/ask?q=Shawnee+Mission+East+High+Prairie+Village+KS+201164001574',
+    );
+    const district = [...files].find(([file]) => /^districts\/ks\/.*-2011640\//u.test(file))?.[1];
+    expect(linkOf(district ?? '')).toMatch(/\/ask\?q=Shawnee\+Mission\+[A-Za-z+]+\+KS\+2011640$/u);
+    expect(files.get('llms.txt')).toContain(`\n${LLMS_NOW}\n`);
   });
 
   it('dates every status and chance, each with its Updated time in a time element', () => {

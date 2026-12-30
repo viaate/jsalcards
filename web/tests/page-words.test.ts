@@ -22,11 +22,15 @@ import type { FixtureRow } from './fixtures/school-pages';
 /** What these pages said when REWRITTEN was last moved. */
 const WORDS = { rewritten: '2026-12-31T00:00:00Z', key: '58vf7ratzr' };
 
-/** A page's words, whatever its markup, its scripts and its links are. */
+/**
+ * A page's words, whatever its markup, its scripts and its links are. The link to its answer at /ask
+ * says nothing of the school, so it is none of them.
+ */
 function wordsOf(html: string): string {
   const body = html.slice(html.indexOf('<body'));
   return body
     .replace(/<script.*?<\/script>/gsu, '')
+    .replace(/ · <a [^>]*rel=nofollow>.*?<\/a>/gsu, '')
     .replace(/<[^>]*>/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();

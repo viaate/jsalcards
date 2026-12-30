@@ -449,6 +449,17 @@ function plainAnswer(text: string | null): string {
   return text === null ? '' : `<p>${escapeHtml(text)}</p>`;
 }
 
+/**
+ * At the end of the line that says what the page is of, near its top and with no line of its own:
+ * the address that answers for this one alone as it is asked (docs/ask.md), for a reader that has an
+ * old copy of the page and opens only links. Its id decides, whatever else is called so. The words
+ * ask for something: words that say "now" would name what an old copy has under them.
+ */
+function askNow(name: string, city: string | null, state: string, id: string): string {
+  const question = [name, city, state, id].filter((part) => part !== null).join(' ');
+  return `${DOT}<a href="${escapeHtml(askAddress(question))}" rel="nofollow">${escapeHtml(findCopy.latest)}</a>`;
+}
+
 /** On a school's or a district's page, the paragraph under its name: what it is and where. */
 export const KIND_LINE = 'h1+p';
 /** The paragraph after that one: whether it is closed. A page that cannot say has a heading there. */
@@ -647,7 +658,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   };
   const kind = `${escapeHtml(pagesFormat.kindIn(school.kind, placeOf(school)))}${
     school.district === null ? '' : `${DOT}${link(school.district.path, school.district.name)}`
-  }`;
+  }${askNow(school.name, school.city, school.state, school.id)}`;
   const facts: [string, string][] = [];
   const address = addressLines(school);
   if (address.length > 0) facts.push([pagesCopy.address, address.map(escapeHtml).join('<br>')]);
@@ -759,7 +770,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     ]);
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p>${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}</p>`,
+    `<p>${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}${askNow(district.name, null, district.state, district.id)}</p>`,
     plainAnswer(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
