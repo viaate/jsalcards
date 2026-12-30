@@ -331,7 +331,7 @@ describe('its words', () => {
       'Where they come on 2 or more school days a winter, it starts at 9%.',
       'How cold it feels at 7 AM counts too.',
       'Missouri is different. Its own list sets the start for each day with a winter advisory there.',
-      'How often storms come does not change these starts.',
+      'How often storms come does not change these.',
     ])
       expect(how, fact).toContain(fact);
     expect(lines.join(' ')).toContain('A 30% chance means about 3 in 10 days');
