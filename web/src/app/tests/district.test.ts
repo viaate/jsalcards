@@ -422,6 +422,19 @@ describe('the district panel’s view', () => {
     expect(past.updated).toBeNull();
   });
 
+  it('says that nothing is posted only where no school of it has anything, with its file’s time', () => {
+    expect(view().quiet).toBeUndefined();
+    const live = { closings: { ...CLOSINGS, days: [] }, covered: null, predictions: PREDICTIONS };
+    expect(view({ live }).quiet).toEqual({
+      day: expect.stringMatching(/^2026-01-1\d$/u) as string,
+      updated: expect.stringMatching(/^Updated /u) as string,
+    });
+    const other = { ...CLOSINGS.directory, schools: CLOSINGS.directory.schools + 1 };
+    expect(
+      view({ live: { ...live, closings: { ...live.closings, directory: other } } }).quiet,
+    ).toBeUndefined();
+  });
+
   it('is loading until the directory is read, and nothing for a district it does not hold', () => {
     expect(districtView(input({ directory: null, settled: false }))).toMatchObject({
       id: KC33,
