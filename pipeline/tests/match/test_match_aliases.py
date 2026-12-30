@@ -5,8 +5,16 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from snowlight.match import Aliases, Directory, alias_key, load_aliases, load_directory
+from snowlight.match import (
+    Aliases,
+    Directory,
+    Matcher,
+    alias_key,
+    load_aliases,
+    load_directory,
+)
 from snowlight.match.aliases import DEFAULT_ALIASES_PATH, AliasFile
+from snowlight.match.index import haversine_km
 from snowlight.sources.stations.registry import load_registry
 
 PIPELINE = Path(__file__).resolve().parents[2]
@@ -14,6 +22,7 @@ DIRECTORY = PIPELINE / "out" / "internal" / "directory"
 
 
 PINNED = {
+    "00929246": ("NOTRE DAME HIGH SCHOOL", "NY"),
     "0638770": ("Tahoe-Truckee Unified", "CA"),
     "2003450": ("Arkansas City", "KS"),
     "2004830": ("North Jackson", "KS"),
@@ -31,19 +40,36 @@ PINNED = {
     "2921540": ("MOUNTAIN VIEW-BIRCH TREE R-III", "MO"),
     "320048000224": ("INCLINE ELEMENTARY", "NV"),
     "4025470": ("CANEY VALLEY", "OK"),
+    "A1903466": ("NOTRE DAME", "OH"),
+    "A9501753": ("INDIANA CHRISTIAN ACADEMY", "IN"),
+    "SN000073": ("NOTRE DAME HIGH SCHOOL", "MO"),
 }
 """Every NCES id the shipped alias file pins, with the record's NCES name and state,
 checked against the file everywhere and against the directory where it is built."""
 
-PINNED_KIND = {"320048000224": "school"}
+NAMESAKES = {
+    "00929246": "SN000170",
+    "A1903466": "SN000269",
+    "A9501753": "SN000183",
+    "SN000073": "SN000211",
+}
+"""The pins that settle a namesake just past a market's counties, and that namesake."""
+
+FAR_APART_KM = 140.0
+"""How far a pinned school and its namesake past the counties must lie apart."""
+
+PINNED_KIND = {"320048000224": "school", **dict.fromkeys(NAMESAKES, "school")}
 """The pins that name a school; every other pin names a district."""
 
 
 def test_the_shipped_alias_file_loads_and_holds_only_checked_entries() -> None:
     aliases = load_aliases()
     assert DEFAULT_ALIASES_PATH.name == "aliases.yaml"
-    # Every entry comes from a listing seen in a market of the registry.
-    assert len(aliases) == 18
+    # 18 entries come from a listing seen in a market of the registry; the others
+    # settle a namesake just past the counties (:data:`NAMESAKES`).
+    assert len(aliases) == 54
+    settled = [i for table in aliases.table.values() for ids in table.values() for i in ids]
+    assert sum(i in NAMESAKES for i in settled) == 36
     stations = load_registry(PIPELINE / "config" / "sources").stations
     assert set(aliases.table) <= set(stations)
     # Each names a record checked by hand (:data:`PINNED`), of its market's states.
@@ -69,6 +95,39 @@ def test_the_shipped_aliases_name_records_of_the_directory() -> None:
         record = directory[record_id]
         kind = PINNED_KIND.get(record_id, "district")
         assert (record.name, record.state, record.kind) == (name, state, kind)
+
+
+@pytest.mark.skipif(
+    not (DIRECTORY / "districts.parquet").exists(), reason="the NCES directory is not built here"
+)
+def test_a_namesake_is_pinned_only_where_the_market_holds_one_school_of_the_name() -> None:
+    aliases = load_aliases()
+    directory = load_directory(DIRECTORY)
+    unpinned = Matcher(directory)
+    stations = load_registry(PIPELINE / "config" / "sources").stations
+    for market, entries in aliases.table.items():
+        station = stations[market]
+        for text, ids in entries.items():
+            if ids[0] not in NAMESAKES:
+                continue
+            record_id = ids[0]
+            assert len(ids) == 1
+            assert station.counties is not None
+            counties = station.counties.fips
+            school, other = directory[record_id], directory[NAMESAKES[record_id]]
+            assert school.county_fips in counties, (market, text)
+            assert other.county_fips not in counties, (market, text)
+            assert school.point is not None
+            assert other.point is not None
+            assert haversine_km(school.point, other.point) > FAR_APART_KM
+            # Without the namesake's county the name is the school's: only the
+            # namesake holds it back.
+            found = unpinned.match(text, states=station.states, counties=counties)
+            assert found.target is None, (market, text)
+            assert found.best is not None
+            assert found.best.record.id == record_id
+            assert found.runners_up[0].record.id == other.id
+            assert "just past them" in found.detail
 
 
 def test_alias_key_ignores_spacing_and_case() -> None:

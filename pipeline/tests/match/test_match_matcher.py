@@ -1,5 +1,8 @@
 """Behaviour of Matcher.match beyond the labelled cases: aliases, scope, ties, results."""
 
+from dataclasses import replace
+from typing import Any
+
 import pytest
 
 from match import handmade
@@ -2650,6 +2653,85 @@ def test_a_weaker_namesake_just_past_the_counties_costs_confidence() -> None:
     assert close.target is not None
     assert close.target.id == plain.target.id == "SYN-MA-HS"
     assert close.confidence < plain.confidence
+
+
+def _wider_stray(  # noqa: PLR0913 - what each case changes
+    *,
+    stray: str = "THE WRENBY SCHOOL",
+    grades: tuple[str, str] = ("PK", "12"),
+    county: str = "88002",
+    public_stray: bool = False,
+    private_home: bool = False,
+    state: str = "NH",
+) -> Matcher:
+    """A public middle school and high school in the county, and a school of the name past it."""
+    others = [
+        _placed(f"SYN-MA-O{i}", f"Otherby {i} Academy", "88009", _east(500)) for i in range(40)
+    ]
+    home = None if private_home else "SYN-MA-D"
+    return Matcher(
+        Directory(
+            [
+                *others,
+                _placed("SYN-MA-D", "Farrow Hills", "88001", _MARKET, kind="district"),
+                _placed("SYN-NH-D", "Coldmere", "88002", _east(30), kind="district", state=state),
+                _placed("SYN-MA-MS", "WRENBY MIDDLE SCHOOL", "88001", _MARKET, district=home),
+                _placed("SYN-MA-HS", "WRENBY SENIOR HIGH SCHOOL", "88001", _MARKET, district=home),
+                replace(
+                    _placed(
+                        "SYN-STRAY",
+                        stray,
+                        county,
+                        _east(30),
+                        district="SYN-NH-D" if public_stray else None,
+                        state=state,
+                    ),
+                    grade_low=grades[0],
+                    grade_high=grades[1],
+                ),
+            ]
+        )
+    )
+
+
+@pytest.mark.parametrize("state", ["NH", "MA"])
+def test_a_private_k12_school_past_the_counties_holds_back_no_level_the_listing_says(
+    state: str,
+) -> None:
+    matcher = _wider_stray(state=state)
+    for listing, school in (
+        ("Wrenby Middle School", "SYN-MA-MS"),
+        ("Wrenby Middle", "SYN-MA-MS"),
+        ("Wrenby Senior High School", "SYN-MA-HS"),
+        ("Wrenby High School", "SYN-MA-HS"),
+        ("Wrenby HS", "SYN-MA-HS"),
+    ):
+        result = matcher.match(listing, states=["MA", "NH"], counties=["88001"])
+        assert result.target is not None, (listing, result.detail)
+        assert result.target.id == school
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"stray": "Wrenby Middle School"},  # its name says the level
+        {"grades": ("06", "08")},  # its grades are of the level
+        {"county": "88001"},  # it lies in the counties
+        {"public_stray": True},  # a public K-12 school may be called by the level
+        {"private_home": True},  # so may a private school of the name in the counties
+    ],
+)
+def test_any_other_school_of_the_name_still_holds_a_level_back(case: dict[str, Any]) -> None:
+    result = _wider_stray(**case).match(
+        "Wrenby Middle School", states=["MA", "NH"], counties=["88001"]
+    )
+    assert result.target is None
+    assert result.reason is Reason.AMBIGUOUS
+
+
+def test_a_listing_that_says_no_level_still_waits_beside_a_k12_school_past_the_counties() -> None:
+    result = _wider_stray().match("Wrenby School", states=["MA", "NH"], counties=["88001"])
+    assert result.target is None
 
 
 def test_an_alias_is_never_read_past_the_counties() -> None:
