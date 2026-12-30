@@ -35,15 +35,7 @@ import type { LocalDate } from '../types/generated/index.ts';
  * (tests/page-words.test.ts says when), and never for anything else: the first build that has it
  * dates every one of these pages by itself, once, for the new words are first on them then.
  */
-export const REWRITTEN = '2026-12-28T09:57:00Z';
-
-/**
- * REWRITTEN as it was when the record began to keep it. Every page of an earlier record has these
- * words since then, so a page of it with no known time last changed then; and an earlier record
- * kept a chance's day after the chance had left the page, so when it left is not known.
- */
-const REWRITTEN_FIRST = '2026-12-28T09:57:00Z';
-const FIRST_AT = Date.parse(REWRITTEN_FIRST) / 1000;
+export const REWRITTEN = '2026-12-31T00:00:00Z';
 
 /**
  * What a page is of, for one with the words REWRITTEN is about; the lists have others. A district's
@@ -154,8 +146,6 @@ export class PageChanges {
   readonly #postedBefore: Readonly<Record<string, unknown>>;
   readonly #posted: Record<string, string> = {};
   readonly #now: number;
-  /** REWRITTEN as the record has it, or null for a record from before it was kept, or none. */
-  readonly #rewritten: string | null;
   /** Whether this build is the first with REWRITTEN's words. */
   readonly #isRewrite: boolean;
   /** When REWRITTEN's words came, in seconds, or null where the record does not say. */
@@ -174,8 +164,7 @@ export class PageChanges {
     const { rewritten, rewrittenAt } = (
       this.#before === null ? {} : before
     ) as Partial<ChangesFile>;
-    this.#rewritten = typeof rewritten === 'string' ? rewritten : null;
-    this.#isRewrite = this.#before !== null && REWRITTEN !== (this.#rewritten ?? REWRITTEN_FIRST);
+    this.#isRewrite = this.#before !== null && rewritten !== REWRITTEN;
     const known = typeof rewrittenAt === 'number' ? rewrittenAt : null;
     this.#rewrittenAt = this.#isRewrite ? this.#now : known;
   }
@@ -205,12 +194,11 @@ export class PageChanges {
     if (typeof posted === 'string' && posted !== '') this.#posted[id] = posted;
     const moved = differs(before?.[0], status);
     const over = moved && keys.posted !== undefined && onlyOver(rows, keys.posted);
-    const left = chance === '' && this.#rewritten === null;
     const rewritten = kind !== null && before !== null && this.#isRewrite;
     const why =
       moved && !over
         ? 'status'
-        : differs(before?.[1], chance) && !left
+        : differs(before?.[1], chance)
           ? 'chance'
           : differs(before?.[2], facts) || isNew
             ? 'facts'
@@ -219,8 +207,7 @@ export class PageChanges {
               : over
                 ? 'over'
                 : null;
-    let at = why === null ? (before?.[3] ?? 0) : this.#now;
-    if (at === 0 && kind !== null && before !== null && this.#rewritten === null) at = FIRST_AT;
+    const at = why === null ? (before?.[3] ?? 0) : this.#now;
     this.#after[id] = [status, chance, facts, at];
     const page = { path, chance: now, ...(kind === null ? {} : { kind }) };
     if (why !== null) this.changed.push({ ...page, why });

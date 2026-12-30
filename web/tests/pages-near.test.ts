@@ -139,7 +139,7 @@ describe('a state’s page says what is closed', () => {
       'No closings or delays posted for Tue, Dec 1.',
       'Updated Tue, Dec 1, 6:00 AM CST',
       'Some closings can be missing, and more can be posted at any time.',
-      'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
+      'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley. After Tue, Dec 1, this copy is old: open this page again.',
       'Show my area',
       ASK_KANSAS,
       NAMES,
@@ -153,7 +153,8 @@ describe('a state’s page says what is closed', () => {
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
       'Private school closings in Kansas',
       'No private school closings or delays posted for Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      // Until when a copy is good: said here, as no highest chance under it says so.
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'All private schools, 1',
       'Cedar Hill Academy, Exampleton',
     ]);
@@ -163,10 +164,10 @@ describe('a state’s page says what is closed', () => {
 
   it('names a district for the highest chance, and none for a low one, which is much the same all over', () => {
     expect(stateFormat.highest('Kansas', 0.64, '2026-12-02', 'Alder Valley')).toBe(
-      'Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley.',
+      'Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page again.',
     );
     expect(stateFormat.highest('Kansas', 0.01, '2026-12-02', null)).toBe(
-      'Highest snow day chance in Kansas: 1% Wed, Dec 2.',
+      'Highest snow day chance in Kansas: 1% Wed, Dec 2. After Wed, Dec 2, this copy is old: open this page again.',
     );
   });
 
@@ -192,7 +193,7 @@ describe('a state’s page says what is closed', () => {
       '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       // Of a day it is not closed for: Tuesday is decided.
-      'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley.',
+      'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page again.',
       'Show my area',
       ASK_KANSAS,
       'Tue, Dec 1',
@@ -219,7 +220,7 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(privates)).toEqual([
       'Private school closings in Kansas',
       '1 private school has a remote day Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'Cedar Hill Academy, Exampleton, Remote',
     ]);
     expect(privates).toMatch(
@@ -404,7 +405,7 @@ describe('a state’s page says what is closed', () => {
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
       'Updated Fri, Dec 4, 6:00 AM CST',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
-      'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
+      'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley. After Fri, Dec 4, this copy is old: open this page again.',
       'Show my area',
       ASK_KANSAS,
       'Mon, Dec 7',
@@ -416,7 +417,7 @@ describe('a state’s page says what is closed', () => {
     const saturday = build(madeInputs(SMALL, '2026-12-05T18:10:00Z', later));
     expect(topOf(htmlOf(saturday, KANSAS)).slice(1)).toEqual([
       'No closings or delays posted for Mon, Dec 7.',
-      'Updated Sat, Dec 5, 12:00 PM CST',
+      'Updated Sat, Dec 5, 12:00 PM CST. After Mon, Dec 7, this copy is old: open this page again.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Show my area',
       ASK_KANSAS,
@@ -1372,7 +1373,7 @@ describe('a district’s and a school’s page say what is closed near here', ()
       'Latest status',
       'Closed Tue, Dec 1',
       'No closing, delay or remote day posted for Wed, Dec 2.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
     ]);
     expect(section(alder, 'Schools in Alder Valley')).not.toContain('Closed');
     const birch = page(files, 'districts/ks/birch');

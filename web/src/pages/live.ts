@@ -71,7 +71,7 @@ function under(heading: Element): Element[] {
 
 /**
  * Puts `block` under the heading `heading`, as render.ts blockSection writes it (its lines,
- * then "Updated" and its time, then `after` under a chance; or the words pointing to the live map
+ * then "Updated" and its time, with until when a copy is good, then `after` under a chance; or the words pointing to the live map
  * alone), made as elements whose text comes from the copy modules. The heading stays; a part built
  * from the same file, which `block` still is, is left as is.
  */
@@ -107,7 +107,7 @@ function replace(
     time.textContent = pagesFormat.moment(block.at, block.timeZone);
     const at = doc.createElement('p');
     at.className = 'at';
-    at.append(pagesFormat.updatedLead(), ' ', time);
+    at.append(pagesFormat.updatedLead(), ' ', time, pagesFormat.thenOld(block.until));
     parts.push(list, at);
     if (after !== null && block.waits !== true) {
       const sentence = doc.createElement('p');

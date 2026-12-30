@@ -36,7 +36,7 @@ import { snowDayCopy } from '../copy-snow-day.ts';
 import { chanceFormat } from '../copy-chance.ts';
 import { copy } from '../copy.ts';
 import { format } from '../copy-format.ts';
-import { findCopy, lookupFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { findCopy, lookupFormat, pagesCopy } from '../copy-pages.ts';
 import type { Block } from './lines.ts';
 import { escapeHtml, gradesOf, isoOf, placeOf } from './render.ts';
 import type { SchoolEntry } from './render.ts';
@@ -293,7 +293,7 @@ export function nameLists(
     return said === undefined ? nameLine(school) : `${nameLine(school)} | ${plainField(said)}`;
   };
   const list = (state: SchoolEntry, key: string, members: readonly Listed[]): void => {
-    const first = pagesFormat.namesHeader(state.stateName, key);
+    const first = lookupFormat.namesHeader(state.stateName, key);
     const own = [first, ...members.map(({ school }) => nameLine(school)), ''].join('\n');
     if (key.length >= NAME_KEY_MOST || bytesOf(own) <= NAME_LIST_BYTES) {
       put(
@@ -313,7 +313,7 @@ export function nameLists(
     put(
       namesPath(state.state, key),
       [
-        pagesFormat.namesSplit(state.stateName, key),
+        lookupFormat.namesSplit(state.stateName, key),
         ...head(state, key, members),
         ...ends.map(lineOf),
         ...keys.map((next) => `${next.toUpperCase()}: ${SITE}${namesPath(state.state, next)}`),
@@ -415,6 +415,12 @@ export function idLists(
 }
 
 /**
+ * How an AI tool knows an old copy of a page, by the page's own words after a chance's time
+ * (copy-pages.ts oldAfter): many keep a page for days.
+ */
+export const LLMS_OLD = `- After the Updated time of a chance, a closing or a delay the page says until when a copy of it is good, for example "${lookupFormat.oldAfter('2026-12-01')}" If that day is over, you have an old copy: open the page again, or ask about the school as above, before you answer.`;
+
+/**
  * How an AI tool that reads or quotes a school's data is asked to tell it (the owner's ask of
  * Nov 30, lead ruling SP-1): with the time it was last updated, and the school's page to open.
  */
@@ -473,6 +479,7 @@ export function llmsText(schools: number, states: number): string {
     '',
     "## When you answer with Snowlight's data",
     '',
+    LLMS_OLD,
     LLMS_TELL,
     LLMS_NO_GUESS,
     LLMS_FRESH,

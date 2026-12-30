@@ -55,6 +55,16 @@ day of the break gets its next chance when the others do. Only where the posted 
 the next chance is for does the page point to the live map; a district's page does so where every
 school of it has a status for that day.
 
+A search engine or a chat tool can keep a page for weeks and read a chance out of it as if it were
+today's. So the chance's own line has its day in it, and after its `Updated` time stands until when a
+copy is good (`copy-pages.ts` `thenOld`, `lines.ts` `Block.until`): "After Thu, Dec 17, this copy is
+old: open this page again." It is the chance's day, or where the next chance is waited for, the day
+that one shows, and it is true wherever the copy is read: by the end of that day at the latest the
+page says something else. Where something is posted for the school or the district, its status has the
+sentence too, with the day the map shows: a closing posted, taken back or replaced later is not in
+the copy. A state's page has it once, after its highest chance, or where it has none after the time
+its closings were read; an id file has it once, in its first line; the lists by name hold no chance. `/llms.txt` says what it is for (`LLMS_OLD`).
+
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
 words the school panel's why gives it (`app/steps.ts`): for each kind of alert (winter advisory,
@@ -95,7 +105,8 @@ at least half of its schools have it." (`districtsWith`; a district with less th
 private school, are in the first sentence alone); "Snowlight has found nothing so far for the other
 schools and districts in Kansas. Some closings can be missing, and more can be posted at any time."
 where something is posted, or its second sentence alone where nothing is; and "Highest snow day
-chance in Kansas: 64% Wed, Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
+chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is old: open this page
+again." of every chance for a school day not under way at the build (with no name at 5% or
 less), or when the next chance shows. The lines move no page's lastmod: what is posted does.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
@@ -433,10 +444,9 @@ build from before Dec 29, 2026 passes over them and keeps none; after such a rec
 is over is told as a status once, and nothing is told again. A live file that a build could not read
 changes nothing. When the record is lost, no page has a lastmod until something of it changes, on a
 school day the same morning: no date is better than a wrong one. `/schools/` and the map never have
-one. The record also keeps the `REWRITTEN` it was made with. A record without it is an older build's
-(December 2026): a page of it with no known time gets that of the new words of Dec 28, 2026, 09:57
-UTC, since nothing else of it changed after that; and where it names a chance for a page that has
-none now, nobody knows when that left, so no time is given for it. The `Updated` times on the page
+one. The record also keeps the `REWRITTEN` it was made with, and when a build first had it. A record
+without it is an older build's (December 2026), and every page of it is dated by the build that
+follows. The `Updated` times on the page
 are the files' own, as before.
 
 ## Telling search engines
@@ -572,7 +582,7 @@ status and chance lines, and the first sentence, out again with the build's own 
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
 the one it was built from (its reason under the chance too). A section from a newer file says
-its lines, its time and, under a chance, the sentence on which school it is for (made from the
+its lines, its time, until when a copy is good and, under a chance, the sentence on which school it is for (made from the
 name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none

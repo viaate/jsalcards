@@ -419,10 +419,13 @@ export function page(frame: Frame, css: string): string {
 const KEEP_FOLDS =
   "{const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)}";
 
-/** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
-export function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
+/**
+ * "Updated <time>", in the block's own zone, the time element carrying the file's instant; then,
+ * for a chance and for a closing or another change posted, until when a copy of the page is good.
+ */
+export function updatedLine(block: Pick<Block, 'at' | 'timeZone' | 'until'>): string {
   const shown = pagesFormat.moment(block.at, block.timeZone);
-  return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
+  return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time>${escapeHtml(pagesFormat.thenOld(block.until))}</p>`;
 }
 
 /**
@@ -925,14 +928,21 @@ function dayList(entries: readonly DayEntry[], counties: number, rest: string | 
 }
 
 /**
- * The top of a state's page: whether anything is closed, and when that was read. Nothing where no
- * page may say.
+ * The top of a state's page: whether anything is closed, when that was read, and until when a copy
+ * of it is good, unless the `chance` under it says that. Nothing where no page may say.
  */
-function postedTop(posted: StatePosts | null, privates: boolean): string {
+function postedTop(
+  posted: StatePosts | null,
+  privates: boolean,
+  chance: StateEntry['highest'] = null,
+): string {
   if (posted === null) return '';
   const [first = '', ...more] = stateAnswer(posted, privates).map(escapeHtml);
   const said = [first, ...more.map((text) => `<small>${text}</small>`)].join(' ');
-  return `<p class="answer">${said}</p>${updatedLine(posted)}`;
+  const { at, timeZone } = posted;
+  const day = posted.said[0];
+  const isSaid = day === undefined || (chance !== null && typeof chance !== 'string');
+  return `<p class="answer">${said}</p>${updatedLine({ at, timeZone, ...(isSaid ? {} : { until: day }) })}`;
 }
 
 /**
@@ -1032,7 +1042,7 @@ export function statePage(state: StateEntry, css: string, keys: readonly string[
   }));
   const body = [
     `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
-    postedTop(state.posted, false),
+    postedTop(state.posted, false, state.highest),
     stateLines(state),
     AREA_BUTTON,
     askLine(

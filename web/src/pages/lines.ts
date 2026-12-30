@@ -84,6 +84,11 @@ export interface Block {
    * is waited for (`waits`).
    */
   readonly key: string;
+  /**
+   * A chance's day, or the day the next one shows; for a status with something posted, the day the
+   * map shows: a copy of the page is old after it.
+   */
+  readonly until?: LocalDate;
   /** Whether it is no chance but the words in its place: when the next one shows. */
   readonly waits?: true;
   /** A chance's chance of no school, 0 to 1. */
@@ -405,6 +410,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       timeZone,
       days: rows.map((row) => ({ day: row.day, status: row.status })),
       key: keys.sort().join(' '),
+      ...(posted[0] === undefined ? {} : { until: shown ?? posted[0].day }),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
@@ -473,7 +479,7 @@ export function chanceBlock(
       // is for, there is none to come.
       if (!waitsForNextDay(outlook, NONE_DECIDED, at)) return null;
       const today = format.localDay(at, outlook.timeZone);
-      const next = nextChance(today).day;
+      const { day: next, shows } = nextChance(today);
       const taken =
         posts === null
           ? postedRows(status, today).some(({ day }) => day === next)
@@ -485,6 +491,7 @@ export function chanceBlock(
         generatedAt: predictions.generated_at,
         timeZone: outlook.timeZone,
         key: '',
+        until: shows,
         waits: true,
       };
     }
@@ -506,6 +513,7 @@ export function chanceBlock(
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
       key: forecast.day,
+      until: forecast.day,
       chance: forecast.noSchool,
       reason,
     };

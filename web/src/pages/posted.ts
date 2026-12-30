@@ -17,6 +17,7 @@ import type { StatusKey } from '../copy.ts';
 import { format } from '../copy-format.ts';
 import { localHour } from '../copy-chance.ts';
 import { listFormat, pagesFormat } from '../copy-pages.ts';
+import { mapDay } from '../data/map-day.ts';
 import type { LocalDate } from '../types/generated/index.ts';
 import { shortKey } from './changes.ts';
 import { closingsAt, nextDay, postedRows, rowDelay, rowDetail, rowReason } from './lines.ts';
@@ -198,6 +199,7 @@ export function districtBlock(unit: UnitPosts | null): Block | null {
       .filter((day) => !unit.posts.some((post) => post.day === day))
       .map((day) => ({ day, status: null, line: pagesFormat.nothingPosted(day) })),
   ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const [first] = unit.posts;
   return {
     lines: rows.map((row) => row.line),
     at: unit.at,
@@ -205,6 +207,7 @@ export function districtBlock(unit: UnitPosts | null): Block | null {
     timeZone: unit.timeZone,
     key: shortKey(unit.posts.map(saidOf)),
     days: [...new Set(rows.map((row) => row.day))].map((day) => mostPosted(unit, day)),
+    ...(first === undefined ? {} : { until: mapDay(unit.at, unit.timeZone) ?? first.day }),
   };
 }
 

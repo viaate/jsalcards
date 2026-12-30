@@ -171,6 +171,19 @@ function chanceLine(day: string, noSchool: number, delay: number): string {
 }
 
 /**
+ * After a chance's Updated time, or that of the words in its place or of a closing, and after a state's
+ * highest: the day a copy of the page is good for, so that one read later is never told as today's. "After Tue,
+ * Dec 1, this copy is old: open this page again."
+ */
+function oldAfter(day: string): string {
+  return `After ${format.day(day)}, this copy is old: open this page again.`;
+}
+/** The same after the time in the "Updated" line, or nothing where the block has no such day. */
+function thenOld(day: string | undefined): string {
+  return day === undefined ? '' : `. ${oldAfter(day)}`;
+}
+
+/**
  * Which school a chance is for, so nobody takes it for another of the same name, in the facts the
  * page shows: "This chance is for Hollywood Senior High, grades 9–12, at 1521 N Highland Ave, Los
  * Angeles, CA 90028." Each part only where the directory gives it.
@@ -192,9 +205,9 @@ function namesSplit(state: string, key: string): string {
   return `Schools in ${state} whose names start with ${key.toUpperCase()}, by their next letter or digit. Each line: a list and its address, or name | city | grades | Public or Private | page`;
 }
 
-/** An id file's first line: "Schools whose NCES ids start with 0622710. Each line: ...". */
+/** An id file's first line: "Schools whose NCES ids start with 0622710. Each line: ... When a line’s day is over, ...". */
 function idsHeader(key: string): string {
-  return `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page`;
+  return `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page. When a line’s day is over, this copy is old: open this list again.`;
 }
 
 /**
@@ -356,9 +369,8 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   someSchools,
   nothingNear,
   chanceLine,
+  thenOld,
   forecastFor,
-  namesHeader,
-  namesSplit,
   openOnMap,
   kindIn,
   districtIn,
@@ -414,6 +426,9 @@ function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesP
  */
 export const lookupFormat = /* @__PURE__ */ deepFreeze({
   idsHeader,
+  oldAfter,
+  namesHeader,
+  namesSplit,
   namesPosted,
   /** The same line where the closings, or the schools' clocks (in the forecast), could not be read. */
   namesUnread: `This list can’t say what is posted right now. The latest is on the live map: ${SITE}/`,
@@ -579,9 +594,12 @@ function stateOthers(state: string): string {
   return `Snowlight has found nothing so far for the other schools and districts in ${state}. ${MORE_CAN}`;
 }
 
-/** "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley."; `where` null names no one. */
+/**
+ * "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley. After Wed, Dec 2, this copy is
+ * old: open this page again."; `where` null names no one.
+ */
 function stateHighest(state: string, noSchool: number, day: string, where: string | null): string {
-  return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}.`;
+  return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}. ${oldAfter(day)}`;
 }
 
 /** Near the top of a state's page, which lists districts: how to find one school by its name. */

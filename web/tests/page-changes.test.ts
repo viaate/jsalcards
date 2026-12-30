@@ -255,7 +255,9 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
         pages: [],
       });
       // After a record that does not say when they came, none is.
-      expect(see({ schema_version: 1, pages }, LATER, OPEN).rewrite()).toEqual({
+      expect(
+        see({ schema_version: 1, pages, rewritten: REWRITTEN }, LATER, OPEN).rewrite(),
+      ).toEqual({
         at: null,
         pages: [{ path: '/2/', why: 'words', chance: null, kind: 'high' }],
       });
@@ -266,17 +268,13 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
       expect([times, whys]).toEqual([[null, '2026-11-18T11:06:40.000Z', null], []]);
     });
 
-    it('are a page’s last change after a record from before it was kept, where nothing else is known', () => {
-      const SINCE = '2026-12-28T09:57:00.000Z';
-      const { times, whys } = next({ schema_version: 1, pages });
-      expect(times).toEqual([SINCE, '2026-11-18T11:06:40.000Z', null]);
-      expect(whys).toEqual([]);
-      // Such a record kept the day of a chance that had left: nobody knows when it did.
-      const left = next({ schema_version: 1, pages }, { ...OPEN, chance: '' });
-      expect([left.times, left.whys]).toEqual([times, []]);
-      expect(left.file.pages[1]).toEqual(['', '', 'a', Date.parse(SINCE) / 1000]);
-      // The first chance after it is news, as ever.
-      expect(next(left.file, OPEN).whys).toEqual(['chance', 'chance']);
+    it('date them all after a record from before REWRITTEN was kept, too', () => {
+      const { times, whys, file } = next({ schema_version: 1, pages });
+      expect([times, whys]).toEqual([
+        [NOW, NOW, null],
+        ['words', 'words'],
+      ]);
+      expect(next(file).whys).toEqual([]);
     });
   });
 

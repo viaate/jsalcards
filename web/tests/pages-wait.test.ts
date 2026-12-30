@@ -220,16 +220,17 @@ const JAN_3: Moment = {
 
 describe('a page with no school day ahead says when the next chance shows', () => {
   it('in the panel’s words, on the school’s page, its district’s and in the id file, with its Updated time', () => {
-    for (const [moment, line, updated] of [
-      [FRIDAY, WEEKEND, 'Fri, Dec 11, 7:50\u00a0AM CST'],
-      [SATURDAY, WEEKEND, 'Sat, Dec 12, 12:00\u00a0PM CST'],
-      [LAST_DAY, EVE, 'Wed, Dec 23, 8:00\u00a0AM CST'],
-      [DEC_27, BREAK, 'Sun, Dec 27, 6:00\u00a0PM CST'],
-      [JAN_2, BREAK, 'Sat, Jan 2, 12:00\u00a0PM CST'],
+    // Each with the day the next one shows, after which a copy of the page is old.
+    for (const [moment, line, updated, until] of [
+      [FRIDAY, WEEKEND, 'Fri, Dec 11, 7:50\u00a0AM CST', 'Sun, Dec 13'],
+      [SATURDAY, WEEKEND, 'Sat, Dec 12, 12:00\u00a0PM CST', 'Sun, Dec 13'],
+      [LAST_DAY, EVE, 'Wed, Dec 23, 8:00\u00a0AM CST', 'Sun, Jan 3'],
+      [DEC_27, BREAK, 'Sun, Dec 27, 6:00\u00a0PM CST', 'Sun, Jan 3'],
+      [JAN_2, BREAK, 'Sat, Jan 2, 12:00\u00a0PM CST', 'Sun, Jan 3'],
     ] as const) {
       const built = build(moment);
       expect(panelSays(moment, BELINDER)).toBe(line);
-      const said = `<ul><li>${line}</li></ul><p class=at>Updated <time datetime=${moment.at}>${updated}</time></p>`;
+      const said = `<ul><li>${line}</li></ul><p class=at>Updated <time datetime=${moment.at}>${updated}</time>. After ${until}, this copy is old: open this page again.</p>`;
       for (const id of [...ROWS.map(([own]) => own), '2011640', '2916400']) {
         expect(chanceIn(pageOf(built, id)), `${id} ${moment.at}`).toBe(said);
       }
@@ -480,13 +481,13 @@ describe('the live refresh of such a page (src/pages/live.ts)', () => {
 });
 
 describe('a page with a chance', () => {
-  it('is byte for byte what it was before a page could wait for one', () => {
+  it('says it with its day, its time, until when a copy of the page is good, and which school it is for', () => {
     const built = build(JAN_3);
     expect(chanceIn(pageOf(built, idOf(BELINDER)))).toBe(
-      '<ul><li>Chance of no school on Mon, Jan 4: 4% · Delayed start: 10%</li></ul><p class=at>Updated <time datetime=2027-01-03T08:20:00Z>Sun, Jan 3, 2:20\u00a0AM CST</time></p><p class=for>This chance is for Belinder Elementary, grades PK–6, at 7230 Belinder Rd, Prairie Village, KS 66208.</p>',
+      '<ul><li>Chance of no school on Mon, Jan 4: 4% · Delayed start: 10%</li></ul><p class=at>Updated <time datetime=2027-01-03T08:20:00Z>Sun, Jan 3, 2:20\u00a0AM CST</time>. After Mon, Jan 4, this copy is old: open this page again.</p><p class=for>This chance is for Belinder Elementary, grades PK–6, at 7230 Belinder Rd, Prairie Village, KS 66208.</p>',
     );
     expect(chanceIn(pageOf(built, '2011640'))).toBe(
-      '<ul><li>Chance of no school on Mon, Jan 4: 4% · Delayed start: 10%</li></ul><p class=at>Updated <time datetime=2027-01-03T08:20:00Z>Sun, Jan 3, 2:20\u00a0AM CST</time></p>',
+      '<ul><li>Chance of no school on Mon, Jan 4: 4% · Delayed start: 10%</li></ul><p class=at>Updated <time datetime=2027-01-03T08:20:00Z>Sun, Jan 3, 2:20\u00a0AM CST</time>. After Mon, Jan 4, this copy is old: open this page again.</p>',
     );
     expect(idFileSays(built, idOf(BELINDER))).toBe(
       'Chance of no school on Mon, Jan 4: 4% · Delayed start: 10% · Updated Sun, Jan 3, 2:20\u00a0AM CST',

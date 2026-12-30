@@ -20,7 +20,7 @@ import {
 import type { FixtureRow } from './fixtures/school-pages';
 
 /** What these pages said when REWRITTEN was last moved. */
-const WORDS = { rewritten: '2026-12-28T09:57:00Z', key: '265nqwsj33' };
+const WORDS = { rewritten: '2026-12-31T00:00:00Z', key: '58vf7ratzr' };
 
 /** A page's words, whatever its markup, its scripts and its links are. */
 function wordsOf(html: string): string {
