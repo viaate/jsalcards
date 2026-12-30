@@ -255,7 +255,7 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   readers for each wording, the repair before this one got 16 of 30 and this one 14, which is level.
   The right fact stood in 27 answers of the one and in all 30 of this one; what costs the rest is "I
   can't confirm it for this school" beside the right fact. None was false. One reader's count moves
-  by four or five of ten from round to round, so take three. Try a change of these words on such
+  by up to four of ten from round to round, so take three. Try a change of these words on such
   models before it goes live. What such a reader needs beyond this is
   an address that answers for one school by name: it stands right after the answer (`.plain-words`).
   Asked eight new questions each, two small models that may open links opened the right one for every
