@@ -545,32 +545,6 @@ function indexTitle(): string {
   return `${pagesCopy.nearYou}, by state | ${copy.appName}`;
 }
 
-/**
- * How many of a state's districts are closed or delayed, by when, in one line somebody can quote,
- * and how they are counted: "12 districts closed and 4 delayed Tue, Dec 1, posted by 6:40 AM CST. A
- * district counts when at least half of its schools have it." Never "all": more can come.
- */
-function stateDistricts(said: {
-  readonly closed: number;
-  readonly delayed: number;
-  readonly day: string;
-  readonly at: Date;
-  readonly timeZone: string;
-}): string {
-  const { closed, delayed, day, at, timeZone } = said;
-  const districts = (n: number): string => (n === 1 ? 'district' : 'districts');
-  const counts = [
-    closed > 0 ? `${format.number(closed)} ${districts(closed)} closed` : '',
-    delayed > 0
-      ? `${format.number(delayed)} ${closed > 0 ? '' : `${districts(delayed)} `}delayed`
-      : '',
-  ].filter((part) => part !== '');
-  // The time alone where it was read on the day itself, else its day too.
-  const read = moment(at, timeZone);
-  const by = format.localDay(at, timeZone) === day ? read.split(', ').at(-1) : read;
-  return `${counts.join(' and ')} ${format.day(day)}, posted by ${by ?? read}. A district counts when at least half of its schools have it.`;
-}
-
 /** What nothing found yet does not rule out. */
 const MORE_CAN = 'Some closings can be missing, and more can be posted at any time.';
 
@@ -598,7 +572,6 @@ export const stateFormat = /* @__PURE__ */ deepFreeze({
   heading: stateHeading,
   title: stateTitle,
   indexTitle,
-  districts: stateDistricts,
   others: stateOthers,
   more: MORE_CAN,
   highest: stateHighest,

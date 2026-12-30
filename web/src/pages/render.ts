@@ -19,7 +19,8 @@ import { stateFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
 import type { Block } from './lines.ts';
-import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
+import { countryCount, stateCount } from './closed-count.ts';
+import { answeredDays, byCounty, countSays } from './posted.ts';
 import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
@@ -968,25 +969,16 @@ function mapRow(posted: StatePosts | null): string {
 }
 
 /**
- * Under a state's first sentence: how many of its districts are closed or delayed on the first day
- * that is not over, by when, and how they are counted; then what is so of the others; then its
- * highest chance, or when the next one shows.
+ * Under a state's first sentence: how many of its districts are closed, by when, how they are counted
+ * and what is so of the others (closed-count.ts); then its highest chance, or when the next one shows.
  */
-function stateLines({ name, posted, highest }: StateEntry): string {
+function stateLines(state: StateEntry): string {
+  const { name, posted, highest } = state;
   const first = posted?.days.find(({ over }) => !over);
-  const lines: string[] = [];
-  if (posted !== null && first !== undefined) {
-    const { closed, delayed } = districtsWith(first.entries);
-    if (closed + delayed > 0) {
-      const { at, timeZone } = posted;
-      lines.push(
-        `<p>${escapeHtml(stateFormat.districts({ closed, delayed, day: first.day, at, timeZone }))}</p>`,
-      );
-    }
-    lines.push(`<p>${escapeHtml(stateFormat.others(name))}</p>`);
-  }
   // Nothing found is never the last word.
-  if (posted !== null && first === undefined) lines.push(`<p>${escapeHtml(stateFormat.more)}</p>`);
+  const lines = [
+    stateCount(state, first === undefined ? stateFormat.more : stateFormat.others(name)),
+  ];
   if (highest !== null) {
     const said =
       typeof highest === 'string'
@@ -1185,6 +1177,7 @@ export function indexPage(
         ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
+    countryCount(states, INDEX_ZONE),
     AREA_BUTTON,
     askLine(ASK, findCopy.askOne, findCopy.askAt),
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),

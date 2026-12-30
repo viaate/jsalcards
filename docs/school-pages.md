@@ -89,14 +89,31 @@ Then comes a list for each day something is posted for, with every district and 
 one that has a closing, delay, early dismissal or remote day, each linked to its page. A day with
 nothing has no list. A list has its day for a heading, but for the one day the sentence names alone.
 
-Under the time a state's page has up to three lines of its own (`stateLines`), each a sentence to
-quote: "12 districts closed and 4 delayed Tue, Dec 1, posted by 6:40 AM CST. A district counts when
-at least half of its schools have it." (`districtsWith`; a district with less than half, and a
-private school, are in the first sentence alone); "Snowlight has found nothing so far for the other
-schools and districts in Kansas. Some closings can be missing, and more can be posted at any time."
-where something is posted, or its second sentence alone where nothing is; and "Highest snow day
-chance in Kansas: 64% Wed, Dec 2, in Alder Valley." of every chance for a school day not under way at the build (with no name at 5% or
-less), or when the next chance shows. The lines move no page's lastmod: what is posted does.
+Under the time a state's page has its count of closed districts (below), then one line of its own
+(`stateLines`): "Highest snow day chance in Kansas: 64% Wed, Dec 2, in Alder Valley." of every chance
+for a school day not under way at the build (with no name at 5% or less), or when the next chance
+shows. The lines move no page's lastmod: what is posted does.
+
+**The count of closed districts** (`closed-count.ts`, words in `src/copy-closed-count.ts`) is a sentence
+a news story can quote, at an address that never moves: `/schools/#closed-today` for the whole map and
+`/schools/<st>/#closed-today` for a state. "12 school districts in Kansas are closed Tue, Dec 1, as
+posted by 6:40 AM CST." The time is the closings file's, on the state's clock (`/schools/`: Eastern).
+
+- _What it counts:_ districts with at least half their schools closed (`districtsWith`), as a row says
+  "Closed". Beside it, where not zero: districts delayed, remote, out early or with fewer schools
+  closed, each once, then private schools, then public schools outside a district. The whole map's
+  count is the states' added up, from the same lists. A charter school that is a district of its own
+  in the directory counts as one, and the page says so.
+- _The days:_ today, and the next school day once something is posted for it, each in its own sentence
+  by its date alone, since a page and a story are read later. Once the day is over (3 PM on the state's
+  clock; on `/schools/`, in every state) the next day comes first and the day over "were closed". Near
+  midnight a zone further east has let go of the day's closings: a state with schools there then gives
+  no number for the day over.
+- _With none closed_ it says that none is posted as closed so far, or that nothing is posted so far,
+  with the same time, and never that schools are open.
+- _Without a closings file a page may use_ there is no number, but the place is there and says so.
+- Under it stands how it is counted, how often the lists are read, that some can be missing, and a
+  link to the count itself.
 
 Once the school day is over, at 3 PM on the state's own clock when the site is built, the sentence
 is about tomorrow, and the day that is over is one row under the other lists, with its counts in
@@ -129,7 +146,7 @@ row there leads to the live map.
 not over there, with its counts ("60 closed", "12 delayed"); the others follow as names alone. It
 opens with the front page's answer, its days by date and its states without links (the rows under it
 have them). Its `Updated` time is over the button, as on a
-state's page, whenever the file was read. It ends with "How to find a school" (`findSchool`), three
+state's page, whenever the file was read, and between the two is the count of closed districts (above). It ends with "How to find a school" (`findSchool`), three
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
 

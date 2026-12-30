@@ -56,8 +56,12 @@ function section(html: string, heading: string): string {
   return /^<h2>.*?(?=<h2>|<section>|<\/section>|<\/main>)/u.exec(html.slice(start))?.[0] ?? '';
 }
 
-/** A page's own part, without its header, breadcrumb and footer. */
-const mainOf = (html: string): string => /<main[^>]*>.*<\/main>/u.exec(html)?.[0] ?? '';
+/**
+ * A page's own part, without its header, breadcrumb and footer, nor its count of closed districts,
+ * which has a test of its own (tests/closed-count.test.ts).
+ */
+const mainOf = (html: string): string =>
+  (/<main[^>]*>.*<\/main>/u.exec(html)?.[0] ?? '').replace(/<div id=closed-today>.*?<\/div>/u, '');
 
 /** What a list page says above what it folds away at its end. */
 const topOf = (html: string): string[] => lines(mainOf(html).split('<section class=all>')[0] ?? '');
@@ -76,10 +80,6 @@ const postedOf = (html: string): string[] => {
   const button = top.indexOf('Show my area');
   return top.slice(button === -1 ? 3 : button + 2);
 };
-
-/** A state's own lines under its time (render.ts stateLines), which have a test of their own. */
-const STATE_LINE =
-  / closed .*, posted by |^Snowlight has found nothing |^Some closings can be |^Highest snow day /u;
 
 /** Two districts of three schools (one online) and two, and a private school, all in Kansas. */
 const SMALL: World = {
@@ -138,7 +138,6 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       'No closings or delays posted for Tue, Dec 1.',
       'Updated Tue, Dec 1, 6:00 AM CST',
-      'Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
       'Show my area',
       ASK_KANSAS,
@@ -189,8 +188,6 @@ describe('a state’s page says what is closed', () => {
       '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
       'Updated Tue, Dec 1, 6:00 AM CST',
-      '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
-      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       // Of a day it is not closed for: Tuesday is decided.
       'Highest snow day chance in Kansas: 30% Wed, Dec 2, in Alder Valley.',
       'Show my area',
@@ -403,7 +400,6 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
       'Updated Fri, Dec 4, 6:00 AM CST',
-      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
       'Show my area',
       ASK_KANSAS,
@@ -417,7 +413,6 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(htmlOf(saturday, KANSAS)).slice(1)).toEqual([
       'No closings or delays posted for Mon, Dec 7.',
       'Updated Sat, Dec 5, 12:00 PM CST',
-      'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Show my area',
       ASK_KANSAS,
       'Wed, Dec 9',
@@ -644,7 +639,8 @@ describe('a state’s page says what is closed', () => {
       const html = htmlOf(build(madeInputs(SMALL, builtAt, some)), KANSAS);
       return topOf(html).filter(
         (line) =>
-          !/^(?:School closings|Updated|Show my|Ask about)/u.test(line) && !STATE_LINE.test(line),
+          !/^(?:School closings|Updated|Show my|Ask about)/u.test(line) &&
+          !line.startsWith('Highest snow day '),
       );
     };
     // 2:59 PM in Kansas, and 3:00.

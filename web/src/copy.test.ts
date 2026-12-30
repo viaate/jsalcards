@@ -24,6 +24,7 @@ import { diagCopy } from './copy-diag';
 import { themesCopy } from './copy-themes';
 import { shareCopy } from './copy-share';
 import { snowDayCopy } from './copy-snow-day';
+import { closedCountCopy } from './copy-closed-count';
 import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
 import { answerCopy } from './copy-answer';
@@ -4712,6 +4713,8 @@ ${aliases}
         copyLeaves(aboutCopy).length +
         // The page /snow-day-chance/'s (src/copy-snow-day.ts).
         copyLeaves(snowDayCopy).length +
+        // The count of closed districts' (src/copy-closed-count.ts).
+        copyLeaves(closedCountCopy).length +
         copyLeaves(legalCopy).length +
         copyLeaves(legalLinksCopy).length +
         copyLeaves(howCopy).length +

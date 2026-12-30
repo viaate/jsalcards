@@ -411,18 +411,23 @@ export function countSays(entries: readonly DayEntry[]): Said[] {
     .map(({ status, count }) => ({ status, text: listFormat.counted(count, status) }));
 }
 
-/** How many of a day's entries are districts with at least half their schools closed, or delayed. */
-export function districtsWith(entries: readonly DayEntry[]): {
-  readonly closed: number;
-  readonly delayed: number;
+/**
+ * How many of a day's entries are districts with at least half their schools closed, delayed and so
+ * on; and, `partly`, with fewer: a closing among what is posted for them, or none. Each district
+ * once: of two halves, by the first of the statuses.
+ */
+export function districtsWith(entries: readonly DayEntry[]): Readonly<Record<StatusKey, number>> & {
+  readonly partly: { readonly closed: number; readonly other: number };
 } {
-  const having = (status: StatusKey): number =>
-    entries.filter(
-      ({ unit, posts }) =>
-        unit.kind === 'district' &&
-        posts.some((post) => post.status === status && post.count * 2 >= post.of),
-    ).length;
-  return { closed: having('closed'), delayed: having('delayed') };
+  const count = { closed: 0, delayed: 0, remote: 0, earlyDismissal: 0 };
+  const partly = { closed: 0, other: 0 };
+  for (const { unit, posts } of entries) {
+    if (unit.kind !== 'district') continue;
+    const most = mostHave(posts);
+    if (most !== undefined && most.count * 2 >= most.of) count[most.status]++;
+    else partly[posts.some(({ status }) => status === 'closed') ? 'closed' : 'other']++;
+  }
+  return { ...count, partly };
 }
 
 /**

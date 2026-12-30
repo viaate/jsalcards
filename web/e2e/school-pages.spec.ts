@@ -36,6 +36,7 @@ import { answerCopy } from '../src/copy-answer';
 import { aboutCopy } from '../src/copy-about';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { nearCopy, pagesCopy } from '../src/copy-pages';
+import { closedCountCopy } from '../src/copy-closed-count';
 import { snowDayCopy } from '../src/copy-snow-day';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
@@ -288,6 +289,31 @@ test.describe('the open site', () => {
       await fits();
       await fold.click();
       await expect(said).toBeHidden();
+    }
+    await context.close();
+  });
+
+  test('the count of closed districts has an address of its own on /schools/ and a state’s page, with no script', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 390, height: 500 },
+    });
+    const page = await context.newPage();
+    for (const address of ['/schools/', '/schools/ks/']) {
+      await page.goto(`${site}${address}`);
+      const count = page.locator('#closed-today');
+      // One of the four schools of the one district is closed: no district is, and it says so, or
+      // once that day is over speaks of the next school day.
+      await expect(count).toContainText(
+        /(?:is posted as closed|Nothing is posted).* so far, as of /u,
+      );
+      await count.getByRole('link', { name: closedCountCopy.link }).click();
+      await expect(page).toHaveURL(`${site}${address}#closed-today`);
+      await expect(count).toBeInViewport();
+      await page.goto(`${site}${address}#closed-today`);
+      await expect(count.locator('p').first()).toBeInViewport();
     }
     await context.close();
   });

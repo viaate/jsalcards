@@ -1890,7 +1890,7 @@ describe('sitemaps, links and titles', () => {
         } else if (file !== 'about/index.html') {
           // /about/'s own links: tests/about-page.test.ts.
           expect(href, file).toMatch(
-            /^(?:\/|\/about\/|\/snow-day-chance\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
+            /^(?:\/|#closed-today|\/about\/|\/snow-day-chance\/|\/\?(?:school|district)=\w+|\/\?near|\/\?privacy|\/\?terms|\/favicon-32\.v2\.png|\/pages\/[0-9a-f]{6}\.css)$/u,
           );
         }
       }

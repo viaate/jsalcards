@@ -113,6 +113,7 @@ export const COPY_MODULES = [
   'src/copy-flights.ts',
   'src/copy-trips.ts',
   'src/copy-pages.ts',
+  'src/copy-closed-count.ts',
   'src/copy-post.ts',
 ];
 
