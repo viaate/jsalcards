@@ -57,7 +57,14 @@ import { nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import type { OpenedDistrict, PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
-import { NO_STATUS, postedAny, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
+import {
+  NO_STATUS,
+  postedAny,
+  quietDay,
+  sameStamp,
+  schoolOutlook,
+  schoolStatus,
+} from '../data/school-day';
 import type { Outlook } from '../data/school-day';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { STATES } from '../search/states';
@@ -69,6 +76,7 @@ import type {
   ClosingsFile,
   DirectoryStamp,
   DistrictId,
+  LocalDate,
   SchoolId,
   Status,
 } from '../types/generated';
@@ -171,6 +179,8 @@ export interface DistrictView {
    * on (school.ts habitFits).
    */
   readonly habit?: HabitAsk;
+  /** The day nothing is posted for, where no school of it has a status line (school.ts `quiet`). */
+  readonly quiet?: LocalDate;
 }
 
 export interface DistrictInput {
@@ -478,6 +488,10 @@ export function districtView(input: DistrictInput): DistrictView | null {
   }
   const habit: HabitAsk | null =
     place !== null && fits === true ? { ...place, closedToday: closedNow(statuses) } : null;
+  const quiet =
+    replay === null && !anyLines && rows[0] !== undefined
+      ? quietDay(live.closings, now, rows[0].member.zone)
+      : null;
   const count = members.length;
   return {
     id,
@@ -504,6 +518,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     loading: false,
     ...(folder === null || members.length === 0 ? {} : { page: districtPath(folder, name, id) }),
     ...(habit === null ? {} : { habit }),
+    ...(quiet === null ? {} : { quiet }),
   };
 }
 

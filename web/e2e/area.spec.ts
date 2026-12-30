@@ -36,6 +36,7 @@ import type { Browser, BrowserContextOptions, Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
+import { addressOf, viewAt } from './address';
 import { copy } from '../src/copy';
 import { answerCopy } from '../src/copy-answer';
 import { chanceFormat } from '../src/copy-chance';
@@ -889,7 +890,7 @@ test('a ZIP code picked opens its area beside the map, where the school panel op
   // A row opens its school, as a pick of it would, one step on, with a way back.
   const entries = await page.evaluate(() => history.length);
   await panel.getByRole('button', { name: /Carver Dual Language/u }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe('291640000818');
+  await expect.poll(() => addressOf(page.url()).get('school')).toBe('291640000818');
   expect(await page.evaluate(() => history.length)).toBe(entries + 1);
   await expect(panel.locator('h2.name')).toContainText('Carver Dual Language', { timeout: 30_000 });
   // Measured once the panel has risen into place: it enters with a short rise, and the school
@@ -1109,7 +1110,7 @@ test('a link to a ZIP code opens its area and takes in its schools', async ({ br
   await expect(panel.locator('button.school')).toHaveCount(6);
   await expectFramed(page, '64112');
   // The address keeps the view it took in.
-  await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
+  await expect.poll(() => viewAt(page)).not.toBeNull();
   expect(problems).toEqual([]);
   await context.close();
 });
@@ -1335,7 +1336,7 @@ test.describe('the wordmark', () => {
     expect(await page.evaluate(() => history.length)).toBe(entries + 1);
     // Back: the school again, where it was.
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(HOGAN);
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe(HOGAN);
     await expect(panelOf(page)).toBeVisible();
     await expect
       .poll(async () => Math.abs((await mapView(page)).zoom - school.zoom))
@@ -1484,9 +1485,7 @@ test.describe('a district', () => {
   /** Every school of the district sits on the map clear of its panel, or above the sheet. */
   async function expectDistrictFramed(page: Page, district: string): Promise<void> {
     // Once the map is up it takes in the district's schools, and the address keeps that view.
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: FIRST_FLIGHT_MS })
-      .not.toBeNull();
+    await expect.poll(() => viewAt(page), { timeout: FIRST_FLIGHT_MS }).not.toBeNull();
     await settleMap(page);
     const panel = await panelOf(page).boundingBox();
     const bar = await page.locator('header.bar').boundingBox();
@@ -1566,7 +1565,7 @@ test.describe('a district', () => {
     // Closed: the address holds nothing, and the title and description are the map's again.
     await panel.getByRole('button', { name: copy.detail.close }).click();
     await expect(panel).toHaveCount(0);
-    await expect.poll(() => new URL(page.url()).searchParams.get('district')).toBeNull();
+    await expect.poll(() => addressOf(page.url()).get('district')).toBeNull();
     await expect(page).toHaveTitle(title);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       'content',
@@ -1591,7 +1590,7 @@ test.describe('a district', () => {
     await expect(panel.locator('h2')).toHaveText('Brookside Charter Middle School', {
       timeout: 30_000,
     });
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe('290002403184');
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe('290002403184');
     await expect(panel).toHaveCount(1);
     // The school's own panel, its chance its district's.
     await expect(panel.locator('section.chance .number')).toHaveText('40%');
@@ -1616,7 +1615,7 @@ test.describe('a district', () => {
     await input.click();
     await input.pressSequentially('Brookside', { delay: 20 });
     await page.getByRole('option', { name: new RegExp(BROOKSIDE_NAME, 'u') }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get('district')).toBe(BROOKSIDE);
+    await expect.poll(() => addressOf(page.url()).get('district')).toBe(BROOKSIDE);
     const panel = panelOf(page);
     await expect(panel.locator('h2')).toHaveText(BROOKSIDE_NAME, { timeout: 30_000 });
     await expect(panel.locator('button.school .name-text')).toHaveText(BROOKSIDE_SCHOOLS);

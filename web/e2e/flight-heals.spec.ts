@@ -388,7 +388,9 @@ async function mapState(page: Page): Promise<MapState> {
           ? 0
           : map.queryRenderedFeatures({ layers: [roadLayer] }).length;
       const params = new URL(location.href).searchParams;
-      const atText = params.get('at');
+      // A school open on its own page's address has its view with the entry.
+      const kept = history.state as { snowlightAt?: string } | null;
+      const atText = params.get('at') ?? kept?.snowlightAt ?? null;
       const at = atText?.split(',').map(Number) ?? null;
       const ideal = Math.floor(zoom + 1e-6);
       return {
@@ -397,7 +399,10 @@ async function mapState(page: Page): Promise<MapState> {
         lon: center.lng,
         at: at?.length === 3 ? (at as [number, number, number]) : null,
         atText,
-        school: params.get('school'),
+        school:
+          params.get('school') ??
+          /^\/schools\/[a-z]{2}\/[^/]+-(\w+)\/$/u.exec(location.pathname)?.[1] ??
+          null,
         flying: !map.cancelPendingTileRequestsWhileZooming,
         moving: map.isMoving(),
         streets:

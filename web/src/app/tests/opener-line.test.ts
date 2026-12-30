@@ -8,11 +8,12 @@ import { openerLine } from '../../../tools/opener';
 const LINE = openerLine('/assets/opener-1.js', ['/assets/a.css'], []);
 
 /** What the line asks for at `search` with `storage`: the addresses it imports. */
-function run(search: string, storage: () => unknown): string[] {
+function run(address: string, storage: () => unknown): string[] {
+  const { search, pathname } = new URL(address, 'https://snow.test');
   const asked: string[] = [];
   const code = LINE.replace(/^<script>|<\/script>$/gu, '').replace('import(', 'bring(');
   const page = {
-    location: { search, toString: () => `https://snow.test/${search}` },
+    location: { search, toString: () => `https://snow.test${pathname}${search}` },
     get localStorage() {
       return storage();
     },
@@ -35,6 +36,9 @@ describe('the opener’s line', () => {
     const none = (): unknown => ({});
     expect(run('?school=201164001574', none)).toEqual(['/assets/opener-1.js']);
     expect(run('?x=1&district=2011640', none)).toEqual(['/assets/opener-1.js']);
+    // Their own pages too, which the worker answers with this page where there is no network.
+    for (const page of ['schools/ks/wrenwood-201164001574/', 'districts/ks/wrenwood-2011640/'])
+      expect(run(`/${page}`, none)).toEqual(['/assets/opener-1.js']);
     expect(run('', () => ({ 'snowlight:pin': '{}' }))).toEqual(['/assets/opener-1.js']);
     for (const search of ['', '?zip=66206', '?at=39,-94,12', '?myschool=1']) {
       expect(run(search, none)).toEqual([]);

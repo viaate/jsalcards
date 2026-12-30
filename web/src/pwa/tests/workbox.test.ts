@@ -20,6 +20,7 @@ import {
   PUSH_FILE,
   RETIRE_FILE,
   SKIP_WAITING_MESSAGE,
+  isPageVisit,
   isRangeRequest,
   keepNewerClosings,
   onlyTiles,
@@ -363,9 +364,16 @@ describe('workboxOptions', () => {
           options: { ignoreSearch: true },
         })),
       );
+      // A school's or a district's own page too: the map opens on the same address.
+      cached.length = 0;
+      for (const page of ['schools/ks/wrenwood-201164001574/', 'districts/ks/wrenwood-2011640/']) {
+        const answer = await fetch('navigate', 'GET', `${SITE}/${page}`).answers[0];
+        expect(await answer?.text()).toBe('the old copy');
+      }
+      expect(cached.map(({ url }) => url)).toEqual(Array(2).fill(`${SITE}/index.html`));
       const other = await fetch('navigate', 'GET', `${SITE}/privacy.html`).answers[0];
       expect(other?.type).toBe('error');
-      expect(cached).toHaveLength(3);
+      expect(cached).toHaveLength(2);
     });
 
     it('answers the page even when the waiting worker cannot be told, as one gone redundant', async () => {
@@ -545,6 +553,17 @@ describe('workboxOptions', () => {
     ]) {
       expect([url, routeOf(routes, url, { Range: 'bytes=0-126' })]).toEqual([url, first]);
     }
+  });
+
+  it('gives a school’s or a district’s page from the network alone, and the map in its place with none', () => {
+    const page = routes.find(({ urlPattern }) => urlPattern === isPageVisit);
+    // The site's own page, never a kept copy: it dates its status and its chance.
+    expect(page).toEqual({
+      urlPattern: isPageVisit,
+      handler: 'NetworkOnly',
+      options: { precacheFallback: { fallbackURL: 'index.html' } },
+    });
+    expect(cachingRoutes).not.toContain(page);
   });
 
   it('leaves range-served files to the browser, so a whole one is never cached', () => {

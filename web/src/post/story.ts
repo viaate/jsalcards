@@ -5,6 +5,7 @@
  */
 import type { ChanceView } from '../app/chance';
 import { districtView } from '../app/district';
+import { districtShown } from '../app/school';
 import type { LiveFiles } from '../app/school';
 import { NEW_YORK_CITY, clearDistrict, inState, leadOf } from '../copy-post';
 import type { ChanceStory, ClosingsStory, HereNow } from '../copy-post';
@@ -13,6 +14,8 @@ import { KIND_FLAGS } from '../data/details-format';
 import type { Directory } from '../data/directory';
 import { clockToday, mapDay, nextDay, schoolZone, zonesFor, zonesOf } from '../data/map-day';
 import { PREDICTIONS_FRESH_MS, rowOn } from '../data/school-day';
+import { oneAddress } from '../one-address';
+import { districtPath } from '../pages/slug';
 import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
 import { Reason } from '../types/generated';
@@ -31,8 +34,16 @@ export interface Place extends Spot {
 
 export const SITE = 'snowlightmap.com';
 
-export function districtLink(id: string): string {
-  return `${SITE}/?district=${id}`;
+/**
+ * The link to a district, by its position: its own page's address where that is its one address
+ * (one-address.ts), as its panel on the map gives it (app/district.ts); by its id elsewhere, and
+ * where that names no state (the Bureau of Indian Education's).
+ */
+export function districtLink(directory: Directory, district: number): string {
+  const id = directory.meta.districts.ids[district] ?? '';
+  const state = stateOfId(id);
+  if (state === null || !oneAddress(state)) return `${SITE}/?district=${id}`;
+  return `${SITE}${districtPath(state, districtShown(id, directory.meta.districts.names[district] ?? ''), id)}`;
 }
 
 /** A school the picture marks: where it is, and its status; null for a chance. */
@@ -256,12 +267,11 @@ export function storiesFor(input: {
       const within = new Set(lit.map(({ school }) => directory.district[school] ?? -1));
       within.delete(-1);
       const sole = area.area && within.size === 1 ? [...within][0] : undefined;
-      const soleId = sole === undefined ? undefined : directory.meta.districts.ids[sole];
       const listed = area.area ? alike(lit, leadOf(counts)) : [];
       told = {
         story: {
           ...base,
-          ...(soleId === undefined ? {} : { link: districtLink(soleId) }),
+          ...(sole === undefined ? {} : { link: districtLink(directory, sole) }),
           kind: 'closings',
           ...on,
           updated: read,

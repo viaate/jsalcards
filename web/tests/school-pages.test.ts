@@ -668,6 +668,7 @@ describe('the day after a closing that Missouri’s number does not reach (tools
         builtAt: MORNING,
         outDir: path.join(root, 'out'),
         seenDir: path.join(root, 'seen'),
+        addresses: [],
       };
       execFileSync(
         process.execPath,

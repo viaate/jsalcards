@@ -38,6 +38,8 @@ import { STATES } from '../search/states.ts';
 import { parseInstant } from '../state/instant.ts';
 import { casedName, displayName } from '../text/names.ts';
 import { stateOfId } from '../text/school-names.ts';
+import { oneAddress } from '../one-address.ts';
+import type { AddressStates } from '../one-address.ts';
 import type { NameFixes } from '../text/school-names.ts';
 import type { DirectoryStamp, LocalDate } from '../types/generated/index.ts';
 import { chanceNow, unitKey } from '../data/answer.ts';
@@ -127,6 +129,14 @@ export interface RawInputs {
   readonly css: string;
   /** The live refresh's script's address ("/pages/<hash>.js", live.ts), when built. */
   readonly live?: string;
+  /**
+   * The script that opens the live map on a school's or a district's page ("/assets/p/<hash>.js",
+   * takeover.ts), when built. A page names it in the states of `addresses` alone, and is their one
+   * address; elsewhere it sends a person on to the map, as it did.
+   */
+  readonly map?: string;
+  /** Those states; default one-address.ts's list. */
+  readonly addresses?: AddressStates;
   /** Whether the page for developers is built (tools/developers-page.ts openApiOn); default no. */
   readonly developers?: boolean;
   /** What the last build saw of each page (changes.ts), or absent or null without one. */
@@ -191,6 +201,12 @@ export interface PagesSummary {
   readonly idCopyBytes: number;
   /** Whether the school pages were written without "Near here", to keep the site in its size. */
   readonly nearLeftOut: boolean;
+  /**
+   * The school and district pages that are their one address, the map opening on them
+   * (one-address.ts), and those that send a person on to the map as before.
+   */
+  readonly oneAddress: number;
+  readonly sentOn: number;
 }
 
 /** Takes each file as it is made, so the build never holds every page at once. */
@@ -814,7 +830,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   raw.keep?.(changes.file(), changes.changed);
 
+  /** The map's script for a page in `state`, or undefined where its pages send a person on. */
+  const mapIn = (state: string): string | undefined =>
+    oneAddress(state, raw.addresses) ? raw.map : undefined;
   const writeSchool = (school: SchoolEntry): void => {
+    const map = mapIn(school.state);
     write(
       fileOf(school.path),
       schoolPage(school, {
@@ -827,6 +847,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           : {
               live: { script: raw.live, district: records[school.index]?.district?.index ?? -1 },
             }),
+        ...(map === undefined ? {} : { map }),
       }),
     );
   };
@@ -837,7 +858,10 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   }
   const districtPages: SitemapPage[] = [];
   for (const district of districts) {
-    write(fileOf(district.path), districtPage(district, statePath(district.state), css));
+    write(
+      fileOf(district.path),
+      districtPage(district, statePath(district.state), css, mapIn(district.state)),
+    );
     districtPages.push({ path: district.path, modified: district.modified });
   }
   const hubs: SitemapPage[] = [
@@ -930,6 +954,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   // Too large with everything in it: a deploy that never came would leave every page old, so the
   // part that is on 118,000 pages and on their districts' too goes from the schools' for this build.
+  const own = [...schools, ...districts].filter(({ state }) => mapIn(state) !== undefined).length;
   const nearLeftOut = raw.over?.() === true && schools.some(({ near }) => near.length > 0);
   if (nearLeftOut) {
     for (const school of schools) {
@@ -959,5 +984,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     idCopies: ids.copies,
     idCopyBytes: ids.copyBytes,
     nearLeftOut,
+    oneAddress: own,
+    sentOn: schools.length + districts.length - own,
   };
 }

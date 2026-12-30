@@ -279,6 +279,7 @@ describe('a site over its limit', () => {
           builtAt: MORNING,
           outDir: path.join(root, out),
           seenDir: path.join(root, 'seen', out),
+          addresses: [],
           ...(mostBytes === undefined ? {} : { mostBytes }),
         };
         const log = execFileSync(

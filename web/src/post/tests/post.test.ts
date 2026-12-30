@@ -4,6 +4,7 @@ import { clearDistrict, pictureWords, postText, replyText, xLength } from '../..
 import type { ChanceStory, ClosingsStory } from '../../copy-post';
 import { createDirectory } from '../../data/directory';
 import type { Directory } from '../../data/directory';
+import { districtLink } from '../story';
 import type { SchoolDirectoryMeta } from '../../types/generated';
 import { foundFor, townTag } from '../find';
 import { framing } from '../picture';
@@ -163,6 +164,16 @@ describe('the place', () => {
     expect(town?.place.link).toBe('snowlightmap.com/?district=1801000');
     const city = directoryOf([...row(0, 30, -85), ...row(1, 12, -85.1)]);
     expect(foundFor(city, hit, shown, true)?.place.link).toBe('snowlightmap.com/?at=41,-85,11');
+  });
+
+  it('links to a district’s page in a state where that is its one address', () => {
+    const { meta } = directoryOf(row(0, 1, -85));
+    const inOhio = {
+      meta: { ...meta, districts: { ids: ['3901000'], names: ['Elmford Community Schools'] } },
+    } as unknown as Directory;
+    expect(districtLink(inOhio, 0)).toBe(
+      'snowlightmap.com/districts/oh/elmford-community-schools-3901000/',
+    );
   });
 
   it('tags a town with its state where the name alone is another place', () => {

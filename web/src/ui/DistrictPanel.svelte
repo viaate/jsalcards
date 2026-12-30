@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
 
   import type { DistrictSchoolView, DistrictView } from '../app/district';
-  import { panelPageShown } from '../app/page-link';
+  import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -55,6 +55,13 @@
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
 
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted.
+  const quiet = $derived(
+    view.quiet === undefined || servedPage(view.page) === null
+      ? null
+      : pagesFormat.answer(view.name, [{ day: view.quiet, status: null }]),
+  );
+
   // The district's own page is the address search engines keep for this one (app/page-link.ts).
   const ownPage = $derived(view.page);
   $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
@@ -64,15 +71,11 @@
   $effect(() => {
     const { name, state, stateName, count } = view;
     if (name === '' || state === null || stateName === null) return;
-    const meta = document.querySelector('meta[name="description"]');
-    const title = document.title;
-    const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.districtTitle(name, state);
-    meta?.setAttribute('content', pagesFormat.districtDescription(name, stateName, count));
-    return () => {
-      document.title = title;
-      if (described !== null) meta?.setAttribute('content', described);
-    };
+    return nameTab(
+      view.page,
+      pagesFormat.districtTitle(name, state),
+      pagesFormat.districtDescription(name, stateName, count),
+    );
   });
 
   /** The habit block's code, asked for only by a district that may have one, as a school's is. */
@@ -116,6 +119,7 @@
   busy={view.loading}
   loading={view.loading && view.name === ''}
   shows={view.id}
+  page={view.page}
   {onclose}
   {onsettle}
   bind:element
@@ -160,6 +164,10 @@
         <p class="as-of">{view.updated}</p>
       {/if}
     </section>
+  {/if}
+
+  {#if quiet !== null}
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
   {/if}
 
   {#if view.chance !== null}

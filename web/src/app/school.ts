@@ -70,6 +70,7 @@ import {
   nextDay,
   parseCovered,
   postedAny,
+  quietDay,
   sameStamp,
   schoolOutlook,
   schoolStatus,
@@ -203,6 +204,8 @@ export interface SchoolView {
   readonly nearby: readonly NearbyView[];
   /** True until the school's record is read. */
   readonly loading: boolean;
+  /** The day nothing is posted for, where the panel has no status line (quietDay); absent otherwise. */
+  readonly quiet?: LocalDate;
   /** The school's own page ("/schools/ks/…/", src/pages/slug.ts); absent until its record is read. */
   readonly page?: string;
   /**
@@ -869,6 +872,8 @@ export function schoolView(input: ViewInput): SchoolView | null {
     waitsForNextDay(input.outlook, decided, now);
   const habit =
     whose !== null && fits === true ? { ...whose, closedToday: closedNow([input.status]) } : null;
+  const quiet =
+    replay === null && status.length === 0 ? quietDay(input.closings ?? null, now, zone) : null;
   return {
     id,
     name,
@@ -894,6 +899,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
           }
         : null,
     ...(habit === null ? {} : { habit }),
+    ...(quiet === null ? {} : { quiet }),
   };
 }
 
