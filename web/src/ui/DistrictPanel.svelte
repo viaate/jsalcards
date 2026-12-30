@@ -143,14 +143,17 @@
 
   <PageDay parts={day.parts} />
 
-  {#if quiet !== null}
-    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
-  {/if}
-
   {#if view.chance !== null}
     <!-- The district's chance, as a school of it shows it (ChanceSection.svelte). -->
     <ChanceSection chance={view.chance} />
-  {:else if view.waitLine !== null}
+  {/if}
+
+  {#if quiet !== null}
+    <!-- Under the chance: it is the first thing a small phone's sheet has room for. -->
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
+  {/if}
+
+  {#if view.chance === null && view.waitLine !== null}
     <!-- No chance only because the file holds no school day ahead yet: when the next one shows. -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}

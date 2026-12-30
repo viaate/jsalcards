@@ -385,10 +385,6 @@
 
   <PageDay parts={day.parts} />
 
-  {#if quiet !== null}
-    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
-  {/if}
-
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
     <ChanceSection chance={view.chance} />
@@ -415,6 +411,11 @@
         </div>
       {/each}
     </section>
+  {/if}
+
+  {#if quiet !== null}
+    <!-- Under the chance: it is the first thing a small phone's sheet has room for. -->
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
   {/if}
 
   {#if view.chance === null && view.waitLine !== undefined && view.waitLine !== null}
