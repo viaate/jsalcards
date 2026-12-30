@@ -17,7 +17,7 @@ import { waitlistCopy } from '../src/copy-waitlist';
 import { buildPages, EXAMPLE_ID } from '../src/pages/build';
 import type { PagesSummary } from '../src/pages/build';
 import { NOT_FOUND_FINDER, NOT_FOUND_SCRIPT } from '../src/pages/site-files';
-import { idKey, idsPath, nameKey, namesPath, schoolPath } from '../src/pages/slug';
+import { nameKey, namesPath, schoolPath } from '../src/pages/slug';
 import { pageCopy, renderHtmlCopy } from '../tools/html-copy';
 import { idsOf, madeInputs } from './fixtures/made-up';
 import type { World } from './fixtures/made-up';
@@ -129,23 +129,34 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     expect(said).toContain('the time each was updated');
   });
 
-  it('names the three ways to find a school, each with a link to follow', () => {
+  it('says where the closings and the chance come from, and how often they are read', () => {
+    expect(said).toContain('News stations, school systems and states post the closings');
+    expect(said).toContain('every five minutes in the morning and evening');
+    expect(said).toContain(
+      'a guess from the National Weather Service forecast, weather alerts and past winters',
+    );
+    // No digit: what stands here before the live files load is not data (e2e/shell.spec.ts).
+    expect(words?.querySelector('p')?.textContent).not.toMatch(/\d/u);
+  });
+
+  it('names the ways to find a school, each with a link to follow', () => {
     expect(said).toContain('pick its state, then its district');
     expect(said).toContain(
       '/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters',
     );
-    expect(said).toContain('/schools/ids/<first seven digits of the id>.txt');
     const example = schoolPath('CA', 'Hollywood Senior High', EXAMPLE_ID);
     expect(links).toEqual([
       '/snow-day-chance/',
       '/schools/',
       example,
       namesPath('CA', nameKey('Hollywood Senior High')),
-      idsPath(idKey(EXAMPLE_ID)),
       '/about/',
       '/llms.txt',
     ]);
-    // The guide has the same example.
+    // By its id too: the guide says how, and has the same example.
+    expect(fileOf('/llms.txt')).toContain(
+      '/schools/ids/<first 7 digits of the NCES school id>.txt',
+    );
     expect(fileOf('/llms.txt')).toContain(`https://snowlightmap.com${example}`);
   });
 

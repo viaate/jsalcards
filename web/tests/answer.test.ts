@@ -25,8 +25,17 @@ const { problems } = (await import(/* @vite-ignore */ lint)) as {
 
 const NONE: AnswerChance = { none: true };
 const LOW: AnswerChance = { none: false, days: ['2026-12-09'], over: [] };
-const LIMITS =
-  'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
+const COUNT = 'The map has 118,364 schools, none of them in Alaska or Hawaii.';
+const CHECK =
+  'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school.';
+const LIMITS = `${CHECK} ${COUNT}`;
+const KNOWN = `${CHECK} Alaska and Hawaii are not on the map.`;
+/** Where nothing is posted: said of each school, and as the answer to "is it open?". */
+const EACH =
+  'This is the answer for each of the 118,364 schools on the map, also for one that is not named here.';
+const UNTIL = 'Until then, there is none to show for any school.';
+const OPEN =
+  'Is a school closed or open? Snowlight can say only that it has found no closing so far. It doesn’t know school holidays, and it can miss a closing, so check with your school. Alaska and Hawaii are not on the map.';
 const day = (date: string, states: AnswerDay['states'] = []): AnswerDay => ({
   day: date,
   states,
@@ -38,6 +47,7 @@ const base = (over: Partial<AnswerInput>): AnswerInput => ({
   today: '2026-12-08',
   days: [day('2026-12-08')],
   chance: LOW,
+  schools: 118_364,
   ...over,
 });
 const wordsOf = (pieces: readonly Piece[]): string =>
@@ -78,17 +88,17 @@ describe('the answer in words', () => {
       ],
     });
     expect(said(input)).toBe(
-      `Tue, Dec 29, 2026, 10:45 AM EST. Closed today (Tue, Dec 29): Fern Hollow Academy, Easton, Kansas. Snowlight has found no other closing, delay or remote day so far for today (Tue, Dec 29) in any state on the map. Most schools are on winter break. Snow day chances are back Sun, Jan 3, 2027. ${LIMITS}`,
+      `Tue, Dec 29, 2026, 10:45 AM EST. Closed today (Tue, Dec 29): Fern Hollow Academy, Easton, Kansas. No other school or district on the map shows a closing, delay or remote day so far for today (Tue, Dec 29). This is the answer for each other school, also for one that is not named here. Most schools are on winter break. Snow day chances are back Sun, Jan 3, 2027. ${UNTIL} ${OPEN.replace('a school', 'another school').replace(/Alaska.*$/u, COUNT)}`,
     );
     expect(links(input)).toEqual(['/schools/ks/fern-hollow-academy-a9900012/']);
   });
 
   it('says a day with nothing posted in one breath, with the chance', () => {
     expect(said(base({}))).toBe(
-      `Tue, Dec 8, 2026, 6:40 AM EST. Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8) in any state on the map. The snow day chance for tomorrow (Wed, Dec 9) is 5% or less in all of them. ${LIMITS}`,
+      `Tue, Dec 8, 2026, 6:40 AM EST. No school or district on the map shows a closing, delay or remote day so far for today (Tue, Dec 8). ${EACH} For all of them, the snow day chance for tomorrow (Wed, Dec 9) is 5% or less. ${OPEN}`,
     );
     expect(said(base({ ...BREAK, days: [day('2026-12-29'), day('2026-12-30')] }), false)).toBe(
-      `Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 29) or tomorrow (Wed, Dec 30) in any state on the map. Most schools are on winter break. Snow day chances are back Sun, Jan 3, 2027. ${LIMITS}`,
+      `No school or district on the map shows a closing, delay or remote day so far for today (Tue, Dec 29) or tomorrow (Wed, Dec 30). ${EACH} Most schools are on winter break. Snow day chances are back Sun, Jan 3, 2027. ${UNTIL} ${OPEN}`,
     );
   });
 
@@ -96,7 +106,7 @@ describe('the answer in words', () => {
     expect(
       said(base({ today: '2026-12-05', days: [day('2026-12-07')], chance: NONE }), false),
     ).toBe(
-      `Snowlight has found no closing, delay or remote day so far for Mon, Dec 7 in any state on the map. The snow day chance for Mon, Dec 7 comes Sun, Dec 6, 2026. ${LIMITS}`,
+      `No school or district on the map shows a closing, delay or remote day so far for Mon, Dec 7. ${EACH} The snow day chance for Mon, Dec 7 comes Sun, Dec 6, 2026. ${UNTIL} ${OPEN}`,
     );
   });
 
@@ -120,7 +130,7 @@ describe('the answer in words', () => {
       },
     });
     expect(said(input)).toBe(
-      `Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today (Tue, Dec 8) in 3 states: Pennsylvania (41 districts and schools), New York (12) and Ohio (3). More can come in these 3 and in Vermont and Maine: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8), and the snow day chance for tomorrow (Wed, Dec 9) is 5% or less. ${LIMITS}`,
+      `Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today (Tue, Dec 8) in 3 states: Pennsylvania (41 districts and schools), New York (12) and Ohio (3). More can come in these 3 and in Vermont and Maine: open the state’s page. In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for today (Tue, Dec 8), and a snow day chance of 5% or less for tomorrow (Wed, Dec 9). ${LIMITS}`,
     );
     expect(links(input)).toEqual([
       '/schools/pa/',
@@ -133,7 +143,7 @@ describe('the answer in words', () => {
 
   it('names a single school’s state, never the school, on a day more can come', () => {
     expect(said(base({ days: [day('2026-12-08', [['KS', 1]])] }), false)).toBe(
-      `Closings or delays are posted for today (Tue, Dec 8) in 1 state: Kansas (1 district or school). More can come in this state: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8), and the snow day chance for tomorrow (Wed, Dec 9) is 5% or less. ${LIMITS}`,
+      `Closings or delays are posted for today (Tue, Dec 8) in 1 state: Kansas (1 district or school). More can come in this state: open the state’s page. In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for today (Tue, Dec 8), and a snow day chance of 5% or less for tomorrow (Wed, Dec 9). ${LIMITS}`,
     );
   });
 
@@ -150,14 +160,14 @@ describe('the answer in words', () => {
       },
     });
     expect(said(input, false)).toBe(
-      `Snowlight has found no closings or delays so far for tomorrow (Wed, Dec 9). The snow day chance for tomorrow (Wed, Dec 9) is over 5% in 2 states: Vermont (up to 60%) and Maine (up to 12%): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS}`,
+      `No school or district on the map shows a closing, delay or remote day so far for tomorrow (Wed, Dec 9). ${EACH} The snow day chance for tomorrow (Wed, Dec 9) is over 5% in 2 states: Vermont (up to 60%) and Maine (up to 12%): open the state’s page. In every other state on the map it is 5% or less. ${KNOWN}`,
     );
   });
 
   it('has dates alone, and no time, for a page that can be read on a later day', () => {
     const input = base({ days: [day('2026-12-08'), day('2026-12-09', [['KS', 2]])] });
     expect(wordsOf(answerFormat.answer(input, true))).toBe(
-      `Closings or delays are posted for Wed, Dec 9 in 1 state: Kansas (2 districts and schools). More can come in this state: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for Tue, Dec 8 or Wed, Dec 9, and the snow day chance for Wed, Dec 9 is 5% or less. ${LIMITS}`,
+      `Closings or delays are posted for Wed, Dec 9 in 1 state: Kansas (2 districts and schools). More can come in this state: open the state’s page. In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for Tue, Dec 8 or Wed, Dec 9, and a snow day chance of 5% or less for Wed, Dec 9. ${LIMITS}`,
     );
   });
 
@@ -197,7 +207,7 @@ describe('the answer in words', () => {
   it('says nothing of the others, and no chance, where the chances are not known', () => {
     const quiet = said(base({ chance: null }), false);
     expect(quiet).toBe(
-      `Snowlight has found no closings or delays so far for today (Tue, Dec 8). More can come. Open your state’s page. ${LIMITS}`,
+      `No school or district on the map shows a closing, delay or remote day so far for today (Tue, Dec 8). ${EACH} More can come. Open your state’s page. ${KNOWN}`,
     );
     const storm = said(base({ chance: null, days: [day('2026-12-08', [['PA', 4]])] }), false);
     expect(storm).not.toMatch(/every|chance/iu);
@@ -227,7 +237,10 @@ describe('the answer in words', () => {
     ]) {
       const text = said(input);
       expect(text).not.toMatch(/every school|no closings? [^.]*posted|chance[^.]*\bnone\b/iu);
-      expect(text.endsWith(LIMITS), text).toBe(true);
+      expect(
+        [LIMITS, KNOWN, OPEN].some((end) => text.endsWith(end)),
+        text,
+      ).toBe(true);
       // Each of its days has its date.
       expect(text).not.toMatch(/\b(?:today|tomorrow)\b(?! \()/u);
     }

@@ -930,13 +930,15 @@ describe('the list of states says what is closed in each', () => {
       // Over how to find a school, which every one of them ends with (tests/plain-readers.test.ts).
       .slice(0, -7)
       .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
+  // How many ROAD has.
+  const SCHOOLS = '15 schools';
   const LIMITS =
-    'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
-  const LOW = `and the snow day chance for Tue, Dec 1 and Wed, Dec 2 is 5% or less. ${LIMITS}`;
+    'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school.';
+  const LOW = `and a snow day chance of 5% or less for Tue, Dec 1 and Wed, Dec 2. ${LIMITS} The map has ${SCHOOLS}, none of them in Alaska or Hawaii.`;
   /** The country's answer with nothing posted, both states with a chance over 5%. */
-  const LIKELY = `Snowlight has found no closings or delays so far for Tue, Dec 1. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS}`;
+  const LIKELY = `No school or district on the map shows a closing, delay or remote day so far for Tue, Dec 1. This is the answer for each of the ${SCHOOLS} on the map, also for one that is not named here. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS} Alaska and Hawaii are not on the map.`;
   const REST =
-    'In every other state on the map, Snowlight has found no closing, delay or remote day so far for';
+    'In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for';
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({

@@ -234,7 +234,7 @@ export function answerInput(
       named: named.every((unit) => unit !== null) ? named : null,
     });
   }
-  return { at, today, days, chance: chanceNow(facts, now) };
+  return { at, today, days, chance: chanceNow(facts, now), schools: closings.directory.schools };
 }
 
 /**

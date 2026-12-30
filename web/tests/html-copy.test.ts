@@ -45,7 +45,6 @@ describe('renderHtmlCopy', () => {
       ['/schools/', 'Schools by state'],
       ['/schools/ca/hollywood-senior-high-062271003088/', frontLinksCopy.pageOne],
       ['/schools/ca/names/ho.txt', frontLinksCopy.byNameOne],
-      ['/schools/ids/0622710.txt', frontLinksCopy.byIdOne],
       ['/about/', 'What is Snowlight Map?'],
       ['/llms.txt', frontLinksCopy.guide],
       ['/schools/', 'Schools by state'],

@@ -25,21 +25,23 @@ export const frontLinksCopy = Object.freeze({
   answerHeading: answerCopy.heading,
   /**
    * What the map in words (index.html's #words) says besides its answer: what the site is and how
-   * to find a school; and to a reader that runs no script (.plain-words), the other ways to find
-   * one. The same facts as /about/ and /llms.txt (pages/site-files.ts), and no digit in them:
-   * nothing in the page before the live files load may look like data (e2e/shell.spec.ts).
+   * to find a school; and to a reader that runs no script (.plain-words), where the closings and
+   * the chance come from, how often they are read, and the other way to find one: an AI assistant
+   * often opens this page alone. The same facts as /about/ and /llms.txt (pages/site-files.ts), and
+   * no digit in them: nothing in the page before the live files load may look like data
+   * (e2e/shell.spec.ts).
    */
   what: aboutCopy.description,
-  page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. On weekends and breaks, it says when the next chance shows. Example:',
+  source:
+    'News stations, school systems and states post the closings. Snowlight checks most of their sites every five minutes in the morning and evening, and about every half hour at other times. The chance is a guess from the National Weather Service forecast, weather alerts and past winters.',
+  page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. Example:',
   pageOne: 'A school’s page',
   /** To /snow-day-chance/ (copy-snow-day.ts). */
   chancePage: snowDayCopy.link,
   find: 'To find a school, pick its state, then its district:',
   byName:
-    'Apps and other tools can find a school by name at snowlightmap.com/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters. Example:',
+    'A list by name has each school’s page: snowlightmap.com/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters. Example:',
   byNameOne: 'A list by name',
-  byId: 'Or by its id from nces.ed.gov at snowlightmap.com/schools/ids/<first seven digits of the id>.txt, or the first five characters for a private school. Each line ends with the school’s page. Example:',
-  byIdOne: 'A list by id',
   guide: findCopy.guide,
   /** The site's other name, for a search engine alone (index.html's WebSite block). */
   mapName: aboutCopy.mapName,

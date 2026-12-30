@@ -205,9 +205,17 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   something is posted for it. A district counts once, a school outside one on its own. Every day has
   its date beside "today" or "tomorrow", since the sentences are quoted one at a time.
 - **It says what Snowlight has found, never what is so.** The closings file does not say which lists
-  could not be read, so no sentence says that no school is closed: "Snowlight has found no closing,
-  delay or remote day so far for ...". It ends with what that leaves out: school holidays, closings
-  on no list Snowlight reads, and Alaska and Hawaii.
+  could not be read, so no sentence says that no school is closed: "No school or district on the map
+  shows a closing, delay or remote day so far for ...". It ends with what that leaves out: school
+  holidays, closings on no list Snowlight reads, and Alaska and Hawaii.
+- **It is said of each school, named or not.** Small AI models open this page alone and stop there.
+  Asked about one school, they read "in any state on the map" and said that the site does not have
+  the school. So with nothing posted the page says that this is the answer for each of the schools on
+  the map (their number is in the closings file's directory stamp), and in a storm that it is the same for each
+  school of every other state. The bare warning that closings can be missing made them say "I can't
+  tell"; as the answer to "Is a school closed or open?" it does not. With made-up pages of a break and
+  of a storm, the wording before got 11 of 26 questions right, and this one 24. Try a change of these
+  words on such models before it goes live.
 - **A chance is said with its day**, for the days not under way in the east (7:30 AM there): after
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.
@@ -272,8 +280,9 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   letter either way, so a file whose key has a letter is written a second time with it small
   (`a1234.txt`): 253 files, 5.1 MB. A school's own page has one address alone, as its id is written.
 - **Words on the front page for a reader that runs no script** (`index.html` `.plain-words`, from
-  `src/copy-front-links.ts`): what the site is, what a school's page gives, and the three ways to
-  find one (the list of states, the name lists, the id files), each with a link to follow. Before
+  `src/copy-front-links.ts`): what the site is, where the closings and the chance come from and how often they are read,
+  what a school's page gives, and the ways to find one (the list of states, the name lists; `/llms.txt`
+  has the id files too), each with a link to follow. Before
   them such a reader got some 16 words there. What the site is and the list of states are for
   everyone ("The front page's answer", above), with the line to `/snow-day-chance/`; the rest goes at once where scripts run, and
   `data-nosnippet` keeps it out of a search engine's snippets. They hold no digit, as nothing on that page may

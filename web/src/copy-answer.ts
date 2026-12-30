@@ -78,6 +78,8 @@ export interface AnswerInput {
   readonly days: readonly AnswerDay[];
   /** Null where the chances are not known. */
   readonly chance: AnswerChance | null;
+  /** How many schools the map has: the answer is for each of them. */
+  readonly schools: number;
 }
 
 export const answerCopy = /* @__PURE__ */ Object.freeze({
@@ -103,8 +105,33 @@ function postedKinds(kinds: readonly StatusKey[]): string {
 }
 
 /** What no list and no chance says: whoever reads "none found" or "5% or less" must know what it leaves out. */
-export const LIMITS =
-  'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
+const CHECK =
+  'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school.';
+const NOT_ON_MAP = 'Alaska and Hawaii are not on the map.';
+export const LIMITS = `${CHECK} ${NOT_ON_MAP}`;
+
+/**
+ * The same as an answer of its own, where nothing is posted for a school: the bare warning reads as
+ * "I can't tell", and a reader that opens this page alone then says that of every school.
+ */
+function limitsOfNone(other: string, schools: number): string {
+  return `Is ${other === '' ? 'a' : 'another'} school closed or open? Snowlight can say only that it has found no closing so far. It doesn’t know school holidays, and it can miss a closing, so check with your school. ${other === '' ? NOT_ON_MAP : counted(schools)}`;
+}
+
+/**
+ * That nothing is posted, said of each school, named or not: asked about one, a reader of "in any
+ * state on the map" alone says that the page does not have it.
+ */
+function noneShown(other: string, days: string, schools: number): string {
+  const each =
+    other === '' ? `each of the ${format.schools(schools)} on the map` : 'each other school';
+  return `No ${other}school or district on the map shows a closing, delay or remote day so far for ${days}. This is the answer for ${each}, also for one that is not named here.`;
+}
+
+/** How many schools the map has, for an answer that does not say it yet. */
+function counted(schools: number): string {
+  return `The map has ${format.schools(schools)}, none of them in Alaska or Hawaii.`;
+}
 
 /** "Sun, Jan 3, 2027". */
 export function dayYear(day: string): string {
@@ -145,7 +172,7 @@ const STATE_NAMES: ReadonlyMap<string, string> = new Map(
  * school pages): days by their date alone, and no time, which the page has in a line of its own.
  */
 function answer(input: AnswerInput, kept = false): Piece[] {
-  const { at, today, days, chance } = input;
+  const { at, today, days, chance, schools } = input;
   const out: Piece[] = kept ? [] : [`${moment(at)}. `];
   const named = (day: string): string => dayWords(day, today, kept);
   const say = (...pieces: readonly Piece[]): void => {
@@ -208,18 +235,18 @@ function answer(input: AnswerInput, kept = false): Piece[] {
         );
       }
     }
-    say(
-      `Snowlight has found no ${posted.length > 0 ? 'other ' : ''}closing, delay or remote day so far for ${orDays} in any state on the map.`,
-    );
+    const other = posted.length > 0 ? 'other ' : '';
+    say(noneShown(other, orDays, schools));
     say(
       chance.none
-        ? nextComes(next, today, kept)
-        : `The snow day chance for ${chanceFor('and')} is ${LOW} in all of them.`,
+        ? `${nextComes(next, today, kept)} ${NONE_YET}`
+        : `For all of them, the snow day chance for ${chanceFor('and')} is ${LOW}.`,
     );
-    out.push(LIMITS);
+    out.push(limitsOfNone(other, schools));
     return trimmed(out);
   }
 
+  const limits = posted.length === 0 ? LIMITS : `${CHECK} ${counted(schools)}`;
   for (const { day, states: rows, kinds } of posted) {
     // The first count says what is counted.
     const list = states(
@@ -234,10 +261,10 @@ function answer(input: AnswerInput, kept = false): Piece[] {
       '.',
     );
   }
-  if (posted.length === 0) say(`Snowlight has found no closings or delays so far for ${orDays}.`);
+  if (posted.length === 0) say(noneShown('', orDays, schools));
   if (chance === null) {
     say('More can come. ', { text: 'Open your state’s page', href: '/schools/' }, '.');
-    out.push(LIMITS);
+    out.push(limits);
     return trimmed(out);
   }
   const page = 'open the state’s page.';
@@ -275,15 +302,18 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   } else if (posted.length === 0) {
     say(`In every other state on the map it is ${LOW}.`);
   } else {
-    const low = chance.none ? '' : `, and the snow day chance for ${chanceFor('and')} is ${LOW}`;
+    const low = chance.none ? '' : `, and a snow day chance of ${LOW} for ${chanceFor('and')}`;
     say(
-      `In every other state on the map, Snowlight has found no closing, delay or remote day so far for ${orDays}${low}.`,
+      `In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for ${orDays}${low}.`,
     );
   }
   if (chance.none) say(nextComes(next, today, kept));
-  out.push(LIMITS);
+  out.push(limits);
   return trimmed(out);
 }
+
+/** After when the next chance comes: no school has a number until then, which is not a chance of 0%. */
+const NONE_YET = 'Until then, there is none to show for any school.';
 
 /** "5% or less". */
 export const LOW = `${String(LOW_CHANCE)}% or less`;
