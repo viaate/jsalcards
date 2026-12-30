@@ -180,7 +180,7 @@ export async function readOpenDistrict(
           district: { index, id, name },
           street: null,
           city: null,
-          state: '',
+          state: own.state ?? '',
           zip: null,
           county: null,
           grades: low === null || high === null ? null : { low, high },

@@ -71,6 +71,11 @@ export interface OpenDistrict {
   /** Its position in the directory, and its name as the directory spells it. */
   readonly index: number;
   readonly name: string;
+  /**
+   * Its schools' state, which its page's address has, where its id names none (the Bureau of
+   * Indian Education's); tools/open-files.ts puts it in.
+   */
+  readonly state?: string;
   /** The position of its first school (0 with none). */
   readonly first: number;
   /** Its schools in the directory's order, a column each: ids less the district's own digits. */

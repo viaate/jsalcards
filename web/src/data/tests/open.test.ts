@@ -147,6 +147,39 @@ describe('a district’s open file', () => {
     });
   });
 
+  it('says the state of its schools where its id names none, as its page’s address has it', async () => {
+    const first = '590000100001';
+    const meta = {
+      ...META,
+      count: 1,
+      ids: [first],
+      names: ['ELM ELEM.'],
+      districts: { ids: ['5900001'], names: ['Elm'] },
+    };
+    const own = mkdtempSync(path.join(tmpdir(), 'snowlight-open-'));
+    mkdirSync(path.join(own, 'schools/details'), { recursive: true });
+    const put = (name: string, bytes: string | Uint8Array): void => {
+      writeFileSync(path.join(own, name), bytes);
+    };
+    const place = [{ id: first, name: 'ELM ELEM.', lon: -94.6, lat: 39, district: 0 }];
+    put('schools/meta.json', JSON.stringify(meta));
+    put('schools/points.bin', new Uint8Array(testPoints(place, 1)));
+    put('schools/details/index.json', JSON.stringify({ files: ['0.json'] }));
+    const line = [first, 'ELM ELEM.', 0, 0, '5900001', 'Elm', ...row(0).slice(6)];
+    put('schools/details/0.json', JSON.stringify({ first: 0, rows: [line] }));
+    const sources = openSources(
+      ['meta.json', 'points.bin', 'details/index.json'].map((name) => `schools/${name}`),
+    );
+    if (sources === null) throw new Error('the directory is not whole');
+    writeOpenFiles(own, sources, (name, bytes) => written.set(name, new Uint8Array(bytes)));
+    rmSync(own, { recursive: true, force: true });
+    const found = await readOpenDistrict(fileOf('5900001'), '5900001', read);
+    expect(found?.records.get(first)?.state).toBe('MO');
+    // Where the id says it, the file does not.
+    const kept = await readOpenDistrict(fileOf('2900001'), '2900001', read);
+    expect(kept?.records.get('290000100001')?.state).toBe('');
+  });
+
   it('gives a district with no school no place, and nothing for one it does not hold', async () => {
     expect((await readOpenDistrict(fileOf('2900003'), '2900003', read))?.bounds).toBeNull();
     expect(await readOpenDistrict(fileOf('2900001'), '2900009', read)).toBeNull();

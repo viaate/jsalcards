@@ -349,7 +349,8 @@ export function districtView(input: DistrictInput): DistrictView | null {
   const members = membersWithClocks(directory, district, told, state ?? '');
   // A district whose id names no state (the Bureau of Indian Education's) has its page under its
   // first school's, as the build files it (src/pages/build.ts).
-  const folder = state ?? input.records?.get(members[0]?.id ?? '')?.state ?? null;
+  const filed = input.records?.get(members[0]?.id ?? '')?.state ?? '';
+  const folder = state ?? (filed === '' ? null : filed);
   const stamp = stampOf(directory);
   const names = input.names === undefined ? namesOf(directory) : input.names;
   const outlook = outlookOf(district, directory, input);

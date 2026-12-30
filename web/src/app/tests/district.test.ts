@@ -254,6 +254,11 @@ describe('the district panel’s view', () => {
     };
     expect(view({ id: '5900001', directory }).page).toBe('/districts/mo/kansas-city-33-5900001/');
     expect(view({ id: '5900001', directory, records: new Map() }).page).toBeUndefined();
+    // A record that does not say its state (data/open.ts) gives no address, never one without it.
+    const unsaid = new Map(
+      [...RECORDS].map(([school, record]) => [school, record && { ...record, state: '' }] as const),
+    );
+    expect(view({ id: '5900001', directory, records: unsaid }).page).toBeUndefined();
   });
 
   it('lists every school of the district by name, with what it is once its record is read', () => {

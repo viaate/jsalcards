@@ -599,7 +599,9 @@ the school is open, however it was opened, and so do the share button and a link
 map's view is not in it: it is kept with the browser's history entry, so back, forward and a reload
 find it. Closing the school goes to the front page's address. A link by id works for ever, and
 becomes the page's address in place as soon as the panel knows it. A place with no page of its own (a
-district with no school listed, one of the Bureau of Indian Education) keeps its address by id.
+district with no school listed) keeps its address by id. A district of the Bureau of Indian
+Education, whose id names no state, has its page under its schools' state: its small file (below)
+says which, and `/post` links to it by its id.
 
 The way not taken: fetching the front page's document and writing it over the page. It is less code,
 but it throws the text away, costs a trip to the server before the app starts, and a search engine's
