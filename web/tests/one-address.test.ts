@@ -10,6 +10,7 @@ import { ONE_ADDRESS_STATES, addressStates, addressWord, oneAddress } from '../s
 import type { AddressStates } from '../src/one-address';
 import { buildPages } from '../src/pages/build';
 import type { PagesSummary } from '../src/pages/build';
+import { STATES } from '../src/search/states';
 import {
   NO_FIXES,
   SHAWNEE_MISSION_EAST,
@@ -60,10 +61,15 @@ const PLACE = /^(schools|districts)\/([a-z]{2})\/[^/]+-\w+\/index\.html$/u;
 const isIn = (file: string, state: string): boolean => PLACE.exec(file)?.[2] === state;
 
 describe('the states with one address', () => {
-  it('are four, in one list', () => {
-    expect(ONE_ADDRESS_STATES).toEqual(['nc', 'tn', 'al', 'oh']);
-    for (const state of ['NC', 'tn', 'AL', 'oh']) expect(oneAddress(state), state).toBe(true);
-    for (const state of ['ks', 'MO', 'sc', 'nc,tn', '']) expect(oneAddress(state)).toBe(false);
+  it('are what the one list says, whatever it says: emptied in a hurry, no test stands in the way', () => {
+    const codes = STATES.map(([code]) => code.toLowerCase());
+    if (ONE_ADDRESS_STATES !== 'all')
+      for (const state of ONE_ADDRESS_STATES) expect(codes, state).toContain(state);
+    const four = ['nc', 'tn', 'al', 'oh'];
+    for (const state of ['NC', 'tn', 'AL', 'oh']) expect(oneAddress(state, four), state).toBe(true);
+    for (const state of ['ks', 'MO', 'sc', 'nc,tn', ''])
+      expect(oneAddress(state, four), state).toBe(false);
+    for (const state of [...four, '']) expect(oneAddress(state, []), state).toBe(false);
     expect(oneAddress('ks', 'all')).toBe(true);
     for (const states of [ONE_ADDRESS_STATES, 'all', []] as const)
       expect(addressStates(addressWord(states))).toEqual(states);
@@ -77,8 +83,8 @@ describe('the states with one address', () => {
     const places = [...kansas.files.keys()].filter((file) => isIn(file, 'ks'));
     expect(changed.map(([file]) => file).sort()).toEqual(places.sort());
     expect(places.length).toBeGreaterThan(2);
-    // Kansas and Missouri are not of the four: by the list itself, nothing here is.
-    expect(built().files).toEqual(none.files);
+    // Told no states, the build goes by the list itself.
+    expect(built().files).toEqual(built(ONE_ADDRESS_STATES).files);
   });
 
   it('are counted by the build, and all by “all”', () => {
