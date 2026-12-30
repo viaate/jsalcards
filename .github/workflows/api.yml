@@ -40,6 +40,7 @@ on:
       - web/src/search/normalize.ts
       - web/src/search/one-edit.ts
       - web/src/search/said.ts
+      - web/src/search/short-names.ts
       - web/src/pages/slug.ts
   workflow_dispatch:
 

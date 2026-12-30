@@ -222,12 +222,15 @@ function footer(asked: Asked, noReport: string, link: string) {
 
 /** What is posted for a run of schools on one day, as a school's or a district's answer has it. */
 export function reportOn(file: ClosingsFile, day: string, first: number, schools: number) {
+  return reportOver(file, day, { from: [first], to: [first + schools] }, schools);
+}
+
+/** The same for several runs of schools, `schools` in all: a city of many districts. */
+export function reportOver(file: ClosingsFile, day: string, runs: Runs, schools: number) {
   const reports = new Reports();
   const group = dayIn(file, day);
   if (group !== null && schools > 0)
-    walk(group, { from: [first], to: [first + schools] }, (_, __, row, shift) =>
-      reports.add(group, row, shift),
-    );
+    walk(group, runs, (_, __, row, shift) => reports.add(group, row, shift));
   return {
     word: reports.word(schools),
     counts: reports.counts,

@@ -17,10 +17,19 @@ import { stateNamed } from '../../web/src/search/said.ts';
 import { STATES } from '../../web/src/search/states.ts';
 import type { ClosingsFile, PredictionsFile } from '../../web/src/types/generated';
 import { addDays, localDate, localMinute, zonedIso } from './days';
-import { SITE, Unreadable, readAtOf, reportOn, type Counts } from './open/answer';
+import {
+  SITE,
+  Unreadable,
+  readAtOf,
+  reportOn,
+  reportOver,
+  type Counts,
+  type Runs,
+} from './open/answer';
 import { TOO_OLD, outlookAt, percent } from './open/chance';
 import { OpenError } from './open/errors';
 import { plainGrades } from './open/find';
+import type { Finding } from './finder';
 import { Reader, chancesOf, closingsOf, readPlaces, type Placed } from './open/source';
 import { isOutside, zoneOf } from './open/zones';
 
@@ -182,9 +191,19 @@ function postedText(code: StatusCode, some: string | null, day: string, minutes:
   return `${some ?? STATUS_TEXT[code]}${by} for ${dayText(day)}`;
 }
 
+/** Whose status it is: one run of schools, or a city's, a run for each of its districts. */
+interface Whose {
+  readonly runs: Runs;
+  readonly schools: number;
+}
+const whoseIs = ({ first, schools }: Entry): Whose => ({
+  runs: { from: [first], to: [first + schools] },
+  schools,
+});
+
 /** The status, and what the sentence says of the place: "is closed on". */
 function statusOf(
-  entry: Entry,
+  { runs, schools }: Whose,
   file: ClosingsFile | null,
   now: number,
   zone: string,
@@ -208,15 +227,10 @@ function statusOf(
     .filter((day) => day >= today)
     .sort();
   const reports = days.map((day) => {
-    const { word, counts, reason, posted_at, minutes, time } = reportOn(
-      file,
-      day,
-      entry.first,
-      entry.schools,
-    );
+    const { word, counts, reason, posted_at, minutes, time } = reportOver(file, day, runs, schools);
     const code: StatusCode = word === 'no_report' ? 'none_posted' : word;
     const at = posted_at === null ? null : zonedIso(Date.parse(posted_at), zone);
-    const some = someText(counts, entry.schools);
+    const some = someText(counts, schools);
     return { day, code, some, reason, posted_at: at, delay_minutes: minutes, time };
   });
   const main = reports.find(({ day }) => day === shown)!;
@@ -352,7 +366,7 @@ function answered(
   // Its own clock is in the forecast; without that, its state's.
   const own = closings === null || !file ? null : outlookZone(entry, closings, file, now);
   const zone = own ?? zoneOf(entry.state);
-  const posted = statusOf(entry, closings, now, zone);
+  const posted = statusOf(whoseIs(entry), closings, now, zone);
   const chance = chanceOf(entry, closings, file, now, zone);
   const place = { name: entry.name, city: entry.town, state: entry.state };
   const path = (entry.isDistrict ? districtPath : schoolPath)(entry.state, entry.name, entry.id);
@@ -407,13 +421,72 @@ function nothingFound(text: string | null, state: string | null, isCut: boolean)
   return `Snowlight found no school or district called "${text}"${where}, so it can't say if it is closed. Check the spelling, or give the full name with the city and state.`;
 }
 
+/**
+ * All public schools of a city that is many districts in the directory, as one: how many are closed,
+ * never "closed" where only some are. The chance is made for a district: it is the biggest one's.
+ */
+function citySentence(
+  { city, cityCount, found, alike }: Finding,
+  matches: readonly Answered[],
+  closings: ClosingsFile | null,
+  now: number,
+): string {
+  const parts = found
+    .slice(0, alike)
+    .map(({ entry }) => entry)
+    .filter((entry) => entry.state === found[0]!.entry.state)
+    .sort((a, b) => a.first - b.first);
+  const runs = {
+    from: parts.map(({ first }) => first),
+    to: parts.map(({ first, schools }) => first + schools),
+  };
+  const schools = parts.reduce((sum, part) => sum + part.schools, 0);
+  const zone = zoneOf(parts[0]!.state);
+  const [biggest] = matches;
+  const { chance } = biggest!;
+  const text = chance.available ? `${chance.text} in ${biggest!.name}, its largest` : chance.text;
+  const says = sentenceOf(
+    `${city} (its ${cityCount} public school districts together)`,
+    statusOf({ runs, schools }, closings, now, zone),
+    { ...chance, text },
+    now,
+    zone,
+  );
+  const others = matches.filter(({ state }) => state !== parts[0]!.state);
+  return others.length === 0
+    ? says
+    : `${says} Or do you mean another one? ${placesText(others, others.length)}.`;
+}
+
+/** What is at a ZIP code: its districts' answers, and the schools nearest by name. */
+function nearSentence({ name, near }: Finding, matches: readonly Answered[]): string {
+  const districts = matches.filter(({ kind }) => kind === 'district');
+  const schools = matches.filter(({ kind }) => kind === 'school');
+  const unknown =
+    name !== near ? `Snowlight found no school or district called "${lineOf(name)}". ` : '';
+  const says = districts.map(({ answer }) => ` ${answer}`).join('');
+  const by = placesText(schools, schools.length);
+  const nearest = districts.length === 0 ? by : `Schools near there: ${by}`;
+  return `${unknown}Near ${near}:${says} ${nearest}. Which school do you mean? Ask again with its name.`;
+}
+
+/** A name as it was typed, but on one line and without what could close its quotes. */
+const lineOf = (name: string | null): string => (name ?? '').replace(/["\s]+/gu, ' ').trim();
+
 function whole(
   text: string | null,
   state: string | null,
   placed: Placed,
   matches: Answered[],
+  closings: ClosingsFile | null,
+  now: number,
 ): string {
-  const { match, alike, strange, isCut } = placed.finding;
+  const { match, alike, strange, isCut, near, city } = placed.finding;
+  if (near !== null)
+    return match === 'none'
+      ? `Snowlight knows no school near the ZIP code ${near}. Ask again with the school's name, city and state.`
+      : nearSentence(placed.finding, matches);
+  if (city !== null) return citySentence(placed.finding, matches, closings, now);
   if (match === 'none') return nothingFound(text, state, isCut);
   const says = matches.map(({ answer }) => answer);
   if (match === 'one') return says[0]!;
@@ -466,15 +539,14 @@ export async function ask(
   const matches = chosen.map((entry) =>
     answered(entry, closings, files[parts.indexOf(partOf(entry.id))], now),
   );
-  // The name is said back as it was typed, but on one line and without what could close its quotes.
-  const said = finding.name === null ? null : finding.name.replace(/["\s]+/gu, ' ').trim();
+  const said = finding.name === null ? null : lineOf(finding.name);
   return {
     placed,
     answer: {
       match: finding.match,
       match_count: finding.alike,
       matches,
-      answer: whole(said, state, placed, matches),
+      answer: whole(said, state, placed, matches, closings, now),
     },
   };
 }

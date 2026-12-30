@@ -9,6 +9,9 @@
  * the words at its ends that no name has. It never picks among several that fit alike: they are all
  * given, and `match` says so. A school whose name has another word than was said is `close`, not
  * found, but for one listed by its campus (part.ts).
+ *
+ * What is no name at all is looked for beside that (short.ts): a district's letters, a city of many
+ * districts, a ZIP code. Each is one more file, and only for a text that has one.
  */
 import {
   bucketOf,
@@ -16,8 +19,11 @@ import {
   keysFor,
   lettersFile,
   linesUnder,
+  shortFile,
+  shortKey,
   wordFile,
   wordsOf,
+  zipFile,
   type Entry,
 } from '../../web/src/search/find-format.ts';
 import {
@@ -40,6 +46,7 @@ import { oneEdit } from '../../web/src/search/one-edit.ts';
 import { tokenize } from '../../web/src/search/normalize.ts';
 import { onlyPartUnsaid, wholeOf } from './part.ts';
 import { isSmall, readings, type Pair, type Reading, type Word } from './question.ts';
+import { isThere, mayBeShort, shortIn, townWritten, withoutLetters, zipIn } from './short.ts';
 
 /** One of the finder's files as text, or null where the site has none. */
 export type ReadFile = (name: string) => Promise<string | null>;
@@ -120,16 +127,23 @@ export interface Finding {
   readonly without: readonly string[];
   /** Those of them that stand beside the name, where more of it or its place would. */
   readonly strange: readonly string[];
+  /** A ZIP code: what is found is there or nearest to it, and nothing was said by its name. */
+  readonly near: string | null;
+  /** A city whose schools are many districts: the first `cityCount` found are its, all of them. */
+  readonly city: string | null;
+  readonly cityCount: number;
 }
 
+const NO_PLACE = { near: null, city: null, cityCount: 0 } as const;
 const nothing = (name: string | null, isCut = false): Finding => ({
   ...{ match: 'none', found: [], alike: 0 },
-  ...{ name, isCut, without: [], strange: [] },
+  ...{ name, isCut, without: [], strange: [], ...NO_PLACE },
 });
 
 /** One text being looked up. */
 interface Search {
-  readonly state: string | null;
+  /** Only what is in it. */
+  state: string | null;
   /** A file, asked for once however many words are in it; null too where it is one too many. */
   readonly read: ReadFile;
   /** What is left of WORK_MOST and FILES_MOST. */
@@ -357,7 +371,7 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
   return {
     match: best >= CLOSE ? 'close' : alike === 1 ? 'one' : 'several',
     found: order,
-    ...{ alike, name, isCut: false, without: [], strange: [] },
+    ...{ alike, name, isCut: false, without: [], strange: [], ...NO_PLACE },
   };
 }
 
@@ -450,7 +464,6 @@ const saidBack = (fit: Finding, { said, isLess }: Reading): Finding => ({
 
 /** What fits a text that two names are read from, one as likely as the other. */
 function either(one: Finding, other: Finding): Finding {
-  const isSure = ({ match }: Finding): boolean => match === 'one' || match === 'several';
   if (!isSure(other)) return one;
   const mine = isSure(one) ? one.found.slice(0, one.alike) : [];
   const others = other.found.slice(0, other.alike);
@@ -629,6 +642,174 @@ async function lookUp(text: string, search: Search, always: boolean): Promise<Fi
   return { ...saidBack(await withSlip(last.name, search), last), isCut };
 }
 
+/** What stands under a short name or a ZIP code in a file, in its order. */
+async function under(file: string, short: string, search: Search, state: string | null) {
+  const text = await search.read(file);
+  const entries: Entry[] = [];
+  if (text !== null)
+    linesUnder(text, shortKey(short), state, [], (line, inState) =>
+      entries.push(entryOf(line, inState)),
+    );
+  return entries;
+}
+
+const matched = (entry: Entry): Match => ({ entry, cost: 0, part: false });
+const isSure = ({ match }: Finding): boolean => match === 'one' || match === 'several';
+const alikeOf = ({ found, alike }: Finding): readonly Match[] => found.slice(0, alike);
+const several = (name: string, found: readonly Match[]): Finding => ({
+  ...nothing(name),
+  ...{ match: found.length === 1 ? 'one' : 'several', found, alike: found.length },
+});
+
+/** How the city of many districts is called. */
+const NEW_YORK_CITY = 'New York City';
+/** The matches an answer shows (ask.ts MATCHES), and how many towns called like a borough are in them. */
+const SHOWN = 8;
+const BESIDE_CITY = 3;
+
+/**
+ * The districts that a text says by their letters or by a city's short name, or null. A school or a
+ * district that has just that name is as likely: then both are told.
+ */
+async function byShort(text: string, search: Search): Promise<Finding | null> {
+  if (!mayBeShort(text)) return null;
+  const { names, least } = readings(text);
+  const all = [...names, ...least].map(({ name, said, subject }) => ({
+    ...{ name, said, short: shortIn(name, subject === 'place' || subject === 'schools') },
+  }));
+  const tried = new Set<string>();
+  for (const { name, said, short } of all) {
+    if (short === null || tried.has(name)) continue;
+    tried.add(name);
+    const { key, kind } = short.short;
+    const own = (await under(shortFile(key), key, search, search.state))
+      .filter((entry) => isThere(short.others, entry))
+      .map(matched);
+    // Another district, or files older than this code.
+    if (own.length === 0) continue;
+    // "APS Online" is a school, and its "online" could be the question's.
+    const most = kind === 'city' ? TEXT_MOST : short.others.length;
+    const isMore =
+      !short.isBorough && all.some((each) => (each.short?.others.length ?? Infinity) > most);
+    const typed = isMore ? await lookUp(text, search, false) : await asSaid(name, search, false);
+    if (isMore && isSure(typed)) return typed;
+    if (kind === 'name') return isSure(typed) ? null : several(said, own);
+    const others = isSure(typed)
+      ? alikeOf(typed).filter(({ entry }) => !own.some((match) => match.entry.id === entry.id))
+      : [];
+    if (kind === 'letters') return several(said, [...own, ...others]);
+    // "Brooklyn schools" are another state's as well, but not one school's that is called so.
+    const towns = others
+      .filter(
+        ({ entry, cost }) =>
+          short.isBorough &&
+          entry.isDistrict &&
+          entry.state !== own[0]!.entry.state &&
+          cost <= ALIKE,
+      )
+      .slice(0, BESIDE_CITY);
+    const parts = bigFirst(own);
+    const first = SHOWN - towns.length;
+    return {
+      ...several(said, [...parts.slice(0, first), ...towns, ...parts.slice(first)]),
+      ...{ match: 'several', city: NEW_YORK_CITY, cityCount: own.length },
+    };
+  }
+  return null;
+}
+
+/**
+ * What a ZIP code says: with a school's name, which one it is; alone, the districts there and the
+ * schools nearest. Those are never `one`, however few: nobody said their name.
+ */
+async function byZip(text: string, search: Search): Promise<Finding | null> {
+  const said = zipIn(text);
+  if (said === null) return null;
+  const { zip, rest } = said;
+  const there = await under(zipFile(zip), zip, search, null);
+  const isMore = /[\p{L}\p{N}]/u.test(rest);
+  const named = isMore ? await byName(rest, search, true) : nothing(null);
+  const near: Finding = {
+    ...several(zip, there.map(matched)),
+    // One is what comes nearest, and no answer to which.
+    ...{ match: (['none', 'close'] as const)[there.length] ?? 'several', near: zip },
+  };
+  if (named.name === null) return near;
+  if (named.match === 'none') {
+    if (there.length === 0) return named;
+    return { ...near, match: 'close', name: named.name };
+  }
+  if (named.match === 'one') return named;
+  // In a state's own list the name may be just one's.
+  let fits = named;
+  const [state, ...others] = new Set(there.map((entry) => entry.state));
+  if (state !== undefined && others.length === 0 && search.state === null) {
+    search.state = state;
+    const inState = await byName(rest, search, false);
+    search.state = null;
+    if (isSure(inState)) fits = inState;
+  }
+  if (fits.match !== 'several' || fits.city !== null) return fits;
+  // And in the districts there: "Lincoln High 98408".
+  const ids = new Set(there.flatMap(({ districtPosition: at }) => at ?? []));
+  const inIt = alikeOf(fits).filter(({ entry }) => ids.has(entry.districtPosition ?? -1));
+  return inIt.length === 1 ? { ...fits, match: 'one', found: inIt, alike: 1 } : fits;
+}
+
+/** What a text names by a name, a short one among them. `always`: see lookUp. */
+async function byName(text: string, search: Search, always: boolean): Promise<Finding> {
+  const short = await byShort(text, search);
+  if (short !== null) return short;
+  const found = await lookUp(text, search, always);
+  if (isSure(found) || found.name === null) return found;
+  // "Fern Creek High JCPS": a school of that district.
+  const letters = withoutLetters(text);
+  if (letters !== null) {
+    const { key } = letters.short;
+    const own = await under(shortFile(key), key, search, search.state);
+    const ids = new Set(own.map(({ position }) => position));
+    const all = ids.size === 0 ? nothing(null) : await lookUp(letters.rest, search, false);
+    const inIt = alikeOf(all).filter(
+      ({ entry }) => entry.districtPosition !== null && ids.has(entry.districtPosition),
+    );
+    if (inIt.length > 0) {
+      const { match } = several('', inIt);
+      return {
+        ...all,
+        name: found.name,
+        found: inIt,
+        alike: inIt.length,
+        match: isSure(all) ? match : 'close',
+      };
+    }
+  }
+  const town = townWritten(text);
+  if (town !== null) {
+    const there = (await byShort(town, search)) ?? (await lookUp(town, search, false));
+    if (isSure(there) || (found.match === 'none' && there.match === 'close'))
+      return { ...there, name: found.name };
+  }
+  if (found.match !== 'none') return found;
+  return (await withoutStrange(text, found.name, search)) ?? found;
+}
+
+/** The districts in their places among the schools, those with more schools before the others. */
+function bigFirst(found: readonly Match[]): Match[] {
+  const districts = districtsOf(found);
+  let next = 0;
+  return found.map((match) => (match.entry.isDistrict ? districts[next++]! : match));
+}
+const districtsOf = (found: readonly Match[]): Match[] =>
+  found.filter(({ entry }) => entry.isDistrict).sort((a, b) => b.entry.schools - a.entry.schools);
+
+/** The same in the order of an answer: a text that says no school or level asks for a district. */
+function inOrder(name: string, found: readonly Match[]): Match[] {
+  const said = readAs(name);
+  if (!said.district && !said.schools && (said.levels !== '' || said.school))
+    return bigFirst(found);
+  return [...districtsOf(found), ...found.filter(({ entry }) => !entry.isDistrict)];
+}
+
 export async function find(
   text: string,
   state: string | null,
@@ -636,7 +817,9 @@ export async function find(
 ): Promise<Finding> {
   if (text.length > TEXT_MOST) return nothing(text, true);
   const search = searchOf(state, readFile);
-  const found = await lookUp(text, search, true);
-  if (found.match !== 'none' || found.name === null) return found;
-  return (await withoutStrange(text, found.name, search)) ?? found;
+  const found = (await byZip(text, search)) ?? (await byName(text, search, true));
+  // Those of a ZIP code and of a city have an order of their own.
+  if (found.near !== null || found.city !== null) return found;
+  const { alike, name } = found;
+  return { ...found, found: [...inOrder(name ?? '', alikeOf(found)), ...found.found.slice(alike)] };
 }
