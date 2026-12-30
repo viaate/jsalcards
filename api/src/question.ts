@@ -26,6 +26,8 @@ const MONTH = any(
   ...['aug(?:ust)?', 'sept?(?:ember)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'],
 );
 const NTH = '\\d{1,2}(?:st|nd|rd|th)?';
+/** A year that no name has: "Class of 2014" can be one's. */
+const YEAR = '20[23]\\d';
 const TOMORROW = 'tom+or+ow|tmr+w?|tmw';
 /** Only with "on" and the like: a school can be called by any of them. */
 const HOLIDAY = `(?:on|for|over|after|until) ${any(
@@ -39,8 +41,11 @@ const DAY = any(
   `(?:for )?(?:this|next|coming) (?:morning|afternoon|evening|week|winter|${WEEKDAY}|${SHORT_DAY})`,
   `(?:(?:on|for|this|next|until|till) )?${WEEKDAY}(?: morning)?`,
   `on ${SHORT_DAY}`,
-  `(?:(?:on|for) )?(?:${SHORT_DAY} )?${MONTH} ${NTH}(?: 20\\d\\d)?`,
+  `(?:(?:on|for) )?(?:${SHORT_DAY} )?${any(`${MONTH} ${NTH}`, `${NTH} (?:of )?${MONTH}`)}(?: ${YEAR})?`,
+  `(?:(?:on|for|in) )?(?:${MONTH} |winter )?${YEAR}`,
   `(?:(?:on|for) )?\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?`,
+  // "2026-12-30".
+  `(?:(?:on|for) )?${any(`${YEAR} \\d{1,2} \\d{1,2}`, `\\d{1,2} \\d{1,2} ${YEAR}`)}`,
   `on ${THE_NTH}`,
   '(?:all|for the|the (?:whole|entire|rest of the)) (?:day|week)',
   'right now|now|currently|yet|again|in the morning',
@@ -52,10 +57,14 @@ const SNOW_DAY = 'snow ?days?';
 const LENGTH =
   '(?:\\d{1,3}|an?|one|two|three)(?: and a half)? ?(?:hours?|hrs?|min(?:ute)?s?)(?: and a half)?';
 const HOURS = `${LENGTH} (?:delay|late(?: (?:start|opening))?)`;
+/** "Winter weather closing": no name ends in any of them. */
+const CAUSE = '(?:snow|winter|storm|weather|related|inclement|severe|emergency)';
+const CLOSURE = '(?:closings?|closures?|cancell?ations?|delays?)';
+const NOW = '(?:live|latest|current)';
 /** What can happen to a school's day, as a thing: "a delay", "no school". */
 const EVENT = any(
   SNOW_DAY,
-  '(?:(?:schools?|weather) )?(?:closings?|closures?|cancell?ations?|delays?)',
+  `${maybe(NOW)}(?:schools? )?(?:${CAUSE} )*${CLOSURE}`,
   'delayed (?:start|opening)|late start|early (?:dismissal|release)',
   HOURS,
   'no (?:school|class|classes)',
@@ -103,9 +112,10 @@ const CHANCES = `(?:(?:snow ?day|no school|closings?|closures?|cancell?ation|del
   'chances?|odds|probability|likelihood|percent(?:age)?|calculator|predict(?:ion|ions|or)|forecast|outlook',
 )}`;
 const CHANCE = `(?:school )?${CHANCES}`;
-/** "School closing status": never "status" alone. */
-const NEWS =
-  '(?:(?:school|snow ?day|closings?|closures?|closed|delays?|weather) )+(?:status|updates?|news|alerts?|info|reports?|lists?)';
+const TOLD =
+  '(?:status|updates?|news|alerts?|info(?:rmation)?|reports?|lists?|announcements?|notices?|schedule)';
+/** "School closing status", "live updates": never "news" alone. */
+const NEWS = `(?:(?:school|snow ?day|closed|${CLOSURE}|${CAUSE}|${NOW}) )+${TOLD}`;
 /** What a chance is of: "a snow day", "school being closed", "going to school". */
 const WHICH = any(
   `${maybe('(?:a|an|any|there being|there is|there will be|(?:us |them )?(?:having|getting))')}${maybe('(?:a|an|any)')}${EVENT}`,
@@ -118,6 +128,8 @@ const WHAT = any(
   '(?:is|are) there',
 );
 
+/** This site, as a tool that searches says where: "site:snowlightmap.com". */
+const SITE = '(?:(?:site|https?) )?(?:www)?snowlight(?: ?map)?(?:com)?';
 /** Words that ask, before the question itself. */
 const PLEASE = `(?:(?:hey|hello|ok|okay|so|please|pls|just) )*(?:(?:can|could|would) you (?:please )?)?${any(
   ...[
@@ -138,6 +150,7 @@ const PLEASE = `(?:(?:hey|hello|ok|okay|so|please|pls|just) )*(?:(?:can|could|wo
 
 /** What can stand before a name, each a whole phrase; the longest that fits is taken. */
 const BEFORE = [
+  SITE,
   PLEASE,
   `(?:if|whether)`,
   DAYS,
@@ -150,6 +163,7 @@ const BEFORE = [
   `(?:(?:why|when) )?${AUX} ${THE}${any('schools?|class|classes', PERSON)} ${DOES}(?: ${DAYS})?(?: ${AT})?`,
   `(?:(?:why|when) )?${AUX} ${PERSON} (?:going|go|have to go|need to go) to school(?: ${DAYS})?(?: ${AT})?`,
   `${AUX} it (?:(?:be|going to be|gonna be) )?${maybe('(?:a|an)')}${EVENT}(?: ${DAYS})?(?: ${AT})?`,
+  `${AUX} it snow(?: enough)?(?: to ${any(CANCELS, STATE)})?(?: ${DAYS})?(?: ${AT})?`,
   `${maybe('(?:a|an|any)')}${EVENT}(?: ${DAYS})?(?: ${AT})?`,
   `schools? ${any(STATE, 'being closed')}(?: ${DAYS})?(?: ${AT})?`,
   `school ${DAYS}(?: ${AT})?`,
@@ -161,20 +175,21 @@ const ASKS = new RegExp(`^(?:(?:(?:what|why|when|how|how likely) )?${AUX}|whats|
 
 /** What can stand after a name. */
 const AFTER = [
+  SITE,
   // One at a time: "Pine Hollow Middle 7/8 | tomorrow".
   DAY,
   THE_NTH,
   'or (?:not|no|nah|what)|please|pls|thanks|thank you',
   `(?:(?:by|for) )?${LENGTH}(?: (?:late|early|later|earlier|behind))?`,
-  '(?:(?:because|cuz|cause|bc) of|due to|for|with|in) (?:the |all the |this )?(?:snow|weather|ice|cold|storm)',
+  `(?:(?:because|cuz|cause|bc) of|due to|for|with|in|after|during) (?:the |all the |this )?(?:${CAUSE} )*(?:snow|weather|ice|cold|storm)`,
   '(?:(?:go|going|be|get) )?back (?:to|in|at) school',
   // "Pine Hollow IS | be closed".
   `(?!(?:schools? )?is be )${ASKED}${DOES}`,
   `(?:schools? )?${ADVERB}(?:(?:be|been|being|get|getting) )?${ADVERB}${any(HAVE, CANCELS, STATE)}`,
-  `(?:(?:be|going|being|go) )?${LOOSE}`,
+  `(?:(?:be|going|being|go|doing) )?${LOOSE}`,
   `(?:(?:${AUX} )?there ${BE})?${maybe('(?:a|an|any)')}${EVENT}`,
   `(?:${AUX} )?there (?:be )?(?:school|class|classes)`,
-  `(?:${WHAT} ${THE})?${any(CHANCE, NEWS, 'status')}(?: ${OF})?(?: for)?`,
+  `(?:${WHAT} ${THE})?${any(CHANCE, NEWS, 'status')}(?: ${any(OF, WHICH)})?(?: for)?`,
 ].map((each) => new RegExp(` (?:${each})$`, 'u'));
 /** After "Pine Hollow | students | have school": whose day it is. A name can end so too. */
 const WHOSE = new RegExp(` ${PEOPLE}$`, 'u');
@@ -187,7 +202,7 @@ const BETWEEN = new RegExp(
     HAVE,
     CANCELS,
     `${THE}${CHANCES}`,
-    '(?:school )?(?:closings?|closures?|delays?)',
+    `${maybe(NOW)}(?:school )?(?:${CAUSE} )*${CLOSURE}(?: ${TOLD})?`,
     SNOW_DAY,
     'no school',
   )}(?: ${DAYS})?|(?:today|tonight|${TOMORROW}|on ${WEEKDAY}))(?: ${AT})?(?= )`,
@@ -203,13 +218,14 @@ const NAMES_START = new RegExp(
 );
 /** Phrases that a name could end with. "School" is kept too: "Pine Hollow School closing". */
 const NAMES_END = new RegExp(
-  `^(?:(?:${WEEKDAY}|early .*|(?:remote|virtual|online) .*|days? off|for .*|.*/.*|(?:clos|delay)\\S* school)|(?!(?:clos|cancel|delay[es]|to[dn]|${TOMORROW})).\\S*)$`,
+  `^(?:(?:${WEEKDAY}|early .*|(?:remote|virtual|online) .*|days? off|for .*|.*/.*|(?:clos|delay)\\S* school)|(?!(?:clos|cancel|delay[es]|to[dn]|${TOMORROW}|${YEAR})).\\S*)$`,
   'u',
 );
 /** After "will" in a question about a name: "Will Pine Hollow be closed", and not Will Wrenwood. */
 const WILL_ASKS =
   /^(?:schools? )?(?:(?:not|still|actually|really|also|even|probably|likely) )*(?:be|get|have|close|open|cancel|delay|dismiss|let|release|start|shut)\b/u;
-const CLOSINGS = /^school (?:closings?|closures?|cancell?ations?|delays?)$/u;
+/** "School closings", "school closing status". */
+const CLOSINGS = new RegExp(`^school ${any(`(?:${CAUSE} )*${CLOSURE}(?: ${TOLD})?`, TOLD)}$`, 'u');
 /** What is asked for after a name, and not what it does: "snow day chance", "closings". */
 const THING = new RegExp(`^(?:an? |any )?${any(CHANCE, NEWS, EVENT, 'status')}(?= |$)`, 'u');
 const LEVEL = / (?:high|middle|elementary|elem|primary|intermediate|junior|senior)$/u;
@@ -239,7 +255,8 @@ const SMALL = new Set(
     'cancellations delays delayed delaying shut shuts shutting off late starts started starting ' +
     'dismiss dismissed dismissal release released snowing snowday icy weather inclement holidays ' +
     'today tonight chances odds percent percentage probability likelihood prediction predictor ' +
-    'forecast calculator status update updates alert alerts report reports'
+    'forecast calculator status update updates alert alerts report reports announcement ' +
+    'announcements notice notices notification schedule calendar latest currently official website'
   ).split(' '),
 );
 /** Words of a question that names have too: next to the name, a school that has them goes first. */
@@ -248,25 +265,34 @@ const LOUD = new Set(
     'u r i hi hello you im he its why word check due will so okay time think tell too open delay down out early start back still snow ice cold ' +
     'storm winter break holiday day days tomorrow chance news info remote virtual online session person ' +
     'year class classes school schools kid kids student students child children teachers staff my our ' +
-    'his heard like just next last all whole hour hours work'
+    'his heard like just next last all whole hour hours work information emergency ' +
+    'usa asap fr'
   ).split(' '),
 );
-const isAsking = (word: string): boolean => SMALL.has(word) || LOUD.has(word);
+export const isSmall = (word: string): boolean => SMALL.has(word);
+const isAsking = (word: string): boolean => isSmall(word) || LOUD.has(word);
 const A_DAY = new RegExp(`^${WEEKDAY}$`, 'u');
-/** How many of some words, from the first on, can be a name's own, as an initial or "7/8" can. */
-function ownIn(words: readonly { readonly text: string }[]): number {
-  const n = words.findIndex(
-    ({ text }) => !(LOUD.has(text) || /^(?:[^a]|.*\/.*)$/u.test(text) || A_DAY.test(text)),
-  );
-  return n < 0 ? words.length : n;
+/** Words that names have between two others, and never at an end: "Word of Quenby". */
+const LINK = /^(?:of|for|and|the|a|in|not|about)$/u;
+/**
+ * How many of some words, from the first on, can be a name's own, as an initial or "7/8" can: the
+ * most and the fewest. "Word of | Quenby" and "Quenby | for all", but not "of | Quenby".
+ */
+function ownIn(words: readonly { readonly text: string }[]): Set<number> {
+  const own: number[] = [];
+  for (const [n, { text }] of words.entries()) {
+    if (LOUD.has(text) || /^(?:[^a]|.*\/.*)$/u.test(text) || A_DAY.test(text)) own.push(n + 1);
+    else if (!LINK.test(text)) break;
+  }
+  return new Set(own.length === 0 ? [] : [own.at(-1)!, own[0]!]);
 }
 /** That something was asked of a school, and not just anything: one word that is left names one. */
 const ABOUT =
-  /\b(?:clos(?:e|ed|es|ing|ings|ures?)|cancel\w*|delay\w*|open\w*|shut\w*|dismiss\w*|snow ?days?|weather|remote|virtual|(?:have|has|having|any|no) (?:school|class|classes))\b/u;
+  /\b(?:clos(?:e|ed|es|ing|ings|ures?)|cancel\w*|delay\w*|open\w*|shut\w*|dismiss\w*|snow ?days?|weather|remote|virtual|snowlight\w*|(?:have|has|having|any|no) (?:school|class|classes))\b/u;
 /** How often what is left is read again. */
 const PASSES = 4;
 
-interface Word {
+export interface Word {
   readonly text: string;
   /** Which word of the text it is, and its letters there. */
   readonly n: number;
@@ -419,11 +445,13 @@ export interface Readings {
    * the last of them is the shortest. Empty where that is no name ("how does this work").
    */
   readonly least: readonly Reading[];
+  /** The words of the shortest of them. */
+  readonly kept: readonly Word[];
   /** It ends in "school closings", which are a district's as well as a school's. */
   readonly things: boolean;
 }
 
-const NOBODY: Readings = { names: [], least: [], things: false };
+const NOBODY: Readings = { names: [], least: [], kept: [], things: false };
 
 /** Things and not what a school does: "snow day chance", and not "Pine Hollow closing". */
 const EVENTS = `${any(CHANCE, SNOW_DAY, HOURS, 'delays?|cancell?ations?|early dismissal')}(?= |$)`;
@@ -446,7 +474,7 @@ export function readings(text: string): Readings {
   // One word is a name, whatever it means.
   if (words.length < 2) {
     const names = [{ name: text, first: null, last: null, subject: null }];
-    return { names, least: names, things: false };
+    return { names, least: names, kept: words, things: false };
   }
   /** Some of its words as they are written, with a comma where others were between them. */
   const say = (some: readonly Word[], without = 0): string => {
@@ -517,11 +545,13 @@ export function readings(text: string): Readings {
   if (gap !== null) names.push({ name: say(left), first: null, last: null, subject });
   // "Yo is Pine Hollow Open Doors closed".
   const isOpen = gap !== null && lineOf(words.slice(gap.from, gap.to)) === 'open';
-  const least = [
-    ...(isOpen ? leastOf(words, words.slice(at, end), say, isNobody) : []),
-    ...leastOf(words, left, say, isNobody),
-  ];
-  return { names: names.flatMap(inMississippi), least: least.flatMap(inMississippi), things };
+  const { least, kept } = leastOf(words, left, say, isNobody);
+  if (isOpen) least.unshift(...leastOf(words, words.slice(at, end), say, isNobody).least);
+  return {
+    names: names.flatMap(inMississippi),
+    least: least.flatMap(inMississippi),
+    ...{ kept, things },
+  };
 }
 
 /** "Schools closed in Two Rivers MS": a middle school after a name, and the state after a town. */
@@ -566,7 +596,7 @@ function leastOf(
   some: readonly Word[],
   say: (some: readonly Word[], without?: number) => string,
   isNobody: (some: readonly Word[], of: Subject) => boolean,
-): Reading[] {
+): { least: Reading[]; kept: readonly Word[] } {
   let from = 0;
   let to = some.length;
   for (let pass = 0; pass < PASSES; pass++) {
@@ -584,7 +614,7 @@ function leastOf(
   if (from < to && ahead?.n === start!.n - 1 && /^(?:a|the)$/u.test(ahead.text)) from--;
   const kept = some.slice(from, to);
   const [first, last] = [kept[0], kept.at(-1)];
-  if (first === undefined || last === undefined) return [];
+  if (first === undefined || last === undefined) return { least: [], kept };
   const isIn = new Set(kept);
   const asked = words.filter((word) => !isIn.has(word));
   const [head, tail] = [asked.filter(({ n }) => n < first.n), asked.filter(({ n }) => n > first.n)];
@@ -593,7 +623,8 @@ function leastOf(
   // One word left of a sentence is no name ("how does this work"), but where a school is asked for.
   const isName =
     asked.length === 0 || last.text === 'school' || ABOUT.test(`${lineOf(head)} | ${lineOf(tail)}`);
-  if (named.length < (isName ? 1 : 2) || (asked.length > 0 && isNobody(kept, subject))) return [];
+  if (named.length < (isName ? 1 : 2) || (asked.length > 0 && isNobody(kept, subject)))
+    return { least: [], kept };
 
   const least: Reading[] = [];
   const add = (name: readonly Word[], pairs: Partial<Reading> = {}, without = 0): void => {
@@ -601,17 +632,15 @@ function leastOf(
   };
   // The words next to the name that names have too go first: "Open | Meadow".
   const after = tail.filter(({ n }) => n > last.n);
-  const before = ownIn([...head].reverse());
+  for (const n of ownIn([...head].reverse())) {
+    const [one, two] = [head.at(-n), n > 1 ? head.at(1 - n) : first];
+    add([...head.slice(-n), ...kept], { first: [one!.text, two!.text] });
+  }
   // A name ends with its "School": "Pine Hollow | Day School | will".
   const end = after.findIndex(({ text }) => SCHOOL.test(text)) + 1;
-  const behind = Math.min(ownIn(after), end || Infinity);
-  for (const n of new Set([before, Math.min(before, 1)])) {
-    const [one, two] = [head.at(-n), n > 1 ? head.at(1 - n) : first];
-    if (n > 0) add([...head.slice(-n), ...kept], { first: [one!.text, two!.text] });
-  }
-  for (const n of new Set([behind, Math.min(behind, 1)])) {
+  for (const n of ownIn(after.slice(0, end || undefined))) {
     const [one, two] = [n > 1 ? after[n - 2] : last, after[n - 1]];
-    if (n > 0) add([...kept, ...after.slice(0, n)], { last: [one!.text, two!.text] });
+    add([...kept, ...after.slice(0, n)], { last: [one!.text, two!.text] });
   }
   add(kept, {}, subject === 'day' && tail.length > 0 ? extraIn(kept) : 0);
   // "Pine Hollow High Two Rivers | school tomorrow".
@@ -619,7 +648,7 @@ function leastOf(
   const isTwice = SAYS_SCHOOL.test(` ${lineOf(rest)}`);
   if (last.text === 'school' && (isTwice || stateNamed(rest.at(-1)?.text ?? '') !== null))
     add(rest);
-  return least;
+  return { least, kept };
 }
 
 /**

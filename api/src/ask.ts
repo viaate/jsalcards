@@ -395,12 +395,15 @@ async function orNull<T>(reading: Promise<T>): Promise<T | null> {
   }
 }
 
-function nothingFound(text: string | null, state: string | null): string {
+function nothingFound(text: string | null, state: string | null, isCut: boolean): string {
   const where = state === null ? '' : ` in ${NAME_OF.get(state) ?? state}`;
   if (state !== null && isOutside(state))
     return `Snowlight has no schools${where} yet, so it can't say.`;
   if (text === null)
     return 'Which school or district do you mean? Ask again with its name, city and state.';
+  // There may be one: only not every way to read so much was looked up.
+  if (isCut)
+    return "That is too much to look up at once, so Snowlight can't say. Ask again with just the school's name, city and state.";
   return `Snowlight found no school or district called "${text}"${where}, so it can't say if it is closed. Check the spelling, or give the full name with the city and state.`;
 }
 
@@ -410,14 +413,21 @@ function whole(
   placed: Placed,
   matches: Answered[],
 ): string {
-  const { match, alike } = placed.finding;
-  if (match === 'none') return nothingFound(text, state);
+  const { match, alike, strange, isCut } = placed.finding;
+  if (match === 'none') return nothingFound(text, state, isCut);
   const says = matches.map(({ answer }) => answer);
   if (match === 'one') return says[0]!;
-  if (match === 'close')
+  if (match === 'close') {
+    // It can be a place or a name that the site does not have.
+    const unsure =
+      strange.length === 0
+        ? ''
+        : ` Snowlight doesn't know "${strange.join('" or "')}", so this may not be the one you mean.`;
+    const none = `No school or district is called just "${text}".${unsure}`;
     return alike === 1
-      ? `No school or district is called just "${text}". The closest is: ${says[0]!}`
-      : `No school or district is called just "${text}". ${alike} are close: ${placesText(matches, alike)}. Which one do you mean?`;
+      ? `${none} The closest is: ${says[0]!}`
+      : `${none} ${alike} are close: ${placesText(matches, alike)}. Which one do you mean?`;
+  }
   const head = `${alike} fit "${text}" equally well. `;
   if (alike <= SENTENCES) return `${head}${says.join(' ')}`;
   // Campuses of one school in one town: its place tells none of them from the others.

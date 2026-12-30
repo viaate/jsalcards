@@ -642,6 +642,20 @@ describe('finding an id', () => {
     assert.deepEqual(await find('schoolsupper'), [[], [], false]);
   });
 
+  it('takes half a word as a start before it does without it', async () => {
+    const at = ms('2027-02-05T12:30:00Z');
+    const who = await world.asker(at);
+    const schools = async (name: string) => {
+      const { body } = await ask(who, `find?name=${encodeURIComponent(name)}&state=mi`, at);
+      return [body.districts.length, body.schools.map((each: any) => each.name)];
+    };
+    assert.deepEqual(await schools('Two Rivers Midd'), [0, ['Two Rivers Middle']]);
+    assert.deepEqual(await schools('Quiet Lake zorp'), [
+      1,
+      ['Quiet Lake Elementary', 'Quiet Lake High'],
+    ]);
+  });
+
   it('never tells a status, and asks the site alone', async () => {
     const at = ms('2027-02-05T13:00:00Z');
     const who = await world.asker(at);

@@ -94,6 +94,10 @@ describe('the old fields', () => {
     assert.equal(body.results.length, 8);
     assert.equal(body.match, 'none');
     assert.equal((await told('q=Creekside+B+Elem&state=mi')).results.length, 8);
+    // Before those that have only its other words: no name has "Midd".
+    const { match, results } = await told('q=Two+Rivers+Midd&state=mi');
+    assert.deepEqual([match, results[0].name], ['close', 'Two Rivers Middle']);
+    assert.ok(results.length > 1);
   });
 });
 
@@ -186,7 +190,13 @@ describe('the finder', () => {
 
   it('reads no part of a text that is too long: its town could be the part left out', async () => {
     const long = `${'pine '.repeat(25)}hollow high school`;
-    assert.equal((await told(`q=${encodeURIComponent(long)}`)).match, 'none');
+    const { match, answer } = await told(`q=${encodeURIComponent(long)}`);
+    assert.equal(match, 'none');
+    // There may be one: it was not looked up.
+    assert.equal(
+      answer,
+      "That is too much to look up at once, so Snowlight can't say. Ask again with just the school's name, city and state.",
+    );
     const cut = await told(`q=${encodeURIComponent(`${'x'.repeat(119)}\u{1f600}`)}`);
     assert.equal(cut.query, 'x'.repeat(119));
   });
@@ -202,6 +212,23 @@ describe('the finder', () => {
       slip.answer,
       /^No school or district is called just "Pine Holow High School"\. The closest is: Pine Hollow High School in Pine Hollow, MI /,
     );
+  });
+
+  it('names the nearest where a word is no name’s, and is not sure where that can be a place', async () => {
+    const slang = await told('q=is+pine+hollow+high+school+closed+tomorrow+lmai');
+    assert.deepEqual([slang.match, slang.matches[0].id], ['close', HIGH]);
+    assert.match(
+      slang.answer,
+      /^No school or district is called just "pine hollow high school, lmai"\. The closest is: Pine Hollow High School in Pine Hollow, MI has no closing/,
+    );
+    const place = await told('q=is+pine+hollow+high+school+zorptown+closed+tomorrow');
+    assert.deepEqual([place.match, place.matches[0].id], ['close', HIGH]);
+    assert.match(
+      place.answer,
+      /^No school or district is called just "pine hollow high school zorptown"\. Snowlight doesn't know "zorptown", so this may not be the one you mean\. The closest is: Pine Hollow High School in Pine Hollow, MI /,
+    );
+    const both = await told('q=creekside+zorp+lmai');
+    assert.match(both.answer, / Snowlight doesn't know "zorp" or "lmai", so .* 9 are close: /);
   });
 
   it('gives no school for a name that is none, never another level or town', async () => {

@@ -10,6 +10,7 @@
  *     #MI                                                  the state of the lines after it
  *     <school or district>                                 a line each, LINE's fields between tabs
  *   d<letter>.bin   every word a name or a place has that starts with <letter>, for a word mistyped
+ *                   and for one that is no name's
  *     #7                                                   how long the words after it are
  *     <word> <how many names have it>
  *   all.bin         the first line of the others alone: it says that the folder is there
@@ -147,7 +148,7 @@ export function packFind(
   for (const word of placesOf) if (!words.has(word)) words.set(word, 0);
   const spelled = [...words]
     .flatMap(([name, count]) => saidFor(name).map((word) => [word, count] as const))
-    .filter(([word]) => word.length > 3 && /^[a-z]+$/u.test(word))
+    .filter(([word]) => /^[a-z]{2,}$/u.test(word))
     .sort((a, b) => a[0].length - b[0].length);
   const longest = new Map<string, number>();
   for (const [word, count] of spelled) {
@@ -186,7 +187,9 @@ export function keysFor(said: Said, must: readonly string[]): { keys: string[]; 
 
 /**
  * Hands `each` every line filed under `key` that has all of `must` in it, whole and with its state.
- * A common word has over a thousand lines and a request 10 ms, so few are taken apart (entryOf).
+ * A common word has over a thousand lines and a request 10 ms: it goes from one line that has the
+ * longest of those words to the next, and few lines are taken apart (entryOf).
+ * How many letters it went through.
  */
 export function linesUnder(
   text: string,
@@ -194,30 +197,35 @@ export function linesUnder(
   state: string | null,
   must: readonly string[],
   each: (line: string, state: string) => void,
-): void {
-  const head = `\n@${key}\n`;
-  const at = text.indexOf(head);
-  if (at < 0) return;
-  let from = at + head.length;
-  const next = text.indexOf('\n@', from - 1);
+): number {
+  const title = `\n@${key}\n`;
+  const at = text.indexOf(title);
+  if (at < 0) return text.length;
+  const next = text.indexOf('\n@', at + 1);
   const end = next < 0 ? text.length : next + 1;
-  let inState = '';
-  while (from < end) {
-    const to = text.indexOf('\n', from);
-    if (text.charCodeAt(from) === 0x23) {
-      inState = text.slice(from + 1, to);
-      if (state !== null && inState !== state) {
-        // Its lines are of another state: on to the next one's.
-        const other = text.indexOf('\n#', to);
-        from = other < 0 || other >= end ? end : other + 1;
-        continue;
-      }
-    } else {
-      const line = text.slice(from, to);
-      if (must.every((word) => line.includes(word))) each(line, inState);
+  const own = text.slice(at + title.length - 1, end);
+  // Every line here has the key.
+  const [rare, ...others] = must.filter((word) => word !== key).sort((a, b) => b.length - a.length);
+  /** Where the next line starts that can have them all. */
+  const after = (from: number): number => {
+    const found = rare === undefined ? from : own.indexOf(rare, from);
+    return found < 0 ? own.length : own.lastIndexOf('\n', found) + 1;
+  };
+  let from = after(1);
+  for (let head = 0; head >= 0 && from < own.length;) {
+    const other = own.indexOf('\n#', head + 1);
+    const inState = own.slice(head + 2, own.indexOf('\n', head + 1));
+    const to = other < 0 ? own.length : other + 1;
+    if (from === head + 1) from = after(from + inState.length + 2);
+    if (state !== null && inState !== state) from = Math.max(from, to);
+    while (from < to) {
+      const line = own.slice(from, own.indexOf('\n', from));
+      if (others.every((word) => line.includes(word))) each(line, inState);
+      from = after(from + line.length + 1);
     }
-    from = to + 1;
+    head = other;
   }
+  return end;
 }
 
 /** Hands `each` every word of a file of letters that is `length` long, and how many names have it. */

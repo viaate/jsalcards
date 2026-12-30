@@ -5,9 +5,10 @@
  * school filed there with the rule the map's search shares (web/src/search/said.ts).
  *
  * The question around a name is taken off first (question.ts). Then it asks for one file a word, and
- * only where nothing fits for a few more: two words as one, then one letter mistyped. It never picks
- * among several that fit alike: they are all given, and `match` says so. A school whose name has
- * another word than was said is `close`, not found, but for one listed by its campus (part.ts).
+ * only where nothing fits for a few more: two words as one, then one letter mistyped, then without
+ * the words at its ends that no name has. It never picks among several that fit alike: they are all
+ * given, and `match` says so. A school whose name has another word than was said is `close`, not
+ * found, but for one listed by its campus (part.ts).
  */
 import {
   bucketOf,
@@ -31,13 +32,14 @@ import {
   readSaid,
   reread,
   saysDistrict,
+  stateNamed,
   unsaidIn,
   type Said,
 } from '../../web/src/search/said.ts';
 import { oneEdit } from '../../web/src/search/one-edit.ts';
 import { tokenize } from '../../web/src/search/normalize.ts';
 import { onlyPartUnsaid, wholeOf } from './part.ts';
-import { readings, type Reading } from './question.ts';
+import { isSmall, readings, type Reading, type Word } from './question.ts';
 
 /** One of the finder's files as text, or null where the site has none. */
 export type ReadFile = (name: string) => Promise<string | null>;
@@ -50,6 +52,16 @@ const WORDS_MOST = 12;
 const REREAD_MOST = 8;
 /** The most words that all the readings of one question have together: the rest are left out. */
 const READINGS_MOST = 28;
+/**
+ * The most work that one text may be, counted in letters of the files that are gone through, a
+ * million of which are about 1 ms: a name that is looked at takes as long as so many of them, and one
+ * that is weighed. The shortest way to read a text is looked up whatever is left.
+ */
+const WORK_MOST = 5_000_000;
+const LOOK = 800;
+const WEIGHING = 4500;
+/** The most files that are read for one text. */
+const FILES_MOST = 26;
 /**
  * How many names with a word that was not said are weighed, which can only be close: a text of common
  * words alone ("County Public Schools") has thousands. And how many once one that fits is found.
@@ -66,10 +78,18 @@ const MISTYPED_LEAST = 5;
 const TRIES = 5;
 /** The same where every word is one that names have: a slip is less likely then. */
 const TRIES_KNOWN = 2;
+/** How many words at the two ends of a text may be left out, as nothing in the directory has them. */
+const STRANGE_MOST = 2;
+/** "New York", "J H": the most words that say a state or a level. */
+const KIND_WORDS = 3;
+/** Shorter words are in the files of letters only since they tell which words are none. */
+const LETTERS_LEAST = 4;
 /** What a word of a name that was not said costs (said.ts COST.extra). */
 const HALF = 10;
 const ENDS_SD = /[\s,]+S\.?D\.?\s*$/iu;
 const ENDS_SCHOOL = /\bschool$/iu;
+/** A place is next: "closed tomorrow in | Quenby". */
+const AT_PLACE = /(?:^|\s)(?:in|at|near|around|of|from)\s*$/iu;
 /** "Oak Glen High, Valley Center": the comma ends the name, and its "High" is a level. */
 const HIGH_ENDS = new RegExp(`\\bhigh\\s*,(?=\\s*(?:${[...HIGH_NAMES].join('|')})\\b)`, 'giu');
 
@@ -94,22 +114,70 @@ export interface Finding {
   readonly alike: number;
   /** The name in the text, without the question around it; null where it asks and names nobody. */
   readonly name: string | null;
+  /** none: it was not looked up in every way it can be read, so there may be one. */
+  readonly isCut: boolean;
+  /** close: the words it was found without, as no name and no town has them. */
+  readonly without: readonly string[];
+  /** Those of them that stand beside the name, where more of it or its place would. */
+  readonly strange: readonly string[];
 }
 
-const nothing = (name: string | null): Finding => ({ match: 'none', found: [], alike: 0, name });
+const nothing = (name: string | null, isCut = false): Finding => ({
+  ...{ match: 'none', found: [], alike: 0 },
+  ...{ name, isCut, without: [], strange: [] },
+});
+
+/** One text being looked up. */
+interface Search {
+  readonly state: string | null;
+  /** A file, asked for once however many words are in it; null too where it is one too many. */
+  readonly read: ReadFile;
+  /** What is left of WORK_MOST and FILES_MOST. */
+  work: number;
+  files: number;
+  /** Something was left out, as it was too much. */
+  isCut: boolean;
+}
+
+function searchOf(state: string | null, readFile: ReadFile): Search {
+  const had = new Map<string, Promise<string | null>>();
+  const search: Search = {
+    ...{ state, work: WORK_MOST, files: FILES_MOST, isCut: false },
+    read: (name) => {
+      const known = had.get(name);
+      if (known !== undefined) return known;
+      if (search.files === 0) {
+        search.isCut = true;
+        return Promise.resolve(null);
+      }
+      search.files--;
+      const file = readFile(name);
+      had.set(name, file);
+      return file;
+    },
+  };
+  return search;
+}
+
+/** How a text is weighed. */
+interface Way {
+  /** What it costs that it was read another way than it was said. */
+  readonly more: number;
+  /** Whatever it costs. */
+  readonly always?: boolean;
+}
 
 /** Everything filed under the text's words that it can name, best first. */
 async function weigh(
   said: Said,
-  state: string | null,
-  read: ReadFile,
-  more: number,
+  search: Search,
+  { more, always = false }: Way,
   into: Map<string, Match>,
 ): Promise<void> {
   const must = mustHave(said);
   const { keys, files: names } = keysFor(said, must);
   const files = new Map(
-    await Promise.all(names.map(async (name) => [name, await read(name)] as const)),
+    await Promise.all(names.map(async (name) => [name, await search.read(name)] as const)),
   );
   const unsaid = unsaidIn(said);
   /**
@@ -119,9 +187,15 @@ async function weigh(
   const lines: Set<string>[] = [];
   let parts = 0;
   for (const key of keys) {
+    // Half of them could be `one` where all are several.
+    if (!always && search.work < 0) {
+      search.isCut = true;
+      return;
+    }
     const text = files.get(wordFile(bucketOf(key))) ?? null;
     if (text === null) continue;
-    linesUnder(text, key, state, must, (line, inState) => {
+    search.work -= linesUnder(text, key, search.state, must, (line, inState) => {
+      search.work -= LOOK;
       const tab = line.indexOf('\t');
       const core = line.slice(0, tab);
       let n = unsaid(core, line.slice(tab + 1, line.indexOf('\t', tab + 1)));
@@ -143,6 +217,7 @@ async function weigh(
     const most = best + ALIKE < n * UNSAID_LEAST ? BEHIND_MOST : CLOSE_MOST;
     for (const line of group) {
       if (n > 0 && ++weighed > most) return;
+      search.work -= WEIGHING;
       const entry = entryOf(line.slice(2), line.slice(0, 2));
       let cost = isAll(said, entry) ? 0 : costOf(said, entry);
       let part = false;
@@ -275,34 +350,53 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
   return {
     match: best >= CLOSE ? 'close' : alike === 1 ? 'one' : 'several',
     found: order,
-    alike,
-    name,
+    ...{ alike, name, isCut: false, without: [], strange: [] },
   };
 }
 
 /** What a name fits as it is said. */
-async function asSaid(name: string, state: string | null, read: ReadFile): Promise<Finding> {
+async function asSaid(name: string, search: Search, always: boolean): Promise<Finding> {
   let said = readAs(name);
   // Cut short it could lose its town, and name a school of another one.
+  if (name.length > SAID_MOST) search.isCut = true;
   if (name.length > SAID_MOST || said.core.length === 0) return nothing(name);
   const found = new Map<string, Match>();
-  await weigh(said, state, read, 0, found);
+  await weigh(said, search, { more: 0, always }, found);
   // "Mt. Lebanon SD": a school district, where South Dakota has none of that name.
   if (found.size === 0 && said.levels === '' && !said.school && ENDS_SD.test(name)) {
     said = readAs(name.replace(ENDS_SD, ' School District'));
-    await weigh(said, state, read, 0, found);
+    await weigh(said, search, { more: 0, always }, found);
   }
-  return found.size === 0 ? nothing(name) : sorted(name, said, state, [...found.values()]);
+  return found.size === 0 ? nothing(name) : sorted(name, said, search.state, [...found.values()]);
+}
+
+/**
+ * Whether a name or a town in the directory has a word, by the files of letters. True where they
+ * don't say: of a number, a state, or a file that was one too many.
+ */
+async function isKnown(word: string, search: Search): Promise<boolean> {
+  const key = keyOf(word);
+  if (!/^[a-z]{2,}$/u.test(key) || stateNamed(word) !== null) return true;
+  const text = (await search.read(lettersFile(key))) ?? '';
+  if (text === '' && search.files === 0) return true;
+  // Not one short word is in it: the site's files are older than this code, for some minutes.
+  if (key.length < LETTERS_LEAST && !/^#[23]\n/u.test(text)) return true;
+  return text.includes(`\n${key} `) || text.includes(`\n${key}s `);
 }
 
 /** What a name that fits nothing can be with two of its words as one, or one letter mistyped. */
-async function withSlip(name: string, state: string | null, read: ReadFile): Promise<Finding> {
+async function withSlip(name: string, search: Search): Promise<Finding> {
   const said = readAs(name);
   if (name.length > SAID_MOST || said.core.length === 0 || said.core.length > REREAD_MOST)
     return nothing(name);
   const found = new Map<string, Match>();
-  const pairs = said.core.slice(1).map((word, n) => reread(said, n, said.core[n]! + word, true));
-  await Promise.all(pairs.map((pair) => weigh(pair, state, read, 2, found)));
+  await Promise.all(
+    said.core.slice(1).map(async (word, n) => {
+      const joined = said.core[n]! + word;
+      if (await isKnown(joined, search))
+        await weigh(reread(said, n, joined, true), search, { more: 2 }, found);
+    }),
+  );
   if (found.size === 0) {
     const inState = (at: number): boolean => said.states.some((s) => s.from <= at && at < s.to);
     const words = said.core
@@ -312,7 +406,7 @@ async function withSlip(name: string, state: string | null, read: ReadFile): Pro
       )
       .slice(0, MISTYPED_WORDS);
     const spelled = await Promise.all(
-      words.map(async ({ word, at }) => ({ at, ...(await spelledLike(word, read)) })),
+      words.map(async ({ word, at }) => ({ at, ...(await spelledLike(word, search.read)) })),
     );
     // A word no name has is the one mistyped; only where all are known may it be any of them.
     for (const known of [false, true]) {
@@ -321,11 +415,11 @@ async function withSlip(name: string, state: string | null, read: ReadFile): Pro
         .flatMap(({ at, like }) =>
           like.slice(0, known ? TRIES_KNOWN : TRIES).map((word) => reread(said, at, word)),
         );
-      await Promise.all(tries.map((again) => weigh(again, state, read, TYPO, found)));
+      await Promise.all(tries.map((again) => weigh(again, search, { more: TYPO }, found)));
       if (found.size > 0) break;
     }
   }
-  return found.size === 0 ? nothing(name) : sorted(name, said, state, [...found.values()]);
+  return found.size === 0 ? nothing(name) : sorted(name, said, search.state, [...found.values()]);
 }
 
 /** Whether a school found has the words side by side that the question could have as well. */
@@ -371,23 +465,92 @@ function ofTown(finding: Finding, { name, subject }: Reading, state: string | nu
   return isSure ? meant : nothing(null);
 }
 
-export async function find(
-  text: string,
-  state: string | null,
-  readFile: ReadFile,
-): Promise<Finding> {
-  if (text.length > TEXT_MOST) return nothing(text);
+/** Whether a word says a level, a kind of school or a state: "high", "j h", "academy", "MI". */
+function isKind(words: string): boolean {
+  const said = readAs(words);
+  const isCommon = keysFor(said, []).keys.every((key) => key.startsWith('='));
+  return (
+    stateNamed(words) !== null ||
+    mustHave(said).length === 0 ||
+    (isCommon && !said.core.includes('saint'))
+  );
+}
+
+/** Whether no name and no town has one of some words. */
+async function isStrange(words: readonly string[], at: number, search: Search): Promise<boolean> {
+  // "Mc Quenby" is one word, and an abbreviation can be some.
+  const before = /^(?:mc|o)$/u.exec(words[at - 1] ?? '')?.[0] ?? '';
+  const { core } = readAs(before + words[at]!);
+  const known = await Promise.all(core.map((word) => isKnown(word, search)));
+  return known.every((is) => !is) && core.length > 0;
+}
+
+/**
+ * The words at the two ends of a name that nothing in the directory has: those before the rest and
+ * those after it, or before its state. "Zorp High" is not High: what a kind is said of is the name.
+ */
+async function strangeIn(kept: readonly Word[], search: Search): Promise<[Word[], Word[]]> {
+  const words = kept.map(({ text }) => text);
+  const saysKind = (from: number, to: number): boolean => isKind(words.slice(from, to).join(' '));
+  let end = words.length;
+  for (let n = KIND_WORDS; n > 0; n--)
+    if (end === words.length && stateNamed(words.slice(-n).join(' ')) !== null) end -= n;
+  let [from, to] = [0, end];
+  const isLeft = (): boolean => from + end - to < STRANGE_MOST && to - from > 1;
+  while (isLeft() && (await isStrange(words, to - 1, search))) to--;
+  // "Lmai is ..." is no intermediate school.
+  const isNamed = (at: number): boolean =>
+    !isSmall(words[at + 1]!) &&
+    [1, 2, KIND_WORDS].some((n) => at + n < to && saysKind(at + 1, at + 1 + n));
+  while (isLeft() && !isNamed(from) && (await isStrange(words, from, search))) from++;
+  return [kept.slice(0, from), kept.slice(to, end)];
+}
+
+/** Whether a word that was left out of a text stands beside the name, or where a place is said. */
+function isBeside(left: string, { from, to }: Word): boolean {
+  const { kept } = readings(left);
+  const [first, last] = [kept[0], kept.at(-1)];
+  if (first === undefined || last === undefined) return false;
+  const between = to <= first.from ? left.slice(to, first.from) : left.slice(last.to, from);
+  return !/[\p{L}\p{N}]/u.test(between) || AT_PLACE.test(left.slice(0, from));
+}
+
+/**
+ * What a text that fits nothing comes close to without the words at its ends that nothing in the
+ * directory has: slang, a slip, a place the site has no school in. It is never sure, and says which
+ * of them stands where a place would. Null where that is nothing either.
+ */
+async function withoutStrange(text: string, name: string, search: Search): Promise<Finding | null> {
+  const [first, last] = await strangeIn(readings(text).kept, search);
+  let asks: Finding | null = null;
+  // One of both can be a slip in the name.
+  const isBoth = first.length > 0 && last.length > 0;
+  for (const without of [[...first, ...last], ...(isBoth ? [last, first] : [])]) {
+    if (without.length === 0) break;
+    // Every other word keeps its place.
+    let left = text;
+    for (const { from, to } of without)
+      left = left.slice(0, from) + ' '.repeat(to - from) + left.slice(to);
+    const found = await lookUp(left, search, false);
+    if (found.match === 'none') {
+      if (found.name === null) asks = found;
+      continue;
+    }
+    const strange = without.filter((word) => isBeside(left, word));
+    const said = (words: readonly Word[]) => words.map(({ from, to }) => text.slice(from, to));
+    return { ...found, match: 'close', name, without: said(without), strange: said(strange) };
+  }
+  return asks;
+}
+
+/**
+ * What a text names, read with and without the question around it. `always`: its shortest reading is
+ * looked up whatever is left. Without that, "none is called so" could be untrue.
+ */
+async function lookUp(text: string, search: Search, always: boolean): Promise<Finding> {
   const { names, least, things } = readings(text);
   if (names.length === 0) return nothing(null);
-  // A file two words are in is asked for once.
-  const had = new Map<string, Promise<string | null>>();
-  const read: ReadFile = (name) => {
-    let file = had.get(name);
-    if (file === undefined) had.set(name, (file = readFile(name)));
-    return file;
-  };
   const lengthOf = (name: string): number => readAs(name).core.length;
-  // The shortest reading is always looked up: without it, "none is called so" could be untrue.
   const last = least.at(-1);
   let words = last === undefined ? 0 : lengthOf(last.name);
   const tried = new Set<string>();
@@ -400,11 +563,14 @@ export async function find(
       if (tried.has(name)) continue;
       tried.add(name);
       const length = lengthOf(name);
-      if (length > WORDS_MOST || (name !== last?.name && (words += length) > READINGS_MOST))
+      const isLast = name === last?.name;
+      if (length > WORDS_MOST || (!isLast && (words += length) > READINGS_MOST)) {
+        search.isCut = true;
         continue;
-      const fit = await asSaid(name, state, read);
+      }
+      const fit = await asSaid(name, search, always && isLast);
       if (fit.match === 'none' || !hasBeside(fit, reading)) continue;
-      const finding: Finding = fits === null ? ofTown(fit, reading, state) : fit;
+      const finding: Finding = fits === null ? ofTown(fit, reading, search.state) : fit;
       if (finding.match === 'none') return finding;
       if (finding.match === 'close') {
         close ??= finding;
@@ -422,5 +588,20 @@ export async function find(
   };
   const found = (await firstOf(names)) ?? (await firstOf(least));
   if (found !== null) return found;
-  return last === undefined ? nothing(null) : withSlip(last.name, state, read);
+  if (last === undefined) return nothing(null);
+  // What is left out from here on is only other ways to spell it.
+  const { isCut } = search;
+  return { ...(await withSlip(last.name, search)), isCut };
+}
+
+export async function find(
+  text: string,
+  state: string | null,
+  readFile: ReadFile,
+): Promise<Finding> {
+  if (text.length > TEXT_MOST) return nothing(text, true);
+  const search = searchOf(state, readFile);
+  const found = await lookUp(text, search, true);
+  if (found.match !== 'none' || found.name === null) return found;
+  return (await withoutStrange(text, found.name, search)) ?? found;
 }

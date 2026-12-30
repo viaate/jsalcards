@@ -176,6 +176,40 @@ X tmrw closed or nah
 anyone know if X is closed tomorrow
 should i expect X to be closed tomorrow
 yo is X closed lol
+is X doing remote learning tomorrow
+will it snow enough to close X tomorrow
+when do kids go back to X after the storm
+X closed December 30 2026
+X closed 2026-12-30
+X snow day December 30, 2026
+X closed 30 december 2026
+X closed December 2026
+X closed or open tomorrow December 30
+X closure probability
+X closure status site:snowlightmap.com
+X closings and delays
+X delayed opening today
+X emergency closing today
+X school closing information
+X school closing status 12/30/2026
+X snow day calculator
+X snow day forecast Wednesday December 30
+X snow day prediction 2026
+X weather closure announcement
+X winter weather closing December 2026
+"X" weather closing tomorrow
+Will X be closed tomorrow due to snow?
+check if X is closed today December 30 2026
+current status X closed today
+https://snowlightmap.com X
+latest school closings X
+live school closings X
+probability of X closing Dec 30
+site:snowlightmap.com X
+snow day probability X December 30 2026
+snowlight X
+snowlight map X snow day
+snowlightmap.com X
 `
   .trim()
   .split('\n');
@@ -216,6 +250,11 @@ describe('a question', () => {
       'wrenwood high snow day chance tomorrow two rivers mi',
       'will wrenwood high have school tomorrow in two rivers mi',
       'is wrenwood high in two rivers closed tomorrow',
+      // As tools search.
+      'Wrenwood High School (Two Rivers, MI) school closing status 12/30/2026',
+      '"Wrenwood High School" "Two Rivers, MI" closed',
+      'Wrenwood High School latest closing news Two Rivers MI',
+      'Wrenwood High School snow closure Two Rivers MI',
     ])
       assert.deepEqual(await told(text), ['one', 'Wrenwood High School, Two Rivers'], text);
     assert.deepEqual(await told('is oak glen school closed tomorrow quenby mi'), [
@@ -272,6 +311,100 @@ describe('a question', () => {
       'Wrenwood High School, Two Rivers, Michigan?';
     assert.ok(polite.length > 120 && polite.length <= TEXT_MOST);
     assert.equal((await told(polite))[0], 'one');
+  });
+});
+
+describe('a word that no name and no town has', () => {
+  const HIGH = 'Wrenwood High School, Two Rivers';
+  it('hides no school: it is close, and never sure', async () => {
+    for (const text of [
+      'is wrenwood high closed tomorrow lmai',
+      'lmai is wrenwood high closed tomorrow',
+      'wrenwood high school two rivers mi closed tomorrow frfr lmai',
+      'is wrenwod high closed tomorrow lmai',
+      'creekside academy south campus lmai',
+    ]) {
+      const south = 'Creekside Academy - South Campus, Two Rivers';
+      assert.deepEqual(await told(text), ['close', text.startsWith('c') ? south : HIGH], text);
+    }
+    const { without, strange } = await ask('is wrenwood high closed tomorrow LMAI');
+    assert.deepEqual([without, strange], [['LMAI'], []]);
+  });
+
+  it('is told apart where a place would be, as it can be one', async () => {
+    for (const text of [
+      'wrenwood high zorptown',
+      'is wrenwood high zorptown mi closed tomorrow',
+      'is wrenwood high closed tomorrow in zorptown',
+      'zorptown wrenwood high closed',
+    ]) {
+      const { match, found, strange } = await ask(text);
+      assert.deepEqual([match, found[0]?.entry.name], ['close', 'Wrenwood High School'], text);
+      assert.deepEqual(strange, ['zorptown'], text);
+    }
+  });
+
+  it('is one of two at most, and only at the ends', async () => {
+    assert.equal((await ask('wrenwood high lmai zorptown')).match, 'close');
+    for (const text of ['wrenwood high lmai zorptown frfr', 'wrenwood lmai pine hollow high'])
+      assert.equal((await ask(text)).match, 'none', text);
+  });
+
+  it('is no word that another name or a town has', async () => {
+    for (const text of [
+      'wrenwood high glen',
+      'wrenwood high quenby',
+      'is wrenwood high quenby closed tomorrow',
+      // Short ones are known too.
+      'wrenwood high is',
+    ])
+      assert.notEqual((await ask(text)).match, 'close', text);
+    // Nor is the rest a name where all of it is a kind of school, a state or a town.
+    for (const text of [
+      'zorp high school',
+      'zorp academy mi',
+      'zorp high two rivers mi',
+      'zorp mi',
+    ])
+      assert.equal((await ask(text)).match, 'none', text);
+  });
+});
+
+describe('the work of one text', () => {
+  const COMMON = 'Quenby Wrenwood Hollow Rivers Meadow Bellmoor Fork Larkfell'.split(' ');
+  /** Every four of eight words, in ten towns: as common as words can be. */
+  const many: Row[] = [];
+  for (let bits = 0; bits < 256; bits++) {
+    const name = COMMON.filter((_, n) => (bits >> n) & 1);
+    if (name.length === 4)
+      for (let n = 0; n < 40; n++)
+        many.push([`${name.join(' ')} School`, `Town ${'abcdefgh'[n % 8]!}${n}`, 'MI']);
+  }
+  const by = finderOf([...many, ['Zorn Hill School', 'Two Rivers', 'MI']], []);
+
+  it('has an end, and what was not looked up is not said to be nowhere', async () => {
+    const words = COMMON.map((word) => word.toLowerCase());
+    const long = `is ${words.join(' ')} open ${words.reverse().join(' ')} hill closed`;
+    const { match, isCut } = await by(long, null);
+    assert.deepEqual([match, isCut], ['none', true]);
+    // It is of this text alone.
+    assert.deepEqual(await told('is zorn hill closed tomorrow', null, by), [
+      'one',
+      'Zorn Hill School, Two Rivers',
+    ]);
+    const none = await by('is zorn hollow closed tomorrow', null);
+    assert.deepEqual([none.match, none.isCut], ['none', false]);
+  });
+
+  it('is a number of files at most', async () => {
+    const words = Array.from(
+      { length: 40 },
+      (_, n) => `zo${'abcdefgh'[n % 8]!}${'rnplst'[n % 6]!}`,
+    );
+    asked = 0;
+    const { match, isCut } = await ask(`is ${words.join(' ')} closed`);
+    assert.deepEqual([match, isCut], ['none', true]);
+    assert.ok(asked <= 26, String(asked));
   });
 });
 
@@ -341,6 +474,15 @@ describe('a question about a town', () => {
     // The school by its name, and not the town.
     for (const text of ['is fern hollow closed tomorrow', 'snow day chance fern hollow school'])
       assert.deepEqual(await ofPlaces(text), ['one', 'Fern Hollow School, Fern Hollow'], text);
+  });
+
+  it('leaves a district its name before news of its closings', async () => {
+    for (const news of ['closings', 'closing status', 'delay notice', 'status december 30 2026'])
+      assert.deepEqual(
+        await ofPlaces(`tarn public school district school ${news}`),
+        ['one', 'Tarn Public School District, null'],
+        news,
+      );
   });
 
   it('is not sure of a district where another town is called so', async () => {
@@ -473,6 +615,34 @@ describe('the name in a question', () => {
       'one',
       'Friday Hollow High School, Pine Hollow',
     ]);
+  });
+
+  it('has small words between its own, and is never what is left without them', async () => {
+    const by = finderOf(
+      [
+        ['Word of Quenby School', 'Quenby', 'MI'],
+        ['Quenby School', 'Pine Hollow', 'OH'],
+        ['Kids of Wrenwood', 'Two Rivers', 'MI'],
+        ['Wrenwood', 'Quenby', 'OH'],
+        ['Meadow for All', 'Quenby', 'MI'],
+        ['Meadow', 'Two Rivers', 'OH'],
+      ],
+      [],
+    );
+    for (const name of ['Word of Quenby School', 'Kids of Wrenwood', 'Meadow for All'])
+      for (const form of [
+        'yo is X closed tmrw',
+        'are my kids off if X closes',
+        'X inclement weather',
+      ])
+        assert.deepEqual(
+          (await told(form.replace('X', name.toLowerCase()), null, by))[1]?.split(',')[0],
+          name,
+          form,
+        );
+    // "Of" alone beside a name is the question's.
+    const other = await told('yo any word of closings at quenby school ohio', null, by);
+    assert.deepEqual(other, ['one', 'Quenby School, Pine Hollow']);
   });
 
   it('can own what is asked for', async () => {
