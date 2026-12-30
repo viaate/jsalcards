@@ -679,9 +679,11 @@ test.describe('the open site', () => {
     expect(new Set([...been, list])).toEqual(
       new Set([list, `${site}${DISTRICT}`, `${site}${EAST}`]),
     );
+    // The privacy policy, at a link by id: it becomes a part of that school's page, as at its own address.
     await page.goto(`${site}/?school=201164001574&privacy`);
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/?privacy');
+    await expect(page).toHaveURL(`${site}${EAST}?privacy`, { timeout: 60_000 });
+    await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`);
     await context.close();
   });
 
