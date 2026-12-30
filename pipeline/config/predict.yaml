@@ -673,7 +673,7 @@ cold_start:
 # done by hand under this winter's watch (strength, or by_hand for one state), up only by a new
 # plan. Nothing learns them.
 cold_morning:
-  serve: "off"                      # on | off. Keep the quotes
+  serve: "on"                       # on | off. Keep the quotes
   first: 0.562                      # cold that comes about once a winter, with an advisory out
   common: 0.01                      # cold that comes often_from times a winter or more
   often_from: 8

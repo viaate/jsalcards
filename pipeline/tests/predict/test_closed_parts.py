@@ -24,7 +24,7 @@ ROWS: Final = {
     "The class levels' own learning": "on",
     "The check of the levels of Dec 22": "on",
     "Where an extreme cold warning day starts": "on",
-    "A very cold morning with no cold warning out": "off",
+    "A very cold morning with no cold warning out": "on",
     "Each district's own part": "shadow",
     "Each district's own history": "on",
     "A state's own level, for the first alert day of a storm": "on",
