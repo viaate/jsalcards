@@ -151,7 +151,10 @@ describe('the finder', () => {
     const asked = 'q=what+is+the+chance+of+school+closing+tomorrow+at+oak+glen+school';
     const both = await told(asked);
     assert.deepEqual([both.match, both.match_count], ['several', 2]);
-    assert.match(both.answer, /^2 fit "oak glen school" equally well\. /);
+    assert.match(
+      both.answer,
+      /^2 fit "oak glen school" equally well\. Which one do you mean\? Oak /,
+    );
     assert.match(both.answer, /Oak Glen School in Sunny Valley, CA has no closing/);
     assert.match(both.answer, /The Oak Glen School - Quenby Campus in Quenby, MI has no closing/);
     const { match, matches } = await told(`${asked}+quenby+mi`);
@@ -256,9 +259,15 @@ describe('the answer', () => {
     const at = (read: string) => told('q=pine+hollow+high', rows, PINE, DAYS, [AT, read, MADE]);
     assert.equal((await at('2027-01-12T10:33:00Z')).matches[0].status.code, 'closed');
     const { status, chance, answer } = (await at('2027-01-12T10:31:00Z')).matches[0];
-    assert.deepEqual([status.code, status.updated_at], ['no_report', null]);
+    assert.deepEqual(
+      [status.code, status.updated_at, status.updated_text, status.other_days],
+      ['no_report', null, null, []],
+    );
     assert.deepEqual([chance.available, chance.reason], [false, 'not_read']);
-    assert.match(answer, /could not be checked for closings/);
+    assert.match(
+      answer,
+      /MI could not be checked for closings right now \(as of \d:\d\d AM Eastern time on Tue, Jan 12\)\. The snow day chance can't be given right now\.$/,
+    );
   });
 
   it('has the chance in numbers, and one sentence of it all', async () => {
@@ -268,18 +277,26 @@ describe('the answer', () => {
     assert.deepEqual([chance.percent, chance.for_date], [2, '2027-01-13']);
     assert.match(chance.updated_at, /^2027-01-12T\d\d:\d\d:00-05:00$/);
     assert.match(status.updated_at, stamp);
+    assert.match(status.updated_text, /^\d:\d\d AM Eastern time on Tue, Jan 12$/);
     assert.deepEqual(
-      { ...status, updated_at: null },
+      { ...status, updated_at: null, updated_text: null },
       {
         code: 'none_posted',
         for_date: '2027-01-12',
         updated_at: null,
+        updated_text: null,
         posted_at: null,
         reason: null,
         delay_minutes: null,
         time: null,
-        other_days: [],
-        text: 'No closing or delay posted for Tue, Jan 12',
+        other_days: [
+          {
+            code: 'none_posted',
+            for_date: '2027-01-13',
+            text: 'No closing or delay posted so far for Wed, Jan 13',
+          },
+        ],
+        text: 'No closing or delay posted so far for Tue, Jan 12',
       },
     );
     assert.equal(body.answer, answer);
@@ -298,13 +315,82 @@ describe('the answer', () => {
       reason: null,
       next_available_date: null,
       next_for_date: null,
-      text: 'Chance of no school on Tue, Jan 12: 43%',
+      text: 'Snow day chance for Tue, Jan 12: 43%, and for Wed, Jan 13: 2%',
     });
     assert.equal(
       matches[0].answer,
-      'Pine Hollow High School in Pine Hollow, MI has no closing or delay posted for Tue, Jan 12 ' +
-        '(as of 4:58 AM on Tue, Jan 12, local time). Chance of no school on Tue, Jan 12: 43%.',
+      'Pine Hollow High School in Pine Hollow, MI has no closing or delay posted so far for ' +
+        'Tue, Jan 12 or Wed, Jan 13 (as of 4:58 AM Eastern time on Tue, Jan 12). ' +
+        'Snow day chance for Tue, Jan 12: 43%, and for Wed, Jan 13: 2%.',
     );
+    // The forecast of tomorrow is not always there yet.
+    const today = { '2699990': { zone: MICHIGAN, days: [[0.43, 0.2], null] as never } };
+    const alone = (await told('q=pine+hollow+high&state=mi', {}, today, DAYS, early)).matches[0];
+    assert.equal(alone.chance.text, 'Snow day chance for Tue, Jan 12: 43%');
+  });
+
+  it('names the clock it tells the time by', async () => {
+    const central = {
+      '2199990': {
+        zone: 'America/Chicago',
+        days: [
+          [0.43, 0.2],
+          [0.02, 0.1],
+        ] as never,
+      },
+    };
+    const said = async (chances: Parameters<typeof forecast>[2]): Promise<string> =>
+      (await told('q=two+zones+high&state=ky', {}, chances)).matches[0].status.updated_text;
+    minute = 0;
+    assert.equal(await said(central), '6:00 AM Central time on Tue, Jan 12');
+    // Its own zone is in the forecast. Without that it is its state's, an hour off its own clock.
+    assert.equal(await said({}), '7:02 AM Eastern time on Tue, Jan 12');
+  });
+
+  it('says first what is posted, whatever day that is, then the day with nothing', async () => {
+    const closed = { '2027-01-13': [{ id: HIGH, status: 0 as const }] };
+    const noon = ['2027-01-12T17:02:00Z', '2027-01-12T17:00:41Z', '2027-01-12T16:40:00Z'] as const;
+    const tomorrow = (await told('q=pine+hollow+high&state=mi', closed, PINE, DAYS, noon))
+      .matches[0];
+    // The map's day is still today.
+    assert.deepEqual(
+      [tomorrow.status.code, tomorrow.status.for_date, tomorrow.status.other_days[0].code],
+      ['none_posted', '2027-01-12', 'closed'],
+    );
+    assert.match(
+      tomorrow.answer,
+      /, MI is closed on Wed, Jan 13 \(as of [^)]+\)\. No closing or delay posted so far for Tue, Jan 12\. The snow day chance is not given now, as a closing or other change is posted\. /,
+    );
+    const evening = [
+      '2027-01-12T22:00:00Z',
+      '2027-01-12T21:58:41Z',
+      '2027-01-12T21:40:00Z',
+    ] as const;
+    const over = { '2027-01-12': [{ id: HIGH, status: 0 as const }] };
+    const today = (await told('q=pine+hollow+high&state=mi', over, PINE, DAYS, evening)).matches[0];
+    assert.match(
+      today.answer,
+      /, MI is closed on Tue, Jan 12 \(as of [^)]+\)\. No closing or delay posted so far for Wed, Jan 13\. Snow day chance for Wed, Jan 13: 2%\.$/,
+    );
+  });
+
+  it('says nothing of a day that the reading could not know', async () => {
+    // Read before midnight, asked after it: that reading had no Wednesday.
+    const night = ['2027-01-12T05:02:00Z', '2027-01-12T04:58:41Z', '2027-01-12T04:40:00Z'] as const;
+    minute = 0;
+    const { status, answer } = (await told('q=pine+hollow+high&state=mi', {}, PINE, DAYS, night))
+      .matches[0];
+    assert.deepEqual([status.for_date, status.other_days], ['2027-01-12', []]);
+    assert.doesNotMatch(answer.split('Snow day chance')[0], /Jan 13/);
+  });
+
+  it('tells when an early dismissal is', async () => {
+    const early = [{ id: HIGH, status: 3 as const, clock: 690 }];
+    const { status, answer } = (await told('q=pine+hollow+high&state=mi', { '2027-01-12': early }))
+      .matches[0];
+    assert.deepEqual([status.code, status.time], ['early_dismissal', '11:30']);
+    assert.equal(status.text, 'Early dismissal at 11:30 AM for Tue, Jan 12');
+    assert.match(answer, /, MI lets out early on Tue, Jan 12, at 11:30 AM \(as of/);
   });
 
   it('is never a chance of 0% or 100%', async () => {
@@ -344,6 +430,7 @@ describe('the answer', () => {
     assert.deepEqual(status.other_days, [
       { code: 'closed', for_date: '2027-01-13', text: 'Closed for Wed, Jan 13' },
     ]);
+    assert.equal(status.text, 'Delayed start by 120 minutes for Tue, Jan 12');
     assert.deepEqual(
       [chance.available, chance.percent, chance.reason, chance.next_available_date],
       [false, null, 'closing_posted', '2027-01-13'],
@@ -351,7 +438,7 @@ describe('the answer', () => {
     assert.equal(chance.next_for_date, '2027-01-14');
     assert.match(
       answer,
-      /^Pine Hollow High School in Pine Hollow, MI has a delayed start on Tue, Jan 12, by 120 minutes \(as of .+\)\. Also posted: Closed for Wed, Jan 13\. No chance now, as a closing or delay is posted\. The next one is for Thu, Jan 14 and shows on Wed, Jan 13\.$/,
+      /^Pine Hollow High School in Pine Hollow, MI has a delayed start on Tue, Jan 12, by 120 minutes \(as of .+\)\. Also posted: Closed for Wed, Jan 13\. The snow day chance is not given now, as a closing or other change is posted\. The next one is for Thu, Jan 14 and shows on Wed, Jan 13\.$/,
     );
   });
 
@@ -387,11 +474,29 @@ describe('the answer', () => {
     ] as const;
     const off = { '2699990': { zone: MICHIGAN, days: [[0.2, 0.1], null] as never } };
     const days = ['2027-01-15', '2027-01-16'];
-    const { matches } = await told('q=pine+hollow+high&state=mi', {}, off, days, friday);
-    assert.deepEqual(
-      [matches[0].chance.reason, matches[0].chance.next_available_date],
-      ['weekend', '2027-01-17'],
-    );
+    // Closed that Friday or not: it is the weekend why Saturday has none.
+    for (const posted of [[], [{ id: HIGH, status: 0 as const }]]) {
+      const rows = { '2027-01-15': posted };
+      const { matches } = await told('q=pine+hollow+high&state=mi', rows, off, days, friday);
+      assert.deepEqual(
+        [matches[0].chance.reason, matches[0].chance.next_available_date],
+        ['weekend', '2027-01-17'],
+      );
+      // Never "no chance", which is read as 0%.
+      assert.match(
+        matches[0].chance.text,
+        /^The snow day chance is not given now, as the next day is not a school day\. The next one is for Mon, Jan 18 and shows on Sun, Jan 17$/,
+      );
+    }
+  });
+
+  it('never promises a next chance for a day that is there', async () => {
+    // Closed today, and tomorrow's chance should be in the forecast by now and is not.
+    const off = { '2699990': { zone: MICHIGAN, days: [[0.43, 0.2], null] as never } };
+    const rows = { '2027-01-12': [{ id: HIGH, status: 0 as const }] };
+    const { chance } = (await told('q=pine+hollow+high&state=mi', rows, off)).matches[0];
+    assert.deepEqual([chance.available, chance.next_available_date], [false, null]);
+    assert.doesNotMatch(chance.text, /shows on/);
   });
 
   it('says when most of a district is closed, and when only some of it is', async () => {
@@ -405,10 +510,22 @@ describe('the answer', () => {
     const most = (await told(district, { '2027-01-12': all.slice(0, 10) }, off)).matches[0];
     assert.equal(most.status.code, 'closed');
     // Ten of twelve are closed that day: a chance for it would speak against that.
-    assert.equal(most.chance.reason, 'closing_posted');
+    assert.equal(most.chance.available, false);
     // Two of its schools are not closed: the sentence never says that all of it is.
-    assert.match(most.answer, /\(MI\) has 10 of 12 schools closed on Tue, Jan 12 \(as of/);
-    assert.equal(most.status.text, '10 of 12 schools closed for Tue, Jan 12');
+    assert.match(
+      most.answer,
+      /\(MI\) has 10 of 12 schools closed on Tue, Jan 12 \(as of [^)]+\)\. Nothing posted so far for the other 2\. /,
+    );
+    assert.equal(
+      most.status.text,
+      '10 of 12 schools closed for Tue, Jan 12. Nothing posted so far for the other 2',
+    );
+    // Tomorrow's is given where the forecast has it, as when all twelve are closed.
+    for (const count of [10, 12]) {
+      const { chance } = (await told(district, { '2027-01-12': all.slice(0, count) }, PINE))
+        .matches[0];
+      assert.deepEqual([chance.percent, chance.for_date], [2, '2027-01-13'], String(count));
+    }
     const some = (await told(district, { '2027-01-12': all.slice(0, 3) }, off)).matches[0];
     assert.equal(some.status.code, 'some_schools');
     assert.deepEqual([some.chance.percent, some.chance.for_date], [43, '2027-01-12']);
@@ -418,8 +535,12 @@ describe('the answer', () => {
       .matches[0];
     assert.match(
       both.answer,
-      /has 3 of 12 schools closed and 2 of 12 with a delayed start on Tue, Jan 12 \(/,
+      /has 3 of 12 schools closed and 2 of 12 with a delayed start on Tue, Jan 12 \([^)]+\)\. Nothing posted so far for the other 7\./,
     );
+    const mixed = all.map((row, n) => (n < 6 ? row : { ...row, status: 2 as const }));
+    const none = (await told(district, { '2027-01-12': mixed }, off)).matches[0];
+    assert.match(none.answer, /has 6 of 12 schools closed and 6 of 12 with a remote day on/);
+    assert.doesNotMatch(none.answer, /for the other/);
     const whole = (await told(district, { '2027-01-12': all }, off)).matches[0];
     assert.match(whole.answer, /\(MI\) is closed on Tue/);
   });
@@ -457,6 +578,24 @@ describe('what is not known', () => {
     world.host.odd.clear();
     assert.equal(matches[0].status.code, 'closed');
     assert.deepEqual([matches[0].chance.reason, matches[0].chance.percent], ['not_read', null]);
+  });
+
+  it('is not kept by anybody, and what is known is', async () => {
+    // A day of its own each: nothing that was kept before is young enough.
+    const kept = async (question: string, day: number): Promise<string | null> => {
+      const at = (time: string): string => `2027-01-${day}T12:${time}Z`;
+      world.host.forecast = forecast(at('00:00'), [`2027-01-${day}`, `2027-01-${day + 1}`], PINE);
+      if (world.host.closings !== 500) world.host.closings = closings(at('01:00'), {});
+      return (await search(question, at('02:00'))).headers.get('Cache-Control');
+    };
+    assert.equal(await kept(said, 18), 'public, max-age=60');
+    // Of many of a name only the first ones' parts of the forecast are read, and that is no fault.
+    assert.equal(await kept('q=creekside+elementary', 19), 'public, max-age=60');
+    world.host.odd.set(partAddress('2699990'), 500);
+    assert.equal(await kept(said, 20), 'no-store');
+    world.host.odd.clear();
+    world.host.closings = 500;
+    assert.equal(await kept(said, 21), 'no-store');
   });
 
   it('is said at once when the files of words are out of reach, with the old fields', async () => {
@@ -520,7 +659,10 @@ describe('another build of the site', () => {
 
 describe('the door', () => {
   it('is open to any origin and keeps an answer for a minute', async () => {
-    const r = await search('q=pine+hollow+high&state=mi');
+    const at = (time: string): string => `2027-01-25T12:${time}Z`;
+    world.host.closings = closings(at('01:00'), {});
+    world.host.forecast = forecast(at('00:00'), ['2027-01-25', '2027-01-26'], PINE);
+    const r = await search('q=pine+hollow+high&state=mi', at('02:00'));
     assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
     assert.equal(r.headers.get('Cache-Control'), 'public, max-age=60');
   });

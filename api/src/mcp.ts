@@ -113,6 +113,7 @@ const TOOLS = [
           status: object({
             ...posted,
             updated_at: orNull('string', 'When the closings were last read'),
+            updated_text: orNull('string'),
             posted_at: orNull('string'),
             reason: orNull('string'),
             delay_minutes: orNull('number'),
@@ -121,7 +122,7 @@ const TOOLS = [
           }),
           chance: object({
             available: { type: 'boolean' },
-            percent: orNull('number', 'Chance of no school that day'),
+            percent: orNull('number', 'Snow day chance of that day'),
             for_date: orNull('string'),
             updated_at: orNull('string'),
             reason: orNull('string', 'Why there is no chance now'),

@@ -34,6 +34,12 @@ export const LOW_CHANCE = 5;
 /** A piece of the answer: words, or words that link to a page. */
 export type Piece = string | { readonly text: string; readonly href: string };
 
+/**
+ * The most districts and schools the answer names one by one. Three with the longest names, posted
+ * for both days of a break, take the front page over its size (e2e/shell.spec.ts, the longest day).
+ */
+export const NAMED_UNITS_MOST = 2;
+
 /** One district or school with something posted, where the few there are are all named. */
 export interface NamedUnit {
   readonly status: StatusKey;

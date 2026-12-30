@@ -411,14 +411,14 @@ describe('the answer', () => {
     assert.deepEqual([no.match, no.match_count, no.matches.length], ['several', 3, 3]);
     assert.match(
       no.answer,
-      /^New York City \(its 3 public school districts together\) has no closing or delay posted for Tue, Jan 12 .* Chance of no school on Tue, Jan 12: 42% in New York City Geographic District # 2, its largest\.$/,
+      /^New York City \(its 3 public school districts together\) has no closing or delay posted so far for Tue, Jan 12 .* Snow day chance for Tue, Jan 12: 42%, and for Wed, Jan 13: 42% in New York City Geographic District # 2, its largest\.$/,
     );
     const some = await answer(ASKED, city.slice(1));
     assert.match(some.answer, /^New York City \(.*\) has 9 of 10 schools closed on Tue, Jan 12/);
     assert.doesNotMatch(some.answer, /is closed/);
     // Another district's closings are not the city's: its schools stand between them.
     const others = await answer(ASKED, [`${SMALL}00000`]);
-    assert.match(others.answer, /has no closing or delay posted/);
+    assert.match(others.answer, /has no closing or delay posted so far for Tue, Jan 12 or/);
     const every = await answer(ASKED, city);
     assert.match(every.answer, /^New York City \(.*\) is closed on Tue, Jan 12/);
   });

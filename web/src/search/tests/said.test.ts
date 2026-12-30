@@ -256,12 +256,15 @@ describe('the finder’s files', () => {
         expect(entry).toMatchObject({
           ...{ id: '2699990', isDistrict: true, name: 'Pine Hollow Area Schools', town: null },
           ...{ state: 'MI', grades: null, districtPosition: 0, first: 0, schools: 3 },
+          // Pine Hollow is in its name already.
+          towns: '2 river',
         });
     });
     linesUnder(files.get(wordFile(bucketOf('wood'))) ?? '', 'wood', null, [], (line, state) => {
       expect(entryOf(line, state)).toMatchObject({
         ...{ id: '269999000002', isDistrict: false, position: 1, town: 'Two Rivers' },
         ...{ grades: '9–12', low: 9, high: 12, districtPosition: 0, first: 1, schools: 1 },
+        towns: '',
       });
     });
   });

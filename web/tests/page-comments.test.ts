@@ -3,6 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import indexHtml from '../index.html?raw';
+import { ANSWER_MARK } from '../tools/front-answer.ts';
 import { leanLines } from '../tools/lean-lines.ts';
 import {
   dropComments,
@@ -14,11 +15,13 @@ import {
 
 /** The map's built page without what is there for its readers alone (tools/page-comments.ts). */
 describe('the page without its comments', () => {
-  it('drops every explaining comment of index.html and keeps its markers', () => {
+  it('drops every comment of index.html but those a later step puts something in place of', () => {
     const out = dropComments(indexHtml);
-    const markers = indexHtml.match(/<!-- [\w-]+(?::[\w-]+)* -->/gu) ?? [];
-    expect(markers).toContain('<!-- geo:still:start -->');
-    expect(out.match(/<!--[\s\S]*?-->/gu) ?? []).toEqual(markers);
+    // Around a part of the page: for the scripts that read index.html itself.
+    expect(indexHtml).toContain('<!-- geo:still:start -->');
+    const filled = indexHtml.match(/<!-- [\w-]+ -->/gu) ?? [];
+    expect(filled).toContain(ANSWER_MARK);
+    expect(out.match(/<!--[\s\S]*?-->/gu) ?? []).toEqual(filled);
     expect(out.length).toBeLessThan(indexHtml.length);
   });
 
@@ -125,14 +128,21 @@ describe('the body and the style with nothing in them that says nothing', () => 
     const lean = leanBody(page);
     expect(lean.length).toBeLessThan(page.length);
     expect(lean.slice(0, lean.indexOf('<body'))).toBe(page.slice(0, page.indexOf('<body')));
-    const parsed = (html: string): string =>
-      new DOMParser().parseFromString(html, 'text/html').documentElement.outerHTML;
+    // But for the spaces at a paragraph's edges, which nothing shows.
+    const parsed = (html: string): string => {
+      const { documentElement: root } = new DOMParser().parseFromString(html, 'text/html');
+      for (const p of root.querySelectorAll('p')) p.innerHTML = p.innerHTML.trim();
+      return root.outerHTML;
+    };
     expect(parsed(lean)).toBe(parsed(page));
   });
 
   it('keeps a value that needs its quotes, a shape that closes itself, and a script as it is', () => {
     const at = (html: string): string => leanBody(`<body>${html}</body>`);
     expect(at('<p class="a b" id="c" >x</p>')).toBe('<body><p class="a b" id=c>x</p></body>');
+    expect(at('<p> x <a href="/">y</a > </p> <p>z</p>')).toBe(
+      '<body><p>x <a href=/>y</a></p> <p>z</p></body>',
+    );
     expect(at('<use href="#still-land"/>')).toBe('<body><use href=#still-land /></body>');
     const script = '<script>var a = \'<p class="b">\';</script>';
     expect(at(script)).toBe(`<body>${script}</body>`);

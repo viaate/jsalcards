@@ -13,7 +13,7 @@ import type { StatusKey } from '../copy.ts';
 import type { AnswerChance, AnswerDay, AnswerInput, NamedUnit } from '../copy-answer.ts';
 import type { ClosingsFile, DirectoryStamp, LocalDate } from '../types/generated';
 import { STATUS_KEYS } from '../copy.ts';
-import { LOW_CHANCE } from '../copy-answer.ts';
+import { LOW_CHANCE, NAMED_UNITS_MOST } from '../copy-answer.ts';
 import { decodedDay } from './closings.ts';
 import { localDay, nextDay } from './map-day.ts';
 import { isSchoolDay, nextChance } from './school-calendar.ts';
@@ -26,9 +26,6 @@ const HOUR_MS = 3_600_000;
 export const ANSWER_FRESH_MS = 90 * 60_000;
 /** A stamp more than this ahead of now is a clock gone wrong (school-day.ts PREDICTIONS_AHEAD_MS). */
 const AHEAD_MS = 15 * 60_000;
-
-/** The most districts and schools the answer names one by one. */
-export const NAMED_UNITS_MOST = 3;
 
 /** Where the schools are: what of the directory the count needs. */
 export interface AnswerPlaces {

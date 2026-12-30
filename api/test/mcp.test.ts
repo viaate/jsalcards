@@ -419,17 +419,19 @@ describe('the door', () => {
     assert.equal(askerOf('203.0.113.9'), '203.0.113.0/24');
   });
 
-  it('has a most a day, for a network and for all', async () => {
+  it('has a most a day for each network, wide enough for a tool with many users', async () => {
     const { Brake, LIMITS } = await moduleOf<typeof import('../src/brake.ts')>('brake.ts');
     const brake = new Brake();
     const tooMany = (network: string, now: number) => brake.tooMany(network, now);
     const start = ms('2027-02-01T00:00:00Z');
     let at = start;
     const next = () => (at += 1_100);
+    // One every nine seconds, all day long.
+    assert.ok(LIMITS.day >= 10_000);
     for (let n = 0; n < LIMITS.day; n++) assert.equal(tooMany('a', next()), null);
     assert.ok(tooMany('a', next())! > 3_600);
-    for (let n = LIMITS.day; n < LIMITS.all; n++) assert.equal(tooMany(`b${n}`, next()), null);
-    assert.ok(tooMany('c', next())! > 60);
+    // Nobody else is shut out by it, however many ask.
+    for (let n = 0; n < 3 * LIMITS.day; n++) assert.equal(tooMany(`b${n % 9}`, next()), null);
     assert.equal(tooMany('a', start + 86_400_000), null);
   });
 });

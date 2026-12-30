@@ -11,7 +11,7 @@
 
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
-import { ASK } from './pages/slug.ts';
+import { ASK, SITE } from './pages/slug.ts';
 import type { StatusKey } from './copy.ts';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
@@ -395,13 +395,16 @@ export interface NamesPosted {
  * missing, so check with the school." Where some have one, it stands at the end of their own lines.
  */
 function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesPosted): string {
-  const of = `the ${format.schools(schools)} in ${state} whose names start with ${key.toUpperCase()}`;
+  const letters = key.toUpperCase();
+  const of = `the ${format.schools(schools)} in ${state} whose names start with ${letters}`;
+  const one =
+    schools === 1 ? `the one school in ${state} whose name starts with ${letters} has` : null;
   const on = days.map((day) => format.day(day)).join(' or ');
   const others = posted === schools ? '' : `. The other schools have nothing posted for ${on}`;
   const said =
     posted === 0
-      ? `none of ${of} has a closing, delay or remote day posted for ${on}`
-      : `${format.number(posted)} of ${of} ${posted === 1 ? 'has' : 'have'} a closing or another change posted. It is at the end of the school’s line, with its day${others}`;
+      ? `${one === null ? `none of ${of} has a` : `${one} no`} closing, delay or remote day posted for ${on}`
+      : `${one ?? `${format.number(posted)} of ${of} ${posted === 1 ? 'has' : 'have'}`} a closing or another change posted. It is at the end of the school’s line, with its day${others}`;
   return `As of ${moment(at, timeZone)}: ${said}. Some closings can be missing, so check with the school.`;
 }
 
@@ -412,9 +415,8 @@ function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesP
 export const lookupFormat = /* @__PURE__ */ deepFreeze({
   idsHeader,
   namesPosted,
-  /** The same line where the closings could not be read. */
-  namesUnread:
-    'The closings could not be read when this list was made. Each school’s page has the latest.',
+  /** The same line where the closings, or the schools' clocks (in the forecast), could not be read. */
+  namesUnread: `This list can’t say what is posted right now. The latest is on the live map: ${SITE}/`,
   /** A name list's third line, where chances are given; else it says when the next one shows. */
   namesChance: 'Each school’s page has its chance of a snow day.',
   linesAsOf,

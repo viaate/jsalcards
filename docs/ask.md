@@ -21,18 +21,25 @@ A small, fast AI model opens one page, runs no script and answers from the first
 `https://api.snowlightmap.com/ask?q=<whatever somebody types>` gives the answer as a page of a few plain sentences
 (`api/src/ask-page.ts`):
 
-- First the ready sentence (`answer`, below). Then each match with its status, day and time, its chance or when the next
-  one shows, and the link of its own page. Under `several`, which one is meant is for the person to say. Under `none`,
-  how to ask better. After that, that no closing posted does not mean open.
+- First the ready sentence (`answer`, below). Then each match with what is posted for each day, when that was read, its
+  chance or when the next one shows, and the link of its own page. Under `several`, which one is meant is for the person
+  to say. Under `none`, how to ask better. After that, that no closing posted does not mean open, wherever a day or some
+  schools of a district have nothing posted.
+- It doesn't read which day was asked for. It says both today and tomorrow, each by its date, and first the days that
+  have something posted: "closed today?" asked in the evening and "closed tomorrow?" asked at noon both get their day.
 - `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
 - `format=json` gives the very answer of `/v1/search`.
-- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state.
-- It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the same with the
-  tags gone. A plain text file would do for a program, but a reader that follows links finds none in it.
+- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state,
+  and has its name in the heading.
+- What was typed stands on the page in one place, after "You asked", without signs that turn text around or close the
+  quotes. The title is always the same: a chat shows it beside the link, as if Snowlight had said it.
+- It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the
+  same with the tags gone. A plain text file would do for a program, but a reader that follows links finds none in it.
 - No search engine keeps it (`X-Robots-Tag: noindex`). `robots.txt` there asks crawlers to stay off `/ask`, and lets in
-  what opens a page because a person asked. A copy is good for a minute. No cookie, nothing logged.
+  what opens a page because a person asked. A copy is good for a minute, and one made without the closings or the
+  forecast is not kept at all. No cookie, nothing logged.
 - Its limits are those of `/mcp` (below), counted apart. One over them gets 429 in plain words with `Retry-After`, a bit
-  slower each time.
+  slower each time, 8 seconds at most: many tools wait no longer for a page.
 - When the lists can't be read it is a 503 that says so, says nothing of any school and has the address of the list of
   schools. So does the door when the Worker is gone.
 
@@ -50,6 +57,27 @@ takes two letters or the full name, and may be left out.
 - One letter wrong is forgiven, and only when nothing else fits.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
+- A district has every town that a public school of it stands in, in the state it is listed in: "quenby county schools
+  two rivers" is that county's, before the name or after it, with or without the state. All words of the town must be
+  said. A town that is not its own rules it out, as with a school, and tells it from the others of its name. "School
+  system" is read as "school district" where nothing is found as it is said.
+  - Where two states have such a district and such a town, both are found (`several`), unless one of the towns has 30
+    times the schools of the other (`TOWN_TIMES` in `api/src/finder.ts`). The state or a ZIP code picks.
+  - The town can have a district of its own, also one that is called by more ("Two Rivers-Larkholt"): "two rivers
+    schools, quenby county" can mean either (`several`), and "quenby county schools, two rivers" is the county's.
+  - The town alone does not say the district: "pine hollow lakes schools" are not Pine Hollow's because one of them
+    stands in Pine Hollow Lakes. Nor does the name of a state: "ohio schools closed in quenby" are not Ohio County's.
+  - A school that is written out beside its district is the one that is meant, and so is one called just what was
+    said, also where its district is called the same. So does one that fits better come first, unless the text has
+    "district" or a word of the district's kind ("county", "unified").
+  - A level asks for a school ("quenby county schools two rivers high"), but "quenby county high schools" are the
+    district's.
+  - Another kind of district is another one: "quenby city schools two rivers" is not Quenby County, nor "quenby county
+    schools two rivers" the district "Quenby Unified". Florida, Nevada, South Carolina and Utah list their counties
+    without the word, so there it is (`COUNTIES_UNSAID`). "Catholic", "charter" or "magnet" is another school's, and so
+    is a number that is not the district's, unless the text says "district".
+  - "Quenby Two Rivers ISD", where each has a school in the other's town, is Two Rivers ISD: the kind stands with the
+    name. "Quenby Two Rivers schools" is both (`several`).
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
   A district of another state with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well:
   `several`. So do all districts of a name for "quenby schools" and "quenby public schools", whatever each is called.
@@ -152,8 +180,10 @@ its counties, and are found as "Orange County Schools" though the directory says
 `answer` is one sentence for the whole question. `matches` has, for each school or district, `kind`, `name`, `city`,
 `state`, `grades`, `id`, `url`, its own `answer`, and:
 
-**`status`**: `code`, `for_date`, `text`, `updated_at` (when the lists were last read), `posted_at`, `reason`,
-`delay_minutes`, `time` (when an early dismissal is), `other_days` (what is posted for other days). The codes:
+**`status`**: `code`, `for_date`, `text`, `updated_at` (when the lists were last read), `updated_text` (the same in words,
+with the name of the clock: "7:01 AM Eastern time on Tue, Jan 12"), `posted_at`, `reason`, `delay_minutes`, `time` (when
+an early dismissal is), `other_days` (the other one of today and tomorrow, also with nothing posted, and each later day
+that has something). The codes:
 
 | `code`                                           | Means                                                     |
 | ------------------------------------------------ | --------------------------------------------------------- |
@@ -163,14 +193,17 @@ its counties, and are found as "Orange County Schools" though the directory says
 | `no_report`                                      | the lists could not be read, or are over 90 minutes old   |
 
 Where not every school of a district has the same posted, the sentence and `text` say how many: "10 of 12 schools
-closed". They never say "is closed" of the whole district then, though `code` is `closed`.
+closed", and "Nothing posted so far for the other 2". They never say "is closed" of the whole district then, though
+`code` is `closed`.
 
 On a day with so many closings that their file is over 196,608 bytes (about 8,000 schools on each of two days),
 `code` is `no_report` for everybody, as in the API (docs/open-api.md, How big a storm can be).
 
-**`chance`**: `available`, `percent` (1 to 99, of no school that day), `for_date`, `updated_at`, `text`. Without a
-chance `percent` is null, `reason` says why and `next_available_date` when the next one shows, for `next_for_date`:
-`winter_break`, `summer_break`, `weekend`, `not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`.
+**`chance`**: `available`, `percent` (1 to 99, the snow day chance of that day), `for_date`, `updated_at`, `text`. Before
+7:30 AM, while today still has one, `text` has tomorrow's beside it. Without a chance `percent` is null, `reason` says
+why and `next_available_date` when the next one shows, for `next_for_date`: `winter_break`, `summer_break`, `weekend`,
+`not_a_school_day`, `closing_posted`, `not_made_yet`, `not_read`. The words say that the chance "is not given now",
+never that there is no chance: that reads as 0%.
 
 `for_date` is today, and from 3:30 PM on the school's own clock the next day, as on the map. Every time has the
 school's own offset. With several matches, only the first two parts of the forecast are read: another match says to
@@ -181,14 +214,16 @@ status and chance lines of its page, which are as old as the site's last deploy.
 schools that start with it there; they come before what was found without one of the words. A new program reads
 `matches`.
 
-Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`.
+Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`. At
+`/ask?...&format=json` the first one says how to ask there, and 429 is `too_many`, with `retry_after` in seconds.
 
 ## How old an answer can be
 
 `updated_at` always says. The lists are read about every 5 minutes, then published; the Worker keeps the closings
 and the forecast for 60 seconds, and `/v1/search` may be kept by whoever asked for 60 more. So as a rule it is some
 minutes old. If the reading stops, the last one is used until it is 90 minutes old, plus those two minutes at most;
-after that `code` is `no_report` and never `none_posted`. The forecast has the same 90 minutes. `/mcp` is never kept.
+after that `code` is `no_report` and never `none_posted`. The forecast has the same 90 minutes. An answer without one of
+the two files is never kept (`no-store`), so a fault of a minute is over with it. Nor is one of `/mcp`.
 
 ## What a question costs
 
@@ -218,6 +253,11 @@ question.
 These are from before the work below was bounded. A text is looked up by eight of its words at most, one of more than
 eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
+
+Towns of a district (Node, Dec 30, 2026, each code in its own process, in turn, six times, each name's best of 14): 1,200
+names of real schools and districts 0.16 ms before and 0.17 after in the middle, 0.82 and 0.84 at the 99th, from as many
+files; all of them together take 4% longer, and the work counted for 2,400 grew by 1%. 1,500 districts with a town of
+theirs take a fifth less time than before, 3.5 and 2.5 ms at the 99th: what fits at once is not looked for in other ways.
 
 Reading the question (measured in Node on Dec 30, 2026, the finder alone, all files in memory, 1,500 real names, before
 and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
@@ -257,17 +297,23 @@ open with `initialize`, 2025-11-25, 2025-06-18 and 2025-03-26. The answer is the
 **On:** `MCP = "on"` in `api/wrangler.toml`, push to the live branch. **Off:** `MCP = "off"`, push. The Worker deploys
 in a few minutes. Off, `/mcp` is an unknown address.
 
-**Its limits** (`LIMITS` in `api/src/brake.ts`, for `/ask` too, each counted apart): 60 requests a minute and 2,000 a day for one network, 10,000 a day for
-all. A question over the limit gets a polite "ask again in 20 seconds", which a model can read. The counts are in one
-running copy of the Worker alone, as a question never writes to the database, and Cloudflare can run several copies and
-start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. A question at `/ask` through the door can count as two
-(docs/open-door.md), so 10,000 there are 20,000 at most. If somebody
-does harm, switch it off. `/ask` has no switch: take its line out of `api/src/index.ts`.
+**Its limits** (`LIMITS` in `api/src/brake.ts`, for `/ask` too, each counted apart): 60 requests a minute and 10,000 a day
+for one network. An IPv6 network is counted by its /48, as one connection can have all of that. A question over the limit
+gets a polite "ask again in 20 seconds", which a model can read. The counts are in one running copy of the Worker alone,
+as a question never writes to the database, and Cloudflare can run several copies and start new ones. So they are a
+brake, not a wall.
 
-An IPv6 network is counted by its /48, as one connection can have all of that. Somebody with five networks can still use
-up everybody's day in one copy.
+An AI service asks for all its users from a few networks: 10,000 are close to three hours at the most a minute, or seven
+a minute all day long. If its users are refused, raise the two.
 
-An AI service asks for all its users from a few networks. If its users are refused, raise the first two.
+There is no limit for everybody together. A refused request counts toward the account's 100,000 a day like an answered
+one, so such a limit would save nothing, and a few networks could use it up for everyone else.
+
+A program stuck in a loop at `/ask` uses about 21,000 requests a day, as each refusal waits up to 8 seconds; four at a
+time use 53,000, and nine or ten all 100,000 (counted on the code itself). Through the door each can count as two
+(docs/open-door.md), so half as many do. Longer waits would allow more at a time, but a tool that gives up after some
+seconds would never read why. If somebody does harm, switch the door off: `/mcp` by its switch, `/ask` by taking its
+line out of `api/src/index.ts`.
 
 ## Where things are
 
@@ -275,7 +321,7 @@ An AI service asks for all its users from a few networks. If its users are refus
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | `web/src/search/said.ts`                                     | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`                  | under which words a name is filed, and the files                                                       |
-| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.4 MB, about 4 seconds           |
+| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.7 MB, about 4 seconds           |
 | `api/src/question.ts`                                        | takes the question off a name                                                                          |
 | `api/src/part.ts`                                            | a name without its campus or part                                                                      |
 | `web/src/search/short-names.ts`                              | the letters and short names, for the finder and `/post`                                                |
@@ -290,3 +336,5 @@ The Worker and the site deploy apart. Until the site has its new files, a search
 before and one without a state says `try_again`. Letters, New York City, ZIP codes and towns are parts of the same files,
 under the same addresses: older files answer them as before, and older code does not see the new parts. A copy of the
 Worker that has kept one of those files from before a deploy of the site goes on without them until Cloudflare ends it.
+The towns of a district are the last field of its line, and nothing else changed: older code does not read it, and with
+older files a district said with its town is not found, as before.

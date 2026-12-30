@@ -122,7 +122,7 @@ export const getCopy = /* @__PURE__ */ deepFreeze({
       'From the forecast for your school’s town: how much snow and ice, when it falls, how cold the morning is, and how your district has decided before.',
     covered: 'Is my school covered?',
     coveredAnswer:
-      'All 118,364 public and private schools in the US are on the map. A closing shows as soon as a list we read posts it.',
+      '118,364 public and private schools are on the map, none in Alaska or Hawaii. A closing shows as soon as a list we read posts it.',
     location: 'Do you track my location?',
     locationAnswer:
       'No. We never collect your location. If you let Snowlight use it, your iPhone uses it to find schools near you, and we never receive or store it.',
