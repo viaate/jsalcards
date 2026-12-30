@@ -5,7 +5,7 @@
  * (find-format.ts). Pure: finder.ts looks them up.
  */
 import { tokenize } from '../../web/src/search/normalize.ts';
-import { keyOf, placeKeys, stateNamed } from '../../web/src/search/said.ts';
+import { keyOf, placeKeys, stateNamed, type Said } from '../../web/src/search/said.ts';
 import {
   BOROUGHS,
   DISTRICT_LETTERS,
@@ -59,7 +59,10 @@ const states = (words: readonly string[]): string | null =>
  */
 export function shortIn(name: string, ofSchools: boolean): Short | null {
   const all = tokenize(name);
-  const words = all.filter((word) => !PLAIN.has(word));
+  // "Public schools in Brooklyn"; at the end it is Indiana.
+  const words = all.filter(
+    (word, at) => !PLAIN.has(word) && (word !== 'in' || at === all.length - 1),
+  );
   for (let at = 0; at < words.length; at++) {
     for (let size = Math.min(WORDS_MOST, words.length - at); size > 0; size--) {
       const said = words.slice(at, at + size);
@@ -84,6 +87,57 @@ export function shortIn(name: string, ofSchools: boolean): Short | null {
   }
   return null;
 }
+
+/** Words of a name that say it is of a school up to 12th grade, however it is called. */
+const SCHOOL_WORDS = new Set(
+  (
+    'school schools high middle elementary intermediate primary secondary academy prep preparatory ' +
+    'montessori lab laboratory district charter early kindergarten preschool isd usd hs ms es shs jhs'
+  ).split(' '),
+);
+const COLLEGE = new Set(['university', 'univ', 'college']);
+
+/**
+ * Whether a name is a college's: "Boston College", "University of Iowa", "Penn State". The directory
+ * has none, only schools that are called like one ("Boston College High School"). `found`: the name
+ * that comes nearest, which can have the word itself ("University Place").
+ */
+export function saysCollege(name: string, found: string | null): boolean {
+  const words = tokenize(name);
+  if (words.some((word, at) => SCHOOL_WORDS.has(word) || (word === 'h' && words[at + 1] === 's')))
+    return false;
+  // Pennsylvania's town.
+  if (words.slice(0, 2).join(' ') === 'state college') return false;
+  if (words.length > 1 && words.at(-1) === 'state' && states(words) === null) return true;
+  const own = ` ${tokenize(found ?? '').join(' ')} `;
+  return words.some((word, at) => {
+    const next = words[at + 1];
+    const isOwn = next !== undefined && next !== 'of' && own.includes(` ${word} ${next} `);
+    return COLLEGE.has(word) && !isOwn;
+  });
+}
+
+/** What "ISD" and "CISD" stand for: other kinds ("Union", "Central") are the names of districts too. */
+const ONLY_KIND = new Set(['independent', 'consolidated']);
+/** Whether a text says a kind of district and at most its number ("ISD 196"), and no name. */
+export const saysKind = ({ core, soft, district }: Said): boolean =>
+  district &&
+  core.length > 0 &&
+  soft.length === 0 &&
+  core.every((word) => ONLY_KIND.has(word) || /^\d+[a-z]?$/u.test(word));
+
+/**
+ * What one entry of the directory is called and most people say of another that it does not have: New
+ * York's Long Island (a district in Maine) and day cares with over a hundred places.
+ */
+const OF_MANY = new Set(['long island', 'kindercare', 'kids r kids']);
+/** Whether a name is just one of those, with no place that says which. */
+export const isOfMany = (name: string): boolean =>
+  OF_MANY.has(
+    tokenize(name)
+      .filter((word) => !PLAIN.has(word))
+      .join(' '),
+  );
 
 /** Whether the other words said with a short name are a district's: its state, its towns, its name. */
 export function isThere(others: readonly string[], { core, soft, city, state }: Entry): boolean {

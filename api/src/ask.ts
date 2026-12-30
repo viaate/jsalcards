@@ -409,7 +409,14 @@ async function orNull<T>(reading: Promise<T>): Promise<T | null> {
   }
 }
 
-function nothingFound(text: string | null, state: string | null, isCut: boolean): string {
+/** The directory's end, for whoever asks of a college. */
+const NO_COLLEGES = 'Snowlight has no colleges or universities, only schools up to 12th grade';
+
+function nothingFound(
+  text: string | null,
+  state: string | null,
+  { isCut, college }: Finding,
+): string {
   const where = state === null ? '' : ` in ${NAME_OF.get(state) ?? state}`;
   if (state !== null && isOutside(state))
     return `Snowlight has no schools${where} yet, so it can't say.`;
@@ -418,6 +425,7 @@ function nothingFound(text: string | null, state: string | null, isCut: boolean)
   // There may be one: only not every way to read so much was looked up.
   if (isCut)
     return "That is too much to look up at once, so Snowlight can't say. Ask again with just the school's name, city and state.";
+  if (college) return `${NO_COLLEGES}, so it can't say if "${text}" is closed.`;
   return `Snowlight found no school or district called "${text}"${where}, so it can't say if it is closed. Check the spelling, or give the full name with the city and state.`;
 }
 
@@ -481,13 +489,13 @@ function whole(
   closings: ClosingsFile | null,
   now: number,
 ): string {
-  const { match, alike, strange, isCut, near, city } = placed.finding;
+  const { match, alike, strange, near, city, college } = placed.finding;
   if (near !== null)
     return match === 'none'
-      ? `Snowlight knows no school near the ZIP code ${near}. Ask again with the school's name, city and state.`
+      ? `Snowlight can't place the ZIP code ${near}, or knows no school within 20 miles of it. Ask again with the school's name, city and state.`
       : nearSentence(placed.finding, matches);
   if (city !== null) return citySentence(placed.finding, matches, closings, now);
-  if (match === 'none') return nothingFound(text, state, isCut);
+  if (match === 'none') return nothingFound(text, state, placed.finding);
   const says = matches.map(({ answer }) => answer);
   if (match === 'one') return says[0]!;
   if (match === 'close') {
@@ -496,7 +504,9 @@ function whole(
       strange.length === 0
         ? ''
         : ` Snowlight doesn't know "${strange.join('" or "')}", so this may not be the one you mean.`;
-    const none = `No school or district is called just "${text}".${unsure}`;
+    const none = college
+      ? `${NO_COLLEGES}, so "${text}" may not be what is meant here.`
+      : `No school or district is called just "${text}".${unsure}`;
     return alike === 1
       ? `${none} The closest is: ${says[0]!}`
       : `${none} ${alike} are close: ${placesText(matches, alike)}. Which one do you mean?`;

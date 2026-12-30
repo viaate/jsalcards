@@ -44,6 +44,14 @@ const DISTRICTS: readonly District[] = [
   // The biggest of its name is the last one in the order of the states.
   ['0199901', 'Friday Hollow City', 'AL', ['Friday Hollow']],
   ['5199901', 'Friday Hollow City', 'VA', ['Friday Hollow', 'Friday Hollow', 'Friday Hollow']],
+  // Most of the schools in towns called Larkmoor are another state's, in a district of another name.
+  ['4099901', 'Larkmoor', 'OK', ['Larkmoor', 'Larkmoor']],
+  ['4799901', 'Tall Pine County', 'TN', ['Larkmoor', 'Larkmoor', 'Larkmoor', 'Cedarmoor']],
+  // And one that is not called after its town.
+  ['4999901', 'Cedarmoor District', 'UT', ['Star Lake', 'Star Lake']],
+  ['3099901', 'Independent Elementary', 'MT', ['Star Lake']],
+  ['1899901', 'Wrenmoor City Area Schools', 'IN', ['Wrenmoor City']],
+  ['2399901', 'Long Island Public Schools', 'ME', ['Long Island']],
 ];
 type School = readonly [name: string, town: string, state: string];
 const PRIVATE: readonly School[] = [
@@ -54,6 +62,10 @@ const PRIVATE: readonly School[] = [
   ['Creekside High School', 'Quenby', 'OH'],
   ['Friday Hollow School', 'Quenby', 'MI'],
   ['Star High School', 'Bellmoor', 'KY'],
+  ['Wrenmoor College High School', 'Quenby', 'MA'],
+  ['University School', 'Quenby', 'OH'],
+  ['Vale High School', 'Quenby', 'OH'],
+  ['Kindercare', 'Mill Fork', 'PA'],
 ];
 
 const none = { grades: null, low: null, high: null, first: null, schools: null };
@@ -162,6 +174,8 @@ describe('a city of many districts', () => {
       'brooklyn nyc schools closed',
       'bronx public schools snow day',
       'queens ny schools closed',
+      'are public schools in nyc closed',
+      'public schools in queens',
     ]) {
       const { match, found, city, cityCount } = await ask(said);
       assert.deepEqual([match, city, cityCount], ['several', 'New York City', 3], said);
@@ -237,6 +251,84 @@ describe('a ZIP code', () => {
   it('is told beside a name that nobody has', async () => {
     const { match, near, name } = await ask('zorptown academy 48199 closed');
     assert.deepEqual([match, near, name], ['close', '48199', 'zorptown academy']);
+  });
+});
+
+describe('one that is only called like what was said', () => {
+  it('is not sure where the ZIP code beside its name is in another state', async () => {
+    const { match, name } = await ask('jcps quenby academy 48198');
+    assert.deepEqual([match, name], ['close', 'jcps quenby academy, 48198']);
+  });
+
+  it('is not looked for in the state or the second ZIP code beside a ZIP code', async () => {
+    for (const said of ['48199 mi', '48199 or 48198', 'closings 48199, Michigan']) {
+      const { match, near, found } = await ask(said);
+      assert.deepEqual([match, near, found.length], ['several', '48199', 5], said);
+    }
+  });
+
+  it('is no college', async () => {
+    for (const said of [
+      ...['wrenmoor college closed tomorrow', 'university of ohio snow day'],
+      'wrenmoor college 48199',
+    ]) {
+      const { match, college } = await ask(said);
+      assert.deepEqual([match, college], ['close', true], said);
+    }
+    for (const said of ['wrenmoor state closed', 'is quenby state university closed']) {
+      const { match, college } = await ask(said);
+      assert.ok(college && (match === 'none' || match === 'close'), `${said}: ${match}`);
+    }
+    assert.deepEqual(await told('wrenmoor college high school'), [
+      ...['one', 'Wrenmoor College High School, MA'],
+    ]);
+    assert.deepEqual(await told('university school quenby'), ['one', 'University School, OH']);
+  });
+
+  it('is no city that has "State" for its "City"', async () => {
+    assert.deepEqual(await told('wrenmoor city schools'), [
+      'one',
+      'Wrenmoor City Area Schools, IN',
+    ]);
+    assert.equal((await told('wrenmoor state schools closed'))[0], 'none');
+  });
+
+  it('is no kind of district, whatever number is beside it', async () => {
+    for (const said of ['isd 196 closed', 'isd 279', 'cisd closed tomorrow'])
+      assert.notEqual((await told(said))[0], 'one', said);
+    assert.deepEqual(await told('independent elementary montana'), [
+      ...['one', 'Independent Elementary, MT'],
+    ]);
+  });
+
+  it('is not sure after a state that can be the first word of a longer name', async () => {
+    assert.equal((await told('ohio vale high school'))[0], 'close');
+    assert.deepEqual(await told('vale high school ohio'), ['one', 'Vale High School, OH']);
+    assert.deepEqual(await told('ohio vale high school quenby'), ['one', 'Vale High School, OH']);
+  });
+
+  it('is asked after where a town of its name in another state has more schools', async () => {
+    for (const said of [
+      ...['larkmoor schools closed', 'larkmoor public schools', 'larkmoor school district'],
+    ]) {
+      const { match, name } = await ask(said);
+      assert.deepEqual([match, name], ['none', null], said);
+    }
+    assert.deepEqual(await told('larkmoor oklahoma schools'), ['one', 'Larkmoor, OK']);
+    assert.deepEqual(await told('larkmoor schools', 'OK'), ['one', 'Larkmoor, OK']);
+    // The files that are older than this code don't tell.
+    assert.deepEqual(await told('larkmoor schools', null, older), ['one', 'Larkmoor, OK']);
+    // A district that is called after no town of its state is called so for itself.
+    assert.deepEqual(await told('cedarmoor district'), ['one', 'Cedarmoor District, UT']);
+  });
+
+  it('is asked after where most say it of others that the directory has not', async () => {
+    for (const said of ['long island schools closed', 'kindercare closed today'])
+      assert.deepEqual(await told(said), ['none'], said);
+    assert.deepEqual(await told('kindercare mill fork'), ['one', 'Kindercare, PA']);
+    assert.deepEqual(await told('long island maine schools'), [
+      ...['one', 'Long Island Public Schools, ME'],
+    ]);
   });
 });
 
@@ -349,12 +441,25 @@ describe('the answer', () => {
     const { answer: nobody } = await answer('is school closed in 48100');
     assert.equal(
       nobody,
-      "Snowlight knows no school near the ZIP code 48100. Ask again with the school's name, city and state.",
+      "Snowlight can't place the ZIP code 48100, or knows no school within 20 miles of it. Ask again with the school's name, city and state.",
     );
     const { answer: unknown } = await answer('zorptown academy 48199');
     assert.match(
       unknown,
       /^Snowlight found no school or district called "zorptown academy"\. Near 48199: /,
+    );
+  });
+
+  it('says that it has no colleges', async () => {
+    const { answer: nobody } = await answer('zorptown state closed');
+    assert.equal(
+      nobody,
+      'Snowlight has no colleges or universities, only schools up to 12th grade, so it can\'t say if "zorptown state" is closed.',
+    );
+    const { answer: like } = await answer('wrenmoor college closed tomorrow');
+    assert.match(
+      like,
+      /^Snowlight has no colleges or universities, only schools up to 12th grade, so "wrenmoor college" may not be what is meant here\. The closest is: Wrenmoor College High School/,
     );
   });
 

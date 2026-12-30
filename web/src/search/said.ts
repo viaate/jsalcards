@@ -503,7 +503,8 @@ export function costOf(said: Said, of: Candidate): number | null {
       continue;
     }
     // A district's kind is said in many ways ("Area", "City", "Unified"), and seldom its number.
-    if (of.isDistrict && DISTRICT_SOFT.has(word)) {
+    // But "Michigan State" is a university, and not Michigan City's schools.
+    if (of.isDistrict && word !== 'state' && DISTRICT_SOFT.has(word)) {
       missing += COST.soft;
       continue;
     }

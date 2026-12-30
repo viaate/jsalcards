@@ -91,7 +91,22 @@ text has one:
   the three schools nearest by name, five where no district is. They are the schools the map opens for that ZIP code,
   and where it has none, the nearest within 20 miles. That is `several`, or `close` where there is one, and never
   `one`: nobody said a name. With a school's name before it, it tells which one is meant: the one of that name in its
-  state, or in a district there. The number in brackets after an Arizona district is none.
+  state, or in a district there. The one of a name in another state is only `close` then. A state or a second ZIP code
+  beside it is no name ("48104 MI"). Post office boxes have ZIP codes that no map places, so the answer for one without
+  schools says that too. The number in brackets after an Arizona district is none.
+
+What is only called like the text is never `one`:
+
+- **A college** ("boston college", "university of iowa", "kent state"): the directory has none. What comes nearest is
+  `close`, and the answer says that Snowlight has only schools up to 12th grade. A text with a word of a school
+  ("boston college high school") is read as ever.
+- **A district by a town alone** ("las vegas schools"), where towns of that name in another state have more schools and
+  their district is called something else: the answer asks for the state. The find files say how many schools each state
+  has in the towns of a name. A district called after no town of its state is not asked after.
+- **A state before one word of a name** ("ohio valley high school") is `close`: it can be the first word of another
+  name. With the town as well, or with the state behind the name, it is `one`.
+- **"ISD 196", "CISD"**: a kind of district and a number are no name. **"Long Island schools", "Kindercare"**: the
+  directory has one entry of that name and most people mean others, so the answer asks (`OF_MANY` in `api/src/short.ts`).
 
 In `several` the bigger districts come first. Where the text says no level and no "school", districts come before
 schools. The order says nothing of how sure it is: `match` and `match_count` do not depend on it. Florida's districts are
@@ -238,12 +253,12 @@ An AI service asks for all its users from a few networks. If its users are refus
 | `api/src/part.ts`                             | a name without its campus or part                                                                      |
 | `web/src/search/short-names.ts`               | the letters and short names, for the finder and `/post`                                                |
 | `web/tools/zip-places.ts`                     | the districts and schools of a ZIP code                                                                |
-| `api/src/short.ts`                            | letters, a city and a ZIP code in a text                                                               |
+| `api/src/short.ts`                            | letters, a city, a ZIP code and a college in a text                                                    |
 | `api/src/finder.ts`                           | reads the files and picks what fits                                                                    |
 | `api/src/ask.ts`                              | the answer                                                                                             |
 | `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
 
 The Worker and the site deploy apart. Until the site has its new files, a search with a state answers as it did
-before and one without a state says `try_again`. Letters, New York City and ZIP codes are parts of the same files,
+before and one without a state says `try_again`. Letters, New York City, ZIP codes and towns are parts of the same files,
 under the same addresses: older files answer them as before, and older code does not see the new parts. A copy of the
 Worker that has kept one of those files from before a deploy of the site goes on without them until Cloudflare ends it.
