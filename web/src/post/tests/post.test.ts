@@ -6,6 +6,7 @@ import { createDirectory } from '../../data/directory';
 import type { Directory } from '../../data/directory';
 import { districtLink } from '../story';
 import type { SchoolDirectoryMeta } from '../../types/generated';
+import { oneAddress } from '../../one-address';
 import { foundFor, townTag } from '../find';
 import { framing } from '../picture';
 import { areaAround } from '../place';
@@ -160,8 +161,10 @@ describe('the place', () => {
   it('links to the district where there is one, else to the town on the map', () => {
     const hit = { kind: 'city', id: '1', state: 'IN', ...spot } as const;
     const shown = { name: 'Elmford', sub: 'Indiana' };
-    const town = foundFor(directoryOf(row(0, 4, -85)), hit, shown, true);
-    expect(town?.place.link).toBe('snowlightmap.com/?district=1801000');
+    const one = directoryOf(row(0, 4, -85));
+    const town = foundFor(one, hit, shown, true);
+    expect(town?.place.link).toBe(districtLink(one, 0));
+    expect(town?.place.link).toMatch(/^snowlightmap\.com\/.*\b1801000\/?$/u);
     const city = directoryOf([...row(0, 30, -85), ...row(1, 12, -85.1)]);
     expect(foundFor(city, hit, shown, true)?.place.link).toBe('snowlightmap.com/?at=41,-85,11');
   });
@@ -171,8 +174,11 @@ describe('the place', () => {
     const inOhio = {
       meta: { ...meta, districts: { ids: ['3901000'], names: ['Elmford Community Schools'] } },
     } as unknown as Directory;
+    // Whichever Ohio is by now (one-address.ts).
     expect(districtLink(inOhio, 0)).toBe(
-      'snowlightmap.com/districts/oh/elmford-community-schools-3901000/',
+      oneAddress('oh')
+        ? 'snowlightmap.com/districts/oh/elmford-community-schools-3901000/'
+        : 'snowlightmap.com/?district=3901000',
     );
   });
 
