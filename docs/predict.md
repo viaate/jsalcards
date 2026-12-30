@@ -32,6 +32,7 @@ they go on changing there. The table only sums up: the section named in a row ho
 | The class levels' own learning ("The storm-class levels", the ramp; "The read labels") | on, with no weight yet | Alert mornings whose lists were shown to be read whole. An advisory has its full weight at 300 rows (0), 8 storms (0) and 15 market-days (0), a warning and a cold day at 100 rows and 8 storms each (0; of the cold days only true first ones that felt like -5 F or colder count). 4,935 advisory and 1,272 snow warning district-days went by, 470 and 102 of them on a list we cover, and none passed the reading rule. That rule stays as strict as it is | itself, at the start of every predict run | none set: the first storm morning read whole |
 | The check of the levels of Dec 22 ("The levels of Dec 22", "Going back") | on: the levels serve, and the check can send them back | School days from Jan 4, 2027: 3 storms, 30 closed and 100 open alert district-days (none yet, no such day has come) | the line `competitor: levels:` says stay or go back, on the fair choice of districts (the lead's ruling of Dec 25, 2026). The registered rows stand beside it with their own verdict, and a warning line says so where the two differ. The lead makes the commit to go back | Mon Jan 11, 2027, then each Monday; the last time Apr 1, 2027, or the 30th date with a closing if that is sooner |
 | Where an extreme cold warning day starts ("Where an extreme cold warning day starts") | on: 80% where such days are rare, 9% where the place gets many and in North Dakota, a line between. One line takes it back (`cold_start.serve: "off"`) | 100 known district-days on true first days in one state (none yet). Under 30% with no school where we said 50% or more, or over 70% where we said 30% or less, and that state's start is set by hand the same day | the lead, by the line `cold start:` of `predict learn` | each school day with a cold warning, Jan 4 to Mar 31, 2027 |
+| A very cold morning with no cold warning out ("A very cold morning with no warning") | off (`cold_morning.serve`). Not on before Jan 5, 2027, on a calm day, as a commit of its own. That one line takes it back; never put older code back while a file with such a day is up | Mornings with no cold weather advisory out on which the rule in full would say 10% or more, with school elsewhere in the state. Over about 16% closed: three quarters of the way in place of half. Over about 28%: in full. Under 5%: half is too much | the lead: down by hand the same day, up only by a new plan | after the first 10 such mornings, then monthly |
 | Each district's own part ("Each district's own part in shadow") | shadow | Districts labeled on alert mornings, from the same reading as the class levels (0 rows, so no district has a part), then its gates (each-school P7y, P7) | the lead, after the gates | none set |
 | Each district's own history ("Each district's own history") | on: it moves the snow and ice alert days from Mon Jan 4, 2027 on, a raise at half strength, the rest at a half or a quarter. Taking it back is a revert of its commit | Nothing to go on at half and quarter strength. To go to whole strength: 10 storms of this winter with a moved district, or 5 in one state (none yet) | the lead; a strength only by the rules in its section | Feb 1 and Mar 15, 2027, the only two days a strength may change |
 | A state's own level, for the first alert day of a storm ("A state's own level") | on for the first day of a storm: Ohio's advisory days, North Dakota's advisory and storm warning days. Taking it back is a revert of its commit | Nothing there: their check says better. Every other state and class: a check that says so | the lead | none set |
@@ -2551,7 +2552,8 @@ give tomorrow's chance and nothing about why.
 **What the site says.** The How page says that the two starts were raised this winter, from 10% to
 25% and from 45% to 57%, and why: Missouri's list, Ohio's list behind both, Rhode Island's behind
 the warning start only, with its 12% of advisory days beside it. With the starts of a cold warning day
-("Where an extreme cold warning day starts") it is the only exception to that page's rule of naming no number that moves: it says what we did, so it stays true when live storms
+("Where an extreme cold warning day starts") and the most a very cold morning can start at ("A very cold morning with no warning", said only while that
+rule is on) it is the only exception to that page's rule of naming no number that moves: it says what we did, so it stays true when live storms
 move the starts after, and `test_why_steps.py` holds both numbers to `live_score.prior`. The page
 also says that the limit on a day with no alert and the test step still work from the starts before
 this winter's changes, and says of the class order only what the forecast does (it never lifts an advisory day
@@ -3279,6 +3281,30 @@ version or a first read, not the weather.
 **Private schools** say what the district next door says. Their days share one table of at most 9,000
 outlooks: where it overflows they say it with no `often`, then with no `feels` either, before anything else
 is left out. `serve.possible_outlooks` counts these days without the two.
+
+### What the site says
+
+Under the chance, in this order, each line only where its case is there (`chanceFormat.plain.headline.coldMorning`,
+`web/src/copy-chance.ts`; the reader is `web/src/data/forecast-detail.ts`):
+
+1. the watch, or the alert that starts too late for the day, as on any other day;
+2. "A winter advisory is out for Tuesday. But the cold sets this chance.", where a snow alert is out;
+3. "It will feel like 14 degrees below zero at 7 AM.", or "It will be very cold at 7 AM." where a full table
+   left the feel out;
+4. "A cold weather advisory is out now." under a chance that just went up for it, "A cold weather advisory is
+   out, not a warning." else, "A cold weather advisory was out for Tuesday. It is over now, but it still sets
+   this chance.", or, with none and no other winter alert out, "No cold warning is out.";
+5. "It gets this cold here about one school morning a winter.", "... about 3 school mornings a winter.", "Cold
+   like this is very rare here on school mornings." (under half a morning), or below -24 F, where nobody
+   counted, "This is one of the coldest mornings here.";
+6. "School was open on Monday, and it was just as cold then.", by the district's own list;
+7. "We don't know yet how often schools here close for cold like this.", in every state but the four with
+   their own number, and not beside a snow alert.
+
+It never says that the chance is low. A value the page does not know leaves the whole reason out and keeps the
+number. The page How Snowlight guesses has one paragraph on such mornings while the switch is on, read from
+`config/predict.yaml` when the site is built (`web/tools/cold-morning-switch.ts`); its two numbers, 62% and
+11%, are held to that file by a test. The post page never calls such a chance a snow day.
 
 ### How often a place gets such cold
 

@@ -603,6 +603,14 @@ function daysSince(closed: string, localDate: string): number {
   return (parseLocalDate(localDate).getTime() - parseLocalDate(closed).getTime()) / 86_400_000;
 }
 
+/** The calendar day `days` before `localDate`. */
+function daysBefore(localDate: string, days: number): string {
+  if (!Number.isInteger(days) || days < 1) throw new RangeError('copy: days before are 1 or more');
+  return new Date(parseLocalDate(localDate).getTime() - days * MS_PER_DAY)
+    .toISOString()
+    .slice(0, 10);
+}
+
 /**
  * When the closing before `localDate` was, on a day right after one: "the day before", or "on
  * Friday" for a Monday and for the Tuesday after a holiday Monday.
@@ -1988,6 +1996,44 @@ function coldApart(cold: ColdStartInput): readonly string[] {
   return [`This chance starts ${cold.points < low ? 'lower' : 'higher'} than that.`];
 }
 
+/**
+ * A very cold morning with no cold warning out, as the words say it (the file's `cold_morning` base;
+ * docs/predict.md, "A very cold morning with no warning").
+ */
+export interface ColdMorningInput {
+  /** How cold it is forecast to feel at 7 AM, or null where the file left it out for room. */
+  readonly feels: number | null;
+  /** On how many school mornings a winter it gets this cold there (0: under half a one), or null. */
+  readonly often: number | null;
+  /** The number is the state's own. */
+  readonly own: boolean;
+  /** The cold weather advisory: `new` since the chance the page shows as the last one, or over but
+   * still counted. Null: none, or a snow alert names the day and the file says nothing of it. */
+  readonly out: 'new' | 'advisory' | 'over' | null;
+  /** How many days before school was last on through such a morning. */
+  readonly open: number | null;
+  /** The snow alert that is out for the day too, by its kind or its weather. */
+  readonly alert?: AlertKind;
+  readonly weather?: CountedWeather;
+}
+
+/** What the lines of a very cold morning need of the page around them. */
+export interface ColdMorningSaid {
+  /** The line of a watch, or of an alert that starts too late, said first. */
+  readonly beside: string | null;
+  /** Another winter alert is out now, or starts too late for the day: which one is not known, so
+   * nothing is said of a cold warning. */
+  readonly other: boolean;
+  /** The page says right above that the chance went up. */
+  readonly rose: boolean;
+  /** The day by name, where the snow alert is over. */
+  readonly was: string | null;
+}
+
+/** The coldest feel at 7 AM (F) that school mornings were counted at (pipeline/snowlight/predict/
+ * cold_places.py): of a colder one no count is said. */
+const COLD_COUNTED = -24;
+
 /** The snow or ice that raised a day with no alert of its own. */
 const SNOW_OR_ICE = 'The forecast has snow or ice';
 
@@ -2238,6 +2284,54 @@ const headline = {
           ]
         : coldApart(cold)),
     ].join(' ');
+  },
+  /** A very cold morning with no cold warning out (a ``cold_morning`` base): the snow alert beside
+   * it, how cold it feels, the cold weather advisory, how often it gets this cold here, the last such
+   * morning with school, and that nobody has counted it here. A line whose case is not there is left
+   * out. */
+  coldMorning: (
+    day: string,
+    cold: ColdMorningInput,
+    { beside, other, rose, was }: ColdMorningSaid,
+  ) => {
+    const { feels, often, out, open } = cold;
+    const named = cold.alert ?? cold.weather ?? null;
+    return [
+      beside,
+      ...(named === null
+        ? []
+        : [
+            alertSaid(named, was === null ? weekday(day) : null, was),
+            'But the cold sets this chance.',
+          ]),
+      feels === null
+        ? 'It will be very cold at 7 AM.'
+        : `It will feel like ${degreesSaid(feels)} at 7 AM.`,
+      out === null
+        ? named === null && !other
+          ? 'No cold warning is out.'
+          : null
+        : out === 'over'
+          ? `A cold weather advisory was out for ${weekday(day)}. It is over now, but it still sets this chance.`
+          : out === 'new' && rose
+            ? 'A cold weather advisory is out now.'
+            : 'A cold weather advisory is out, not a warning.',
+      often === null
+        ? feels !== null && feels < COLD_COUNTED
+          ? 'This is one of the coldest mornings here.'
+          : null
+        : often === 0
+          ? 'Cold like this is very rare here on school mornings.'
+          : `It gets this cold here about ${often === 1 ? 'one school morning' : `${String(often)} school mornings`} a winter.`,
+      open === null
+        ? null
+        : `School was open on ${weekday(daysBefore(day, open))}, and it was just as cold then.`,
+      cold.own || named !== null
+        ? null
+        : 'We don’t know yet how often schools here close for cold like this.',
+    ]
+      .filter((text) => text !== null)
+      .join(' ');
   },
   /** An alert day right after a winter closing at a state's record of the day after (its
    * ``floor`` of ``day_after``): what happened the school day before, the alert, how often that
@@ -2500,6 +2594,22 @@ const row = {
     ]
       .filter((text) => text !== null)
       .join(' ');
+  },
+  /** The start of a very cold morning with no cold warning out: how it follows the cold, what the
+   * snow alert beside it would do, and what lowers it. `none`: no cold weather advisory is out, as
+   * far as the file says. */
+  coldMorning: (cold: ColdMorningInput): string => {
+    const named = cold.alert ?? cold.weather ?? null;
+    return [
+      'The rarer such cold is here, the higher this day starts.',
+      ...(named === null ? [] : [`${anAlert(alertOf(named))} would start lower.`]),
+      ...(cold.out === null && named === null
+        ? ['With no cold weather advisory out, it starts much lower.']
+        : []),
+      ...(cold.open === null
+        ? []
+        : ['School was open in such cold just before. That lowers it too.']),
+    ].join(' ');
   },
   /** An ice storm or blizzard warning day at a state record's advisory days' share, said right
    * after that share ("With an ice storm warning, the chance starts at least that high."). */
@@ -3029,6 +3139,7 @@ const build = {
   startAfter: 'Right after a day with no school',
   /** The first school day after days off that a winter storm was out over. */
   startDaysOff: 'First day back after a storm',
+  startColdMorning: 'A very cold morning',
   /** What the row's number is: the chance every such day starts at (`now`, the row's own), before
    * the rows below change it. */
   startLine: (k: StepClass, now: number) =>

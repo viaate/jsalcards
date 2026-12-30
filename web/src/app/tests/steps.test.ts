@@ -3370,6 +3370,89 @@ describe('another state’s own level', () => {
   });
 });
 
+describe('a very cold morning with no cold warning out', () => {
+  const viewOf = (
+    base: object = {},
+    points = 11,
+    why: object = {},
+    more: Partial<StepsInput> = {},
+  ): PlainWhyView => {
+    const day = {
+      base: {
+        kind: 'cold_morning',
+        points,
+        feels: -14,
+        often: 1,
+        own: false,
+        out: null,
+        open: null,
+        borrowed: false,
+        live: false,
+        ...base,
+      },
+      reasons: [],
+      ...why,
+    } as unknown as WhyDetail;
+    const view = stepsView({ ...input(day, points / 100, {}), source: null, ...more });
+    if (view === null) throw new Error('no why');
+    readsPlain(view);
+    return view;
+  };
+
+  it('says the cold under the chance, and one start that is the chance', () => {
+    const view = viewOf();
+    expect(view.headline).toBe(
+      'It will feel like 14 degrees below zero at 7 AM. No cold warning is out. It gets this cold here about one school morning a winter. We don’t know yet how often schools here close for cold like this.',
+    );
+    expect(view.rows).toEqual([
+      {
+        key: 'start',
+        number: '11%',
+        points: 11,
+        title: 'A very cold morning',
+        text: 'The rarer such cold is here, the higher this day starts. With no cold weather advisory out, it starts much lower.',
+        parts: null,
+      },
+    ]);
+    expect([view.total.number, view.still]).toEqual(['11%', null]);
+  });
+
+  it('says that an advisory came out only where the page says that the chance went up', () => {
+    const news = 'A cold weather advisory is out now.';
+    expect(viewOf({ out: 'new' }, 56, {}, { moved: 'up' }).headline).toContain(news);
+    for (const moved of [null, 'down', 'same'] as const) {
+      expect(viewOf({ out: 'new' }, 56, {}, { moved }).headline).not.toContain(news);
+    }
+  });
+
+  it('puts a watch first, and never says that no cold warning is out beside an alert', () => {
+    expect(viewOf({}, 11, { watch: { alert: 'extreme_cold_watch' } }).headline).toMatch(
+      /^A cold watch is out for Thursday\..+ It will feel like .+ No cold warning is out\./u,
+    );
+    expect(viewOf({}, 11, { alertOut: true }).headline).not.toContain('No cold warning');
+    const late = { alert: 'cold', at: new Date('2027-01-14T16:00:00Z') };
+    const said = viewOf({}, 11, { alertOut: true, alertFrom: late }).headline;
+    expect(said).toMatch(
+      /^A cold warning starts at .+ so it does not raise this chance\. It will/u,
+    );
+    expect(said).not.toContain('No cold warning');
+  });
+
+  it('names the snow alert the cold sets the chance over, out or over', () => {
+    expect(viewOf({ weather: 'advisory' }, 56).headline).toMatch(
+      /^A winter advisory is out for Thursday\. But the cold sets this chance\. It will feel/u,
+    );
+    expect(viewOf({ weather: 'advisory' }, 56, { alertOver: true }).headline).toMatch(
+      /^A winter advisory was out for Thursday\. It is over now\. But the cold sets this chance\. It will feel/u,
+    );
+  });
+
+  it('says nothing where the numbers do not add up', () => {
+    const snow = { kind: 'snow_total', points: 5 };
+    expect(() => viewOf({}, 11, { reasons: [snow] })).toThrow('no why');
+  });
+});
+
 describe('an extreme cold warning day', () => {
   const COUNTY = { ...FILE, flags: [1, 1 | 4] } as unknown as StandingFile;
   const viewOf = (

@@ -44,6 +44,21 @@ const section = (heading: string, paragraphs: readonly string[]) => ({
 declare const __DAYS_OFF__: boolean | undefined;
 const DAYS_OFF_ON: boolean = typeof __DAYS_OFF__ === 'boolean' && __DAYS_OFF__;
 
+/**
+ * Whether the forecast starts a very cold morning with no cold warning out higher, from its own
+ * switch (a build says it as __COLD_MORNING__, tools/cold-morning-switch.ts). A test, which has no
+ * build, reads the page without it.
+ */
+declare const __COLD_MORNING__: boolean | undefined;
+const COLD_MORNING_ON: boolean = typeof __COLD_MORNING__ === 'boolean' && __COLD_MORNING__;
+
+/** The page's one paragraph on such a morning, there only while the forecast uses the rule. Its two
+ * numbers are the most a day can start at (config/predict.yaml cold_morning: the highest `states` or
+ * `first`, and the same at its `strength`; src/tests/copy-chance.test.ts holds them there). */
+export const coldMorningCopy = /* @__PURE__ */ deepFreeze({
+  line: 'A very cold morning counts even with no cold warning out. The rarer such cold is at a place, the higher it starts. The most is 62%, or 11% with no cold weather advisory out.',
+});
+
 /** The page's one line on a storm over the days off, there only while the forecast uses the rule. */
 export const daysOffCopy = /* @__PURE__ */ deepFreeze({
   line: 'In Missouri, a storm over the days off counts too. The state’s list tells us how often districts have no school the first day back. When a winter advisory was out over the days off, that day starts at this number. A winter storm, ice storm or blizzard warning has its own, higher number. We use it only after a weekend, or a weekend and one more day off. The first day back must have no alert of its own. If school was off for a storm on the last school day before that, the next day rule stands.',
@@ -201,6 +216,7 @@ export const howCopy: LegalDocument = /* @__PURE__ */ deepFreeze({
       'Earlier this winter, these days started at about 10% in most places. This winter’s cold days can still move the new starts. If a state’s schools do not fit its start, we set a new one for that state.',
       'Private schools use the number for their county. We have no list of what they did on such days.',
       'Missouri keeps the start from its own list.',
+      ...(COLD_MORNING_ON ? [coldMorningCopy.line] : []),
     ]),
     section('Which alerts count', [
       'Storm warnings are winter storm, ice storm, blizzard and lake effect snow warnings. Where they happen, hurricane and tropical storm warnings count too.',

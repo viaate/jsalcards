@@ -84,9 +84,15 @@ export function coldAlone(
   const entry = predictions?.districts.find((each) => each.district === district)?.days[at];
   if (entry?.state !== 'forecast') return false;
   const why = entry.why as {
-    readonly base?: { readonly alert?: string | null; readonly weather?: string | null };
+    readonly base?: {
+      readonly kind?: string;
+      readonly alert?: string | null;
+      readonly weather?: string | null;
+    };
     readonly reasons?: readonly { readonly kind: string }[];
   };
+  // A very cold morning gives such a day its chance, whatever snow or snow alert is beside it.
+  if (why.base?.kind === 'cold_morning') return true;
   const alert = why.base?.alert ?? why.base?.weather ?? null;
   const kinds = (why.reasons ?? []).map((reason) => reason.kind);
   const cold = alert === 'extreme_cold_warning' || alert === 'cold';

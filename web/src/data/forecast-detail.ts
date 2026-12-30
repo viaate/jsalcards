@@ -79,6 +79,13 @@ const COLD_RESTS = ['three_states', 'between', 'often', 'own', 'winter'] as cons
 const COLD_FELT = ['part', 'none', 'unread'] as const;
 /** The most cold warning days in a row a start names (9: 9 or more). */
 const COLD_RUN = 9;
+/** What a very cold morning with no cold warning out says of the cold weather advisory
+ * (`cold_morning`): every value the pipeline writes (ColdMorningBase). */
+const COLD_OUT = ['new', 'advisory', 'over'] as const;
+/** The bounds of what else it says: the feel at 7 AM, the school mornings a winter, the days back. */
+const COLD_FEELS = [-99, 20] as const;
+const COLD_OFTEN = 99;
+const COLD_BACK = 7;
 const ALERTS: readonly AlertKind[] = [
   'winter_storm_warning',
   'winter_weather_advisory',
@@ -157,6 +164,8 @@ export type ColdRests = (typeof COLD_RESTS)[number];
 
 /** Why that start does not count in full: the morning's feel, or none read. */
 export type ColdFelt = (typeof COLD_FELT)[number];
+/** What is said of the cold weather advisory on a very cold morning. */
+export type ColdOut = (typeof COLD_OUT)[number];
 
 /** A district's standing in a storm class: it gets more of its alerts than most, fewer, or not. */
 export type ClassStanding = (typeof STANDINGS)[number];
@@ -303,6 +312,31 @@ export type BaseDetail =
       readonly felt?: ColdFelt;
       readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
       readonly weather?: Exclude<CountedWeather, 'advisory'>;
+      /** Never counted over other days, and never a count of days read live. */
+      readonly borrowed: false;
+      readonly live: false;
+    }
+  | {
+      /**
+       * A very cold morning with no cold warning out (pipeline `cold_morning`; docs/predict.md, "A
+       * very cold morning with no warning"), whose start is over what every other rule gives the
+       * day. A snow alert that is out for it too names it.
+       */
+      readonly kind: 'cold_morning';
+      readonly points: number;
+      /** How cold it is forecast to feel at 7 AM, in whole degrees F. Null: left out for room. */
+      readonly feels: number | null;
+      /** On how many school mornings a winter it gets that cold there. Null: not counted, or left
+       * out for room. */
+      readonly often: number | null;
+      /** The number is the state's own. */
+      readonly own: boolean;
+      /** The cold weather advisory. Null: none, or the day has a snow alert. */
+      readonly out: ColdOut | null;
+      /** How many days before school was last on through such a morning. */
+      readonly open: number | null;
+      readonly alert?: (typeof DAY_AFTER_ALERTS)[number];
+      readonly weather?: Exclude<CountedWeather, 'cold'>;
       /** Never counted over other days, and never a count of days read live. */
       readonly borrowed: false;
       readonly live: false;
@@ -894,6 +928,34 @@ function baseOf(value: unknown): BaseDetail | null {
         ...(run && { run }),
         ...(after && { after }),
         ...(felt && { felt }),
+        ...(alert && { alert }),
+        ...(named && { weather: named }),
+        borrowed: false,
+        live: false,
+      };
+    }
+    case 'cold_morning': {
+      // A value this page does not know leaves the reason out. A snow alert names the day alone:
+      // the file then says nothing of the advisory, of whose number it is or of the days before.
+      const alert = oneOf(DAY_AFTER_ALERTS, base.alert);
+      const out = oneOf(COLD_OUT, base.out);
+      const own = base.own ?? false;
+      const [feels, often, open] = [base.feels ?? null, base.often ?? null, base.open ?? null];
+      if (alert === undefined || out === undefined || lent || live) return null;
+      if (named === 'cold' || (alert !== null && named !== null)) return null;
+      if (typeof own !== 'boolean') return null;
+      if (feels !== null && !isWhole(feels, ...COLD_FEELS)) return null;
+      if (often !== null && !isWhole(often, 0, COLD_OFTEN)) return null;
+      if (open !== null && !isWhole(open, 1, COLD_BACK)) return null;
+      if ((alert ?? named) !== null && (out !== null || open !== null || own)) return null;
+      return {
+        kind: 'cold_morning',
+        points,
+        feels,
+        often,
+        own,
+        out,
+        open,
         ...(alert && { alert }),
         ...(named && { weather: named }),
         borrowed: false,

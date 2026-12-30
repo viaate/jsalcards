@@ -24,6 +24,7 @@ ROWS: Final = {
     "The class levels' own learning": "on",
     "The check of the levels of Dec 22": "on",
     "Where an extreme cold warning day starts": "on",
+    "A very cold morning with no cold warning out": "off",
     "Each district's own part": "shadow",
     "Each district's own history": "on",
     "A state's own level, for the first alert day of a storm": "on",
@@ -95,6 +96,12 @@ def test_the_row_on_the_cold_start_says_what_the_config_serves() -> None:
     cold = PredictConfig.load().cold_start
     assert cold is not None
     assert ROWS["Where an extreme cold warning day starts"] == cold.serve
+
+
+def test_the_row_on_a_very_cold_morning_says_what_the_config_serves() -> None:
+    morning = PredictConfig.load().cold_morning
+    assert morning is not None
+    assert ROWS["A very cold morning with no cold warning out"] == morning.serve
 
 
 def test_the_rows_on_the_districts_history_say_what_the_config_serves() -> None:

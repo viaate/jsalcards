@@ -892,6 +892,78 @@ describe('an extreme cold warning day, by how many of them the place gets', () =
   });
 });
 
+describe('a very cold morning with no cold warning out', () => {
+  const day = (base: Json, why: Json = {}): Json => ({
+    state: 'forecast',
+    p_no_school: 0.11,
+    p_delay: 0,
+    reasons: [],
+    why: { base: { kind: 'cold_morning', points: 11, ...base }, ...why },
+  });
+  const plain = {
+    kind: 'cold_morning',
+    points: 11,
+    feels: null,
+    often: null,
+    own: false,
+    out: null,
+    open: null,
+    borrowed: false,
+    live: false,
+  };
+
+  it('reads how cold, how often, the advisory, whose number it is and the last such day', () => {
+    expect(read(day({})).why?.base).toEqual(plain);
+    for (const feels of [-99, -14, 0, 5]) {
+      expect(read(day({ feels })).why?.base).toEqual({ ...plain, feels });
+    }
+    for (const often of [0, 1, 99]) {
+      expect(read(day({ often })).why?.base).toEqual({ ...plain, often });
+    }
+    for (const out of ['new', 'advisory', 'over']) {
+      expect(read(day({ out })).why?.base).toEqual({ ...plain, out });
+    }
+    expect(read(day({ own: true, open: 7 })).why?.base).toEqual({ ...plain, own: true, open: 7 });
+    // What the day would be without the cold is for the phones: the page says nothing of it.
+    expect(read(day({ without: 7 })).why?.base).toEqual(plain);
+  });
+
+  it('reads the snow alert beside it as the name of the day', () => {
+    for (const alert of ['winter_storm_warning', 'ice_storm_warning', 'blizzard_warning']) {
+      expect(read(day({ alert })).why?.base).toEqual({ ...plain, alert });
+    }
+    for (const weather of ['advisory', 'lake_snow', 'tropical']) {
+      expect(read(day({ weather })).why?.base).toEqual({ ...plain, weather });
+    }
+  });
+
+  it('reads no base whose sentence could be wrong', () => {
+    for (const base of [
+      { feels: 21 },
+      { feels: -100 },
+      { feels: -1.5 },
+      { feels: '-14' },
+      { often: -1 },
+      { often: 100 },
+      { own: 'yes' },
+      { out: 'soon' },
+      { open: 0 },
+      { open: 8 },
+      { weather: 'cold' },
+      { weather: 'fog' },
+      { alert: 'extreme_cold_warning' },
+      { alert: 'winter_storm_warning', weather: 'advisory' },
+      { weather: 'advisory', out: 'advisory' },
+      { weather: 'advisory', open: 1 },
+      { weather: 'advisory', own: true },
+      { borrowed: true },
+      { live: true },
+    ]) {
+      expect([base, read(day(base)).why]).toEqual([base, null]);
+    }
+  });
+});
+
 describe('the day after a winter closing, from a state’s own school records', () => {
   const record = (base: Json, why: Json = {}): Json => ({
     state: 'forecast',

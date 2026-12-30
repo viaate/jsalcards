@@ -34,6 +34,7 @@ import { flightsSwitch } from './tools/flights-switch.ts';
 import { openFiles } from './tools/open-files.ts';
 import { opener } from './tools/opener.ts';
 import { dayAfterHigh, dayAfterLent } from './tools/day-after-switch.ts';
+import { coldMorningServed } from './tools/cold-morning-switch.ts';
 import { daysOffServed } from './tools/days-off-switch.ts';
 import { schoolPages } from './tools/school-pages.ts';
 
@@ -90,6 +91,9 @@ export default defineConfig(({ mode }) => {
           // Whether the forecast uses a storm over the days off, for the page How Snowlight guesses
           // (tools/days-off-switch.ts; src/copy-how.ts).
           __DAYS_OFF__: JSON.stringify(daysOffServed()),
+          // Whether the forecast starts a very cold morning with no cold warning out higher, for the
+          // same page (tools/cold-morning-switch.ts; src/copy-how.ts).
+          __COLD_MORNING__: JSON.stringify(coldMorningServed()),
           // What the day after a closing starts at, the chance of its forecast high or Missouri's
           // number, for the same page and the school panel (tools/day-after-switch.ts; src/copy-how.ts,
           // src/app/steps.ts).

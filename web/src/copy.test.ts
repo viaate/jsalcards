@@ -33,7 +33,7 @@ import { habitCopy } from './copy-habit';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
 import { mapLocale } from './map/basemap/locale';
-import { daysOffCopy, howCopy, nextDayCopy } from './copy-how';
+import { coldMorningCopy, daysOffCopy, howCopy, nextDayCopy } from './copy-how';
 import { developersCopy } from './copy-developers';
 import { developersKeysCopy } from './copy-developers-keys';
 import { developersTryCopy, developersTryFormat } from './copy-developers-try';
@@ -4723,6 +4723,7 @@ ${aliases}
         copyLeaves(developersUseCopy).length +
         copyLeaves(developersTryCopy).length +
         copyLeaves(daysOffCopy).length +
+        copyLeaves(coldMorningCopy).length +
         copyLeaves(nextDayCopy).length +
         copyLeaves(modesCopy).length +
         copyLeaves(flightsCopy).length +

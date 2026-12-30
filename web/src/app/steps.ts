@@ -255,7 +255,9 @@ export function stepsView(input: StepsInput): PlainWhyView | null {
           ? levelView(input)
           : why.base.kind === 'cold_start'
             ? coldView(input, why.base)
-            : ordinaryView(input),
+            : why.base.kind === 'cold_morning'
+              ? coldMorningView(input, why.base)
+              : ordinaryView(input),
     () => (why.base.kind === 'class' ? fallbackView(input) : null),
   ];
   for (const attempt of attempts) {
@@ -1183,6 +1185,47 @@ function coldView(
   );
 }
 
+/**
+ * A very cold morning with no cold warning out (docs/predict.md, "A very cold morning with no
+ * warning"): one start, over what every other rule gives the day. The line of a watch, or of an
+ * alert that starts too late, stands first, as on an ordinary day.
+ */
+function coldMorningView(
+  input: StepsInput,
+  base: Extract<BaseDetail, { kind: 'cold_morning' }>,
+): PlainWhyView | null {
+  const why = input.detail.why;
+  if (why === null || why.reasons.length > 0) return null;
+  const from = why.alertFrom;
+  const weekday = chanceFormat.weekday(input.day);
+  const beside =
+    from !== undefined
+      ? headline.late(from.alert, from.at, input.now ?? null, input.zones)
+      : why.watch === undefined
+        ? null
+        : headline.watch(why.watch.alert, weekday, 'can');
+  return finish(
+    Math.round(input.chance * 100),
+    headline.coldMorning(input.day, base, {
+      beside,
+      other: why.alertOut === true || from !== undefined,
+      rose: input.moved === 'up',
+      was: why.alertOver === true ? weekday : null,
+    }),
+    [
+      {
+        key: 'start',
+        number: plain.startLabel(base.points),
+        points: base.points,
+        title: build.startColdMorning,
+        text: row.coldMorning(base),
+        parts: null,
+      },
+    ],
+    null,
+  );
+}
+
 // The ordinary day -------------------------------------------------------------------------
 
 /**
@@ -1230,7 +1273,12 @@ function ordinaryView(input: StepsInput): PlainWhyView | null {
   const why = input.detail.why;
   if (why === null) return null;
   const base = why.base;
-  if (base.kind === 'class' || base.kind === 'cold_start' || base.kind === 'state_level')
+  if (
+    base.kind === 'class' ||
+    base.kind === 'cold_start' ||
+    base.kind === 'cold_morning' ||
+    base.kind === 'state_level'
+  )
     return null;
   const percent = Math.round(input.chance * 100);
   const d = input.district;

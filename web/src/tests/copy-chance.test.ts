@@ -6,9 +6,15 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { bannedIn, measure, unnamedDenials, unscopedOrders } from '../app/tests/plain-reading';
 import { chanceCopy, chanceFormat, trialSaid } from '../copy-chance';
-import type { ColdStartInput, OutlookInput, ReasonInput, StepClass } from '../copy-chance';
+import type {
+  ColdMorningInput,
+  ColdStartInput,
+  OutlookInput,
+  ReasonInput,
+  StepClass,
+} from '../copy-chance';
 import { PREDICT_CONFIG } from '../../tools/days-off-switch';
-import { byHigh, daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
+import { byHigh, coldMorningCopy, daysOffCopy, howCopy, nextDayCopy } from '../copy-how';
 
 // The house style lives in scripts/check-copy.mjs, a plain Node module (see src/copy.test.ts).
 const checkCopy = path.resolve(
@@ -105,7 +111,54 @@ function coldDays(): ColdStartInput[] {
   return out;
 }
 
+/** Every very cold morning with no cold warning out the file can give (a `cold_morning` base). */
+function coldMornings(): ColdMorningInput[] {
+  const out: ColdMorningInput[] = [];
+  const alone = [null, 'new', 'advisory', 'over'].flatMap((said) =>
+    [false, true].flatMap((own) =>
+      [null, 1, 3, 4, 7].map((open) => ({ out: said as ColdMorningInput['out'], own, open })),
+    ),
+  );
+  const named = [
+    { weather: 'advisory' },
+    { weather: 'lake_snow' },
+    { weather: 'tropical' },
+    { alert: 'winter_storm_warning' },
+    { alert: 'ice_storm_warning' },
+    { alert: 'blizzard_warning' },
+  ] as const;
+  const places = [...alone, ...named.map((one) => ({ out: null, own: false, open: null, ...one }))];
+  for (const place of places) {
+    for (const feels of [null, 5, 1, 0, -1, -14, -24, -25, -40]) {
+      for (const often of [null, 0, 1, 2, 3, 12]) out.push({ feels, often, ...place });
+    }
+  }
+  return out;
+}
+
 /** What the panel says of each of them: the line under the chance and the start's row. */
+function coldMorningForms(day: string): string[] {
+  const late = headline.late('cold', LATE_TIMES[0]?.[0] ?? new Date(), null, {
+    school: LATE_ZONE,
+    viewer: LATE_ZONE,
+  });
+  const out: string[] = [];
+  for (const cold of coldMornings()) {
+    const plainly = { beside: null, other: false, rose: false, was: null };
+    out.push(headline.coldMorning(day, cold, plainly), row.coldMorning(cold));
+    out.push(headline.coldMorning(day, cold, { ...plainly, other: true, rose: true }));
+    out.push(headline.coldMorning(day, cold, { ...plainly, was: 'Wednesday' }));
+    for (const beside of [
+      late,
+      ...WATCHES.map((watch) => headline.watch(watch, 'Friday', 'can')),
+    ]) {
+      out.push(headline.coldMorning(day, cold, { ...plainly, beside }));
+    }
+  }
+  return out;
+}
+
+/** What the panel says of each extreme cold warning day: the line under the chance and the row. */
 function coldForms(AFTER: string): string[] {
   const out: string[] = [build.coldStill];
   for (const cold of coldDays()) {
@@ -124,6 +177,7 @@ function coldForms(AFTER: string): string[] {
 function forms(AFTER: string): string[] {
   const out: string[] = [
     ...coldForms(AFTER),
+    ...coldMorningForms(AFTER),
     chanceCopy.fold,
     ...Object.values(plain.part),
     // Each part's headline, and the same under a moved line that says the other way (`against`).
@@ -938,6 +992,146 @@ describe('an extreme cold warning day (docs/predict.md, "Where an extreme cold w
       // The forecast's cold does change these days: that line stays with Missouri's record.
       expect(text).not.toContain(row.coldDay);
     }
+  });
+});
+
+describe('a very cold morning with no cold warning out (docs/predict.md, "A very cold morning with no warning")', () => {
+  const cold = { feels: -14, often: 1, own: false, out: null, open: null } as const;
+  const say = (
+    more: Partial<ColdMorningInput> = {},
+    around: Partial<Parameters<typeof headline.coldMorning>[2]> = {},
+  ): string =>
+    headline.coldMorning(
+      '2027-01-12',
+      { ...cold, ...more },
+      { beside: null, other: false, rose: false, was: null, ...around },
+    );
+
+  it('says how cold it feels, what is out, how often such cold comes, and what nobody knows', () => {
+    expect(say()).toBe(
+      'It will feel like 14 degrees below zero at 7 AM. No cold warning is out. It gets this cold here about one school morning a winter. We don’t know yet how often schools here close for cold like this.',
+    );
+    expect(say({ out: 'advisory' })).toBe(
+      'It will feel like 14 degrees below zero at 7 AM. A cold weather advisory is out, not a warning. It gets this cold here about one school morning a winter. We don’t know yet how often schools here close for cold like this.',
+    );
+  });
+
+  it('says the feel as it is, or that it is very cold where the file left it out', () => {
+    for (const [feels, words] of [
+      [3, 'It will feel like 3 degrees at 7 AM.'],
+      [1, 'It will feel like 1 degree at 7 AM.'],
+      [0, 'It will feel like 0 degrees at 7 AM.'],
+      [-1, 'It will feel like 1 degree below zero at 7 AM.'],
+      [null, 'It will be very cold at 7 AM.'],
+    ] as const) {
+      expect(say({ feels }).startsWith(words)).toBe(true);
+    }
+  });
+
+  it('says that an advisory came out only under a chance that is said to go up', () => {
+    expect(say({ out: 'new' }, { rose: true })).toContain('A cold weather advisory is out now.');
+    expect(say({ out: 'new' })).toContain('A cold weather advisory is out, not a warning.');
+    expect(say({ out: 'advisory' }, { rose: true })).toContain('is out, not a warning.');
+    expect(say({ out: 'over' })).toContain(
+      'A cold weather advisory was out for Tuesday. It is over now, but it still sets this chance.',
+    );
+    for (const out of ['new', 'advisory', 'over'] as const) {
+      expect(say({ out })).not.toContain('No cold warning');
+    }
+  });
+
+  it('says nothing of a cold warning while another winter alert is out that it cannot name', () => {
+    expect(say({}, { other: true })).not.toMatch(/warning/u);
+  });
+
+  it('counts such mornings only where they were counted', () => {
+    expect(say({ often: 0 })).toContain('Cold like this is very rare here on school mornings.');
+    expect(say({ often: 3 })).toContain('It gets this cold here about 3 school mornings a winter.');
+    expect(say({ often: null })).not.toMatch(/this cold|like this is|coldest/u);
+    expect(say({ often: null, feels: -24 })).not.toMatch(/this cold|like this is|coldest/u);
+    expect(say({ often: null, feels: -25 })).toContain('This is one of the coldest mornings here.');
+    expect(say({ often: null, feels: null })).not.toContain('coldest');
+    // The coldest that anybody counted, by the forecast's own settings.
+    expect(readFileSync(PREDICT_CONFIG, 'utf8')).toMatch(/^ {2}stands: \[-4, -14, -24\]/mu);
+  });
+
+  it('names the day school was open in the same cold', () => {
+    expect(say({ open: 1 })).toContain('School was open on Monday, and it was just as cold then.');
+    expect(say({ open: 4 })).toContain('School was open on Friday, and it was just as cold then.');
+    expect(() => say({ open: 0 })).toThrow(RangeError);
+  });
+
+  it('leaves out what is known of the state, and of a day that a snow alert is out for', () => {
+    expect(say({ own: true })).not.toContain('We don’t know');
+    const snow = { alert: 'winter_storm_warning' } as const;
+    expect(say(snow)).toBe(
+      'A winter storm warning is out for Tuesday. But the cold sets this chance. It will feel like 14 degrees below zero at 7 AM. It gets this cold here about one school morning a winter.',
+    );
+    expect(say(snow, { was: 'Tuesday' })).toMatch(
+      /^A winter storm warning was out for Tuesday\. It is over now\. But the cold sets this chance\. It will feel/u,
+    );
+    expect(row.coldMorning({ ...cold, ...snow })).toBe(
+      'The rarer such cold is here, the higher this day starts. A winter storm warning would start lower.',
+    );
+  });
+
+  it('puts the line of a watch first', () => {
+    const watch = headline.watch('extreme_cold_watch', 'Tuesday', 'can');
+    expect(say({}, { beside: watch })).toBe(`${watch} ${say()}`);
+  });
+
+  it('says in the start’s row what makes it higher or lower', () => {
+    expect(row.coldMorning(cold)).toBe(
+      'The rarer such cold is here, the higher this day starts. With no cold weather advisory out, it starts much lower.',
+    );
+    expect(row.coldMorning({ ...cold, out: 'advisory', open: 1 })).toBe(
+      'The rarer such cold is here, the higher this day starts. School was open in such cold just before. That lowers it too.',
+    );
+  });
+
+  it('never says that the chance is low, that most schools open, or that anybody measured it', () => {
+    for (const text of coldMorningForms('2027-01-12')) {
+      expect(text).not.toMatch(/chance is low|most schools (?:are )?open|measured|likely/u);
+    }
+  });
+
+  it('is told of on the page How Snowlight guesses only while the forecast uses it', async () => {
+    expect(JSON.stringify(howCopy)).not.toContain(coldMorningCopy.line);
+    vi.stubGlobal('__COLD_MORNING__', true);
+    vi.resetModules();
+    const { howCopy: told } = await import('../copy-how');
+    vi.unstubAllGlobals();
+    const days = (page: typeof howCopy): readonly string[] =>
+      page.sections
+        .filter((section) => section.heading === 'Cold warning days')
+        .flatMap((section) => section.blocks)
+        .flatMap((block) => ('p' in block ? [block.p] : []));
+    expect(days(told)).toEqual([...days(howCopy), coldMorningCopy.line]);
+    const { grade, longest } = measure(coldMorningCopy.line, []);
+    expect([grade === null || grade <= 6, longest <= 13]).toEqual([true, true]);
+    expect(problems(coldMorningCopy.line, 'src/copy-how.ts')).toEqual([]);
+    expect(unnamedDenials(coldMorningCopy.line)).toEqual([]);
+    expect(unscopedOrders(coldMorningCopy.line)).toEqual([]);
+  });
+
+  it('names on that page the most such a day can start at, from the forecast’s own settings', () => {
+    const block = /^cold_morning:\n((?: {2,}\S.*\n?)+)/mu.exec(
+      readFileSync(PREDICT_CONFIG, 'utf8'),
+    )?.[1];
+    const one = (name: string): number =>
+      Number(new RegExp(`^ {2}${name}: ([\\d.]+)`, 'mu').exec(block ?? '')?.[1]);
+    const states = /^ {2}states: \{(.+)\}/mu.exec(block ?? '')?.[1] ?? '';
+    const most = Math.max(
+      one('first'),
+      ...states.split(',').map((each) => Number(each.split(':')[1])),
+    );
+    const odds = (p: number): number => Math.log(p / (1 - p));
+    const common = one('common');
+    const half = odds(common) + one('strength') * (odds(most) - odds(common));
+    const none = 1 / (1 + Math.exp(-half));
+    expect(coldMorningCopy.line).toContain(
+      `The most is ${String(Math.round(100 * most))}%, or ${String(Math.round(100 * none))}% with no cold weather advisory out.`,
+    );
   });
 });
 
