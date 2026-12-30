@@ -76,13 +76,13 @@ const TOOLS = [
     name: TOOL,
     title: 'Is school closed? Snow day chance',
     description:
-      'Is a US school or school district closed, delayed or remote today or tomorrow, and what is its chance of a snow day? Use it for "is school closed", "snow day chance", "is there a delay", "will there be school tomorrow". Tell the person `answer`. If `match` is "several", ask which one they mean. No closing posted does not mean the school is open.',
+      'Is a US school or school district closed, delayed or remote today or tomorrow, and what is its chance of a snow day? Use it for "is school closed", "snow day chance", "is there a delay", "will there be school tomorrow". Tell the person `answer`. If it asks which one is meant, ask them. No closing posted does not mean the school is open.',
     inputSchema: {
       type: 'object',
       properties: {
         school: {
           ...text(
-            'The school or district as the person said it, with its city if known, or a ZIP code: "Lincoln High School Tacoma"',
+            'The school, district or town as the person said it, with its city or state if known, or a ZIP code: "Lincoln High School Tacoma"',
           ),
           minLength: 2,
           maxLength: TEXT_MOST,
@@ -97,7 +97,8 @@ const TOOLS = [
       match: {
         type: 'string',
         enum: ['one', 'several', 'close', 'none'],
-        description: 'several: ask which. close: no such name, these come nearest.',
+        description:
+          'several: all of these fit; `answer` asks which where one has to be picked. close: no such name, these come nearest.',
       },
       match_count: { type: 'integer' },
       matches: {

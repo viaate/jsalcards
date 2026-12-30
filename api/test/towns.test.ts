@@ -349,10 +349,11 @@ describe('a district and a town that others have as well', () => {
 });
 
 describe('a town that a district or a state is called by', () => {
-  it('says the district only with a word of its name beside it', async () => {
-    for (const said of ['pinefen lakes schools', 'are pinefen lakes public schools closed'])
-      assert.notEqual((await told(said))[0], 'one', said);
-    for (const said of ['pinefen lakes pinefen county schools', 'pinefen schools pinefen lakes'])
+  it('says the district that runs its schools, and any with a word of its name beside it', async () => {
+    for (const said of [
+      ...['pinefen lakes schools', 'are pinefen lakes public schools closed'],
+      ...['pinefen lakes pinefen county schools', 'pinefen schools pinefen lakes'],
+    ])
       assert.deepEqual(await told(said), ['one', 'Pinefen, FL'], said);
     for (const said of [
       'hazelbend lakes hazelbend county schools',

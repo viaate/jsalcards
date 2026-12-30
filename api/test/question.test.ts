@@ -279,6 +279,7 @@ describe('a question', () => {
       'are schools closed tomorrow',
       'no school tomorrow',
       'are any schools closed in Michigan',
+      'snow day chances michigan tomorrow',
       'how does this work',
       'what time does school start tomorrow',
     ]) {
@@ -753,6 +754,9 @@ describe('a state in a question', () => {
           const text = form.replace('X', `dunmere ${code} ${kind}`);
           assert.deepEqual(await ofOwn(text), ['one', `${name}, null`], text);
         }
+    // Indiana's call themselves so, and the directory writes "Corp".
+    for (const text of ['Dunmere Community School Corporation', 'dunmere school corporation in'])
+      assert.deepEqual(await ofOwn(text), ['one', 'Dunmere Community School Corp, null'], text);
     // The first word of a town is none.
     for (const text of ['la wren schools closed', 'la wren wi schools closed'])
       assert.deepEqual(await ofOwn(text), ['one', 'La Wren Schools, null'], text);

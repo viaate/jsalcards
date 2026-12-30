@@ -12,7 +12,8 @@
  *     @:jcps                                               a short name (short-names.ts) and its
  *                                                          districts, with the towns of their schools
  *     @:town boulder                                       a town (townKey), and on one line how
- *                                                          many schools each state has in towns so called
+ *                                                          many schools each state has in towns so
+ *                                                          called; then the districts that run them
  *     @:48104                                              a ZIP code, in the file of its first three
  *                                                          digits: the districts there, then the
  *                                                          schools nearest, without their words
@@ -53,8 +54,19 @@ export const shortFile = (short: string): string => wordFile(bucketOf(shortKey(s
 /** ZIP codes that start alike have the same schools near them: together they pack to less. */
 export const zipFile = (zip: string): string => wordFile(bucketOf(shortKey(zip.slice(0, 3))));
 
+/** What people and the directory write for short in a town's name: "St. Rowan", "N Two Rivers". */
+const TOWN_WORDS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    ...{ st: 'saint', ste: 'saint', sainte: 'saint', mt: 'mount', ft: 'fort' },
+    ...{ n: 'north', s: 'south', e: 'east', w: 'west', hts: 'heights', twp: 'township' },
+  }),
+);
 /** Under what the towns of a name stand, by its words as they are said: Edmonds is not Edmond. */
-export const townKey = (words: readonly string[]): string => `town ${words.join(' ')}`;
+export const townKey = (words: readonly string[]): string =>
+  `town ${words
+    .filter((word) => word !== 'the')
+    .map((word) => TOWN_WORDS.get(word) ?? word)
+    .join(' ')}`;
 
 /** How many schools each state has in the towns under `key`, in the text of its file. */
 export function schoolsInTowns(text: string, key: string): Map<string, number> {
@@ -88,6 +100,10 @@ export interface Listed {
   /** A district's first school's place, and how many it has. */
   readonly first: number | null;
   readonly schools: number | null;
+  /** A school's pupils, where they are known, and its kind: they tell who runs a town's schools. */
+  readonly pupils?: number | null;
+  readonly charter?: boolean;
+  readonly online?: boolean;
 }
 
 /** One school or district as a line gives it. */
@@ -142,6 +158,17 @@ const withCounty = (name: NameRead, id: string): NameRead =>
     ? name
     : { ...name, soft: [...name.soft, 'county'] };
 const coreKey = (core: readonly string[]): string => core.map(keyOf).sort().join(' ');
+
+/** The schools in the towns of one name in one state, and the pupils of each district there, by its place. */
+interface Town {
+  readonly name: string;
+  schools: number;
+  readonly pupils: Map<number, number>;
+}
+/** The districts that run a town's schools have at least one in so many of the pupils of the biggest. */
+const SHARE = 4;
+/** And the biggest has one in so many of all: a city of charter schools can have one arts school beside. */
+const LEAST_SHARE = 50;
 
 type StateLine = readonly [state: string, line: string];
 /** Lines of a part, with a state before each that is not in the one of the line before. */
@@ -202,6 +229,9 @@ export function packFind(
     number36(each.id.length === 7 ? each.first : each.district),
     number36(each.schools),
   ];
+  /** The line of one that nobody looks for by its words. */
+  const factsAlone = (each: Listed): string =>
+    ['', '', '', '', '', '', ...factsOf(each)].join('\t');
   /** The towns that the schools of a district stand in, by its place, each with the states it is in. */
   const townsOf = new Map<number, Map<string, Set<string>>>();
   for (const { each, city } of read) {
@@ -284,18 +314,64 @@ export function packFind(
     addShort(
       zipFile(zip),
       zip,
-      there.map((each) => [each.state, ['', '', '', '', '', '', ...factsOf(each)].join('\t')]),
+      there.map((each) => [each.state, factsAlone(each)]),
     );
-  const towns = new Map<string, Map<string, number>>();
+  const towns = new Map<string, Map<string, Town>>();
+  /** How many more of a district's schools are charter schools than are not. */
+  const charters = new Map<number, number>();
   for (const { each } of read) {
-    if (each.city === null) continue;
-    const key = townKey(tokenize(each.city));
-    const states = towns.get(key) ?? new Map<string, number>();
-    towns.set(key, states.set(each.state, (states.get(each.state) ?? 0) + 1));
+    const { city: name, state, district, pupils, charter, online } = each;
+    if (district !== null)
+      charters.set(district, (charters.get(district) ?? 0) + (charter === true ? 1 : -1));
+    if (name === null) continue;
+    const key = townKey(tokenize(name));
+    const states = towns.get(key) ?? new Map<string, Town>();
+    towns.set(key, states);
+    const town = states.get(state) ?? { name, schools: 0, pupils: new Map<number, number>() };
+    states.set(state, town);
+    town.schools++;
+    // Where nobody counted the pupils, the schools tell.
+    if (district !== null && online !== true)
+      town.pupils.set(district, (town.pupils.get(district) ?? 0) + (pupils ?? 0) + 1);
   }
+  const districtAt = new Map([...districtsById.values()].map((one) => [one.each.position, one]));
+  /**
+   * The districts that run the public schools of a town, the one with most pupils there first, and
+   * whatever its size the one that is called by the town. A charter school's own is none of them.
+   */
+  const runBy = ({ name, pupils }: Town): Listed[] => {
+    const town = placeKeys(name);
+    const isCalledSo = ({ core, soft }: NameRead): boolean => {
+      const all = placeKeys([...core, ...soft].join(' '));
+      return (
+        town.every((key) => all.includes(key)) &&
+        placeKeys(core.join(' ')).every((key) => town.includes(key)) &&
+        !soft.includes('charter')
+      );
+    };
+    const those = [...pupils]
+      .flatMap(([position, count]) => {
+        const one = districtAt.get(position);
+        if (one === undefined) return [];
+        const isOwn = isCalledSo(one.name);
+        return isOwn || (charters.get(position) ?? 0) <= 0
+          ? [{ each: one.each, count, isOwn }]
+          : [];
+      })
+      .sort((a, b) => b.count - a.count || a.each.position - b.each.position);
+    const most = those[0]?.count ?? 0;
+    const all = [...pupils.values()].reduce((sum, count) => sum + count, 0);
+    if (most * LEAST_SHARE < all) return [];
+    return those
+      .filter(({ count, isOwn }) => isOwn || count * SHARE >= most)
+      .map(({ each }) => each);
+  };
   for (const [key, states] of towns) {
-    const line = [...states].map(([state, count]) => state + String(count)).join(' ');
-    add(shortFile(key), `@${shortKey(key)}\n${line}\n`, head);
+    const counts = [...states].map(([state, { schools: n }]) => state + String(n)).join(' ');
+    const lines = [...states].flatMap(([state, town]) =>
+      runBy(town).map((each): StateLine => [state, factsAlone({ ...each, city: town.name })]),
+    );
+    add(shortFile(key), `@${shortKey(key)}\n${counts}\n${withStates(lines)}`, head);
   }
   for (const word of placesOf) if (!words.has(word)) words.set(word, 0);
   const spelled = [...words]

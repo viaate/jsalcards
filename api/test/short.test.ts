@@ -176,6 +176,9 @@ describe('a city of many districts', () => {
       'queens ny schools closed',
       'are public schools in nyc closed',
       'public schools in queens',
+      'are schools closed in new york',
+      'snow day new york',
+      'snow day chances queens tomorrow',
     ]) {
       const { match, found, city, cityCount } = await ask(said);
       assert.deepEqual([match, city, cityCount], ['several', 'New York City', 3], said);
@@ -185,7 +188,11 @@ describe('a city of many districts', () => {
   });
 
   it('has a town of its borough’s name in another state beside it', async () => {
-    for (const said of ['brooklyn schools closed', 'are schools closed in brooklyn tomorrow']) {
+    for (const said of [
+      'brooklyn schools closed',
+      'are schools closed in brooklyn tomorrow',
+      'snow day brooklyn',
+    ]) {
       const [match, ...found] = await told(said);
       assert.deepEqual([match, found.length], ['several', 4], said);
       assert.equal(found.at(-1), 'Brooklyn Area Schools, MI');
@@ -307,13 +314,11 @@ describe('one that is only called like what was said', () => {
     assert.deepEqual(await told('ohio vale high school quenby'), ['one', 'Vale High School, OH']);
   });
 
-  it('is asked after where a town of its name in another state has more schools', async () => {
+  it('is one of two where a town of its name in another state has more schools', async () => {
     for (const said of [
       ...['larkmoor schools closed', 'larkmoor public schools', 'larkmoor school district'],
-    ]) {
-      const { match, name } = await ask(said);
-      assert.deepEqual([match, name], ['none', null], said);
-    }
+    ])
+      assert.deepEqual(await told(said), ['several', 'Tall Pine County, TN', 'Larkmoor, OK'], said);
     assert.deepEqual(await told('larkmoor oklahoma schools'), ['one', 'Larkmoor, OK']);
     assert.deepEqual(await told('larkmoor schools', 'OK'), ['one', 'Larkmoor, OK']);
     // The files that are older than this code don't tell.
@@ -352,7 +357,10 @@ describe('the order', () => {
       'one',
       'Quenby Township HSD 903, IL',
     ]);
-    assert.equal((await told('mill fork illinois school district'))[0], 'close');
+    // Two share the town, and none of them is called by that alone.
+    assert.deepEqual(await told('mill fork illinois school district'), [
+      ...['several', 'Mill Fork HSD 904, IL', 'Mill Fork ESD 12, IL'],
+    ]);
   });
 });
 

@@ -136,12 +136,19 @@ describe('the finder', () => {
   });
 
   it('picks none of several that fit alike, and says so with their towns', async () => {
+    const four = await told('q=Bellmoor+Academy');
+    assert.equal(four.match, 'several');
+    assert.equal(four.match_count, four.matches.length);
+    assert.match(
+      four.answer,
+      /^4 fit "Bellmoor Academy" equally well\. Which one do you mean\? Bellmoor Academy - North Campus in Quenby, MI; /,
+    );
+    // A town of two states, before the schools there that are called so.
     const two = await told('q=Two+Rivers');
     assert.equal(two.match, 'several');
-    assert.equal(two.match_count, two.matches.length);
     assert.match(
       two.answer,
-      /^4 fit "Two Rivers" equally well\. Which one do you mean\? Two Rivers Schools \(MI\); Two Rivers Elementary in Two Rivers, MI; /,
+      /^There is more than one Two Rivers: in Michigan and Wisconsin\. Which /,
     );
     const pair = await told('q=pine+hollow+schools');
     assert.equal(pair.match, 'one');

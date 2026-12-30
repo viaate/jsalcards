@@ -20,6 +20,7 @@ import type { Entry } from '../../web/src/search/find-format.ts';
 
 /** Words about schools, which say nothing of whose they are. */
 const PLAIN = new Set(['the', 'public', 'school', 'schools', 'district', 'districts', 'system']);
+export const isPlain = (word: string): boolean => PLAIN.has(word);
 /** And those that New York City's own office is called by. */
 const OFFICE = new Set(['department', 'dept', 'board', 'of', 'education', 'ed', 'city', 'all']);
 /** "New York City", "New Mexico": the most words of a short name, and of a state. */
@@ -46,7 +47,7 @@ export const mayBeShort = (text: string): boolean =>
 export interface Short {
   readonly short: ShortName;
   readonly others: readonly string[];
-  /** It says a borough and not the city: other towns are called so too. */
+  /** It says a borough or New York and not the city: others are called so too. */
   readonly isBorough: boolean;
 }
 
@@ -63,23 +64,27 @@ export function shortIn(name: string, ofSchools: boolean): Short | null {
   const words = all.filter(
     (word, at) => !PLAIN.has(word) && (word !== 'in' || at === all.length - 1),
   );
+  const saysSchools = ofSchools || all.includes('schools');
   for (let at = 0; at < words.length; at++) {
     for (let size = Math.min(WORDS_MOST, words.length - at); size > 0; size--) {
       const said = words.slice(at, at + size);
       let others = [...words.slice(0, at), ...words.slice(at + size)];
-      const short = SHORT_NAMES.get(said.join(''));
+      // "New York, NY" is the city, as it is on a letter, and so are "schools closed in New York".
+      const isNewYork =
+        said.join(' ') === 'new york' &&
+        (others.length === 0 ? saysSchools : states(others) === NEW_YORK);
+      const short = SHORT_NAMES.get(isNewYork ? NYC : said.join(''));
       if (short !== undefined) {
         if (short.kind !== 'city') return { short, others, isBorough: false };
         others = others.filter((word) => !OFFICE.has(word));
         const rest = others.join(' ');
         // "Brooklyn NYC schools" are the city's; "NYC Charter High School" is a school.
         const isCity = rest === '' || states(others) === NEW_YORK || boroughs.has(rest);
-        if (isCity) return { short, others: [], isBorough: false };
+        if (isCity) return { short, others: [], isBorough: isNewYork && rest === '' };
         continue;
       }
       const city = SHORT_NAMES.get(NYC);
       if (city === undefined || !boroughs.has(said.join(' '))) continue;
-      const saysSchools = ofSchools || all.includes('schools');
       const state = states(others);
       if (saysSchools && (others.length === 0 || state === NEW_YORK))
         return { short: city, others: [], isBorough: state === null };

@@ -169,9 +169,11 @@ export const DISTRICT_NAMES: Readonly<Record<string, string>> = {
   '5000395': 'Essex Westford',
 };
 
-/** More ways to say one of those, and its id. */
+/** More ways to say a district, and its id: what its own site calls it, or its city. */
 export const DISTRICT_WORDS: readonly (readonly [words: string, id: string])[] = [
   ['Washington DC', '1100030'],
+  ['Jeffco', '0804800'],
+  ['Metro Nashville', '4703180'],
 ];
 
 /** New York City's 32 numbered districts, as the directory writes them (pipeline social/storm.py NYC_PART). */

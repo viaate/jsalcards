@@ -176,7 +176,8 @@ describe('the official client', () => {
       assert.deepEqual(JSON.parse(second!.text), typed);
       // Several, none, and a chance of a district: each is an answer the schema knows.
       for (const [school, match] of [
-        ['Two Rivers', 'several'],
+        ['Bellmoor Academy', 'several'],
+        ['Two Rivers', 'one'],
         ['Zzzz High', 'none'],
         ['Pine Hollow Area Schools', 'one'],
         ['Pine Holow High School', 'close'],

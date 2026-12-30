@@ -522,10 +522,10 @@ export function readings(text: string): Readings {
   const before = cutsBefore(words.slice(0, after.to));
   const { at } = before;
   const subject = subjectOf(lineOf(words.slice(0, at)), lineOf(words.slice(after.to)));
-  // "Are any schools closed in Michigan" names none either.
+  // "Are any schools closed in Michigan" names none either, but New York is a city too.
   const isNobody = (some: readonly Word[], of: Subject): boolean =>
     some.every(({ text: word }) => NAMES_NONE.has(word)) ||
-    ((of === 'place' || of === 'schools') && stateNamed(say(some)) !== null);
+    (of !== null && stateNamed(say(some)) !== null && lineOf(some) !== 'new york');
   // But "Is Michigan School closed" can.
   const of = after.open !== null && !CLOSINGS.test(after.phrase) ? null : subject;
   if ((at > 0 || after.to < words.length) && isNobody(words.slice(at, after.to), of)) return NOBODY;

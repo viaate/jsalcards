@@ -15,7 +15,7 @@ import type { Plugin } from 'vite';
 
 import { format } from '../src/copy-format.ts';
 import { AREAS_INDEX_PATH } from '../src/data/areas-format.ts';
-import type { DetailRow } from '../src/data/details-format.ts';
+import { KIND_FLAGS, type DetailRow } from '../src/data/details-format.ts';
 import { plainPath } from '../src/data/paths.ts';
 import { FIND_FORMAT, findFolder, packFind } from '../src/search/find-format.ts';
 import type { Listed } from '../src/search/find-format.ts';
@@ -58,7 +58,7 @@ export function listedIn(dir: string, sources: OpenSources): Listed[] {
     };
     shard.rows.forEach((row, n) => {
       const [name, districtName] = shard.shown?.[n] ?? [row[1], row[5]];
-      const [id, , , district, districtId, , , city, state, , , low, high] = row;
+      const [id, , flags, district, districtId, , , city, state, , , low, high, pupils] = row;
       const position = shard.first + n;
       schools.push({
         id,
@@ -73,6 +73,9 @@ export function listedIn(dir: string, sources: OpenSources): Listed[] {
         districtName,
         first: null,
         schools: null,
+        pupils,
+        charter: (flags & KIND_FLAGS.charter) !== 0,
+        online: (flags & KIND_FLAGS.virtual) !== 0,
       });
       if (district === null || districtId === null) return;
       const known = districts.get(district);

@@ -492,11 +492,13 @@ const NO_COLLEGES = 'Snowlight has no colleges or universities, only schools up 
 function nothingFound(
   text: string | null,
   state: string | null,
-  { isCut, college }: Finding,
+  { isCut, college, town }: Finding,
 ): string {
   const where = state === null ? '' : ` in ${NAME_OF.get(state) ?? state}`;
   if (state !== null && isOutside(state))
     return `Snowlight has no schools${where} yet, so it can't say.`;
+  if (town !== null)
+    return `Snowlight doesn't know which district runs the schools in "${lineOf(town)}". Ask again with the name of a school or a district there.`;
   if (text === null)
     return 'Which school or district do you mean? Ask again with its name, city and state.';
   // There may be one: only not every way to read so much was looked up.
@@ -541,6 +543,40 @@ function citySentence(
     : `${says} Or do you mean another one? ${placesText(others, others.length)}.`;
 }
 
+/** Whose day a town's district does not decide. */
+const OTHERS_DECIDE = 'Private, charter and neighboring schools decide on their own.';
+/** The most states named where a town of one name is in many. */
+const STATES_NAMED = 5;
+/** "Ohio, Iowa and Maine". */
+function statesText(states: readonly string[]): string {
+  const names = states.slice(0, STATES_NAMED).map((state) => NAME_OF.get(state) ?? state);
+  const last = states.length > STATES_NAMED ? 'other states' : names.pop();
+  return `${names.join(', ')} and ${last}`;
+}
+
+/**
+ * The public schools of a town: whose they are, and what each of those districts has posted, never
+ * that the town's schools are closed. Where towns of that name are in more than one state, which.
+ */
+function townSentence({ town, found, alike }: Finding, matches: readonly Answered[]): string {
+  const states = [...new Set(found.slice(0, alike).map(({ entry }) => entry.state))];
+  const all = matches.map(({ answer }) => answer);
+  const place = `${town}, ${states[0]!}`;
+  if (states.length > 1)
+    return `There is more than one ${town}: in ${statesText(states)}. Which one do you mean? ${
+      alike <= SENTENCES
+        ? all.join(' ')
+        : `Ask again with its state, as in "${town}, ${NAME_OF.get(states[0]!) ?? states[0]!}".`
+    }`;
+  if (alike === 1) {
+    const called = calledOf(matches[0]!);
+    return `${called}, the main public school district in ${place},${all[0]!.slice(called.length)} ${OTHERS_DECIDE}`;
+  }
+  const more = matches.slice(SENTENCES);
+  const others = more.length === 0 ? '' : ` Also there: ${placesText(more, alike - SENTENCES)}.`;
+  return `${place} has ${alike} main public school districts. ${all.slice(0, SENTENCES).join(' ')}${others} ${OTHERS_DECIDE}`;
+}
+
 /** What is at a ZIP code: its districts' answers, and the schools nearest by name. */
 function nearSentence({ name, near }: Finding, matches: readonly Answered[]): string {
   const districts = matches.filter(({ kind }) => kind === 'district');
@@ -565,13 +601,14 @@ function whole(
   closings: ClosingsFile | null,
   now: number,
 ): string {
-  const { match, alike, strange, near, city, college } = placed.finding;
+  const { match, alike, strange, near, city, college, town } = placed.finding;
   if (near !== null)
     return match === 'none'
       ? `Snowlight can't place the ZIP code ${near}, or knows no school within 20 miles of it. Ask again with the school's name, city and state.`
       : nearSentence(placed.finding, matches);
   if (city !== null) return citySentence(placed.finding, matches, closings, now);
   if (match === 'none') return nothingFound(text, state, placed.finding);
+  if (town !== null && match !== 'close') return townSentence(placed.finding, matches);
   const says = matches.map(({ answer }) => answer);
   if (match === 'one') return says[0]!;
   if (match === 'close') {

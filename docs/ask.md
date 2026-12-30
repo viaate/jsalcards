@@ -49,8 +49,8 @@ those the front page, the states' pages and the name lists lead on by links (doc
 ## What a name can be
 
 A school or a district, with or without its town, district and state, in one text: `washburn hs minneapolis`,
-`PS 321 Brooklyn`, `Pioneer High School, Ann Arbor, Michigan`, `Is Lincoln High in Tacoma closed today?`. `state`
-takes two letters or the full name, and may be left out.
+`PS 321 Brooklyn`, `Pioneer High School, Ann Arbor, Michigan`, `Is Lincoln High in Tacoma closed today?`. Or a town
+alone (A town, below). `state` takes two letters or the full name, and may be left out.
 
 - "HS", "Sr High" and "Senior High School" are the same. A high school is never swapped for a middle school.
 - "St." and "Saint", "Mt" and "Mount", "PS" and "P.S.", "the", dots, accents, "&" and "and" make no difference.
@@ -60,7 +60,7 @@ takes two letters or the full name, and may be left out.
 - A district has every town that a public school of it stands in, in the state it is listed in: "quenby county schools
   two rivers" is that county's, before the name or after it, with or without the state. All words of the town must be
   said. A town that is not its own rules it out, as with a school, and tells it from the others of its name. "School
-  system" is read as "school district" where nothing is found as it is said.
+  system" and "school corporation" are read as "school district" where nothing is called just that.
   - Where two states have such a district and such a town, both are found (`several`), unless one of the towns has 30
     times the schools of the other (`TOWN_TIMES` in `api/src/finder.ts`). The state or a ZIP code picks.
   - The town can have a district of its own, also one that is called by more ("Two Rivers-Larkholt"): "two rivers
@@ -109,9 +109,7 @@ quenby". The question comes off as whole phrases at the two ends (`api/src/quest
 - The name can own what is asked for ("oak glen high school's snow day chance").
 - "School closings" after a name are a district's as well as a school's, so both are looked for.
 - A question about all schools of a town ("are schools closed in quenby", "school closings quenby") is answered with the
-  town's district, never with one school of it. Where no district is called so, or another state has a town of that
-  name, the answer asks for the name. So it does for "snow day chance quenby" where one school is called by the town.
-  Which names are towns is known from the schools there, so a few small ones are missed.
+  districts that run them, never with one school of it (A town, below).
 - A question that names no school ("is school closed tomorrow", "are any schools closed in Michigan") is `none`, and
   the answer asks for the name, city and state.
 - What tools that search write is read too: the date in any order ("December 30 2026", "2026-12-30", "12/30/2026")
@@ -137,10 +135,11 @@ text has one:
   state. Letters that several share are `several`, the biggest first, and a state or a town of its schools picks
   ("jcps louisville"). A school that has the letters in its own name ("JCPS Virtual Academy") is still found by it. A
   district that is not on the list is not found by its letters.
-- **New York City**, however it is called ("nyc public schools", "nyc doe", "bronx schools"): it closes as one and is
-  32 districts in the directory. `match` is `several`, `match_count` 32 and `matches` the biggest 8, but `answer` is
-  one sentence for the city: how many of all its schools are closed, "is closed" only when all of them are, and the
-  chance of its largest district, said as that. A town of another state called like a borough is asked after.
+- **New York City**, however it is called ("nyc public schools", "nyc doe", "bronx schools", "snow day new york"): it
+  closes as one and is 32 districts in the directory. `match` is `several`, `match_count` 32 and `matches` the biggest
+  8, but `answer` is one sentence for the city: how many of all its schools are closed, "is closed" only when all of
+  them are, and the chance of its largest district, said as that. A town of another state called like a borough is
+  asked after.
 - **A ZIP code**, five digits by themselves: "Near 48104:", then the answer of each district there (three at most) and
   the three schools nearest by name, five where no district is. They are the schools the map opens for that ZIP code,
   and where it has none, the nearest within 20 miles. That is `several`, or `close` where there is one, and never
@@ -154,13 +153,44 @@ What is only called like the text is never `one`:
 - **A college** ("boston college", "university of iowa", "kent state"): the directory has none. What comes nearest is
   `close`, and the answer says that Snowlight has only schools up to 12th grade. A text with a word of a school
   ("boston college high school") is read as ever.
-- **A district by a town alone** ("las vegas schools"), where towns of that name in another state have more schools and
-  their district is called something else: the answer asks for the state. The find files say how many schools each state
-  has in the towns of a name. A district called after no town of its state is not asked after.
 - **A state before one word of a name** ("ohio valley high school") is `close`: it can be the first word of another
   name. With the town as well, or with the state behind the name, it is `one`.
 - **"ISD 196", "CISD"**: a kind of district and a number are no name. **"Long Island schools", "Kindercare"**: the
   directory has one entry of that name and most people mean others, so the answer asks (`OF_MANY` in `api/src/short.ts`).
+
+### A town
+
+People ask by their town, and many a district is called something else. The build works out who runs the public schools
+of each town, from where they stand and how many pupils they have (`runBy` in `web/src/search/find-format.ts`); there is
+no list of towns made by hand. Those are:
+
+- the district with most of the pupils who go to school there, with each that has a quarter of that one's or more;
+- whatever its size, the one that is called by the town ("Two Rivers City" in Two Rivers).
+
+Charter schools' own districts and online schools count for nothing, and where what is left has under one in fifty of
+the pupils, nobody runs the town's schools as far as we know. Then the answer says that, and asks for a school's or a
+district's name. Of 18,742 towns with a school 17,927 have a public one, and all but 145 of these such a district.
+
+What a text means that says a town and no school (`ofTown` in `api/src/finder.ts`):
+
+- "Are schools closed in quenby", "school closings quenby" and "quenby, MI" are the town. One district is `one`, and the
+  sentence says whose it is: "Wrenwood County Schools (MI), the main public school district in Quenby, MI, is closed on
+  ...". Several are `several`, each with its own status, the first three in the sentence. It never says that the
+  town's schools are closed, and ends with "Private, charter and neighboring schools decide on their own."
+- Towns of that name in several states are `several`, the biggest first, and the answer asks which: "There is more than
+  one Fernmoor: in Georgia, Ohio and Maine. Which one do you mean?" A town with ten times the schools of another is meant
+  instead of it (`FAR_BIGGER`). With the state said, only that state's town is.
+- A district that is called by the town and stands elsewhere is told beside the town's own.
+- "Quenby schools", "quenby public schools" and "quenby school district" are first what a district is called. Where the
+  biggest town of that name has a district called so, it is that one, and else the town's are told beside those.
+- "Quenby" alone and "snow day chance quenby" can be a school called so in another town: the town, or the district there
+  that is called just so, has to have ten times as many schools as there are of those. Else they are `several`, or the
+  answer asks.
+- "Quenby Elementary, Quenby" is the school of that name in Quenby, and where none is there the district that is called
+  so. A school of that name in another town is `close`.
+- "St." and "Saint", "Mt" and "Mount", "Ft" and "Fort", "N" and "North", "Hts" and "Heights", "Twp" and "Township" are
+  the same in a town's name. A name of a state is the state: "washington" and "snow day washington" ask back,
+  "washington dc" does not.
 
 In `several` the bigger districts come first. Where the text says no level and no "school", districts come before
 schools. The order says nothing of how sure it is: `match` and `match_count` do not depend on it. Florida's districts are
@@ -263,6 +293,13 @@ Reading the question (measured in Node on Dec 30, 2026, the finder alone, all fi
 and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
 as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
 
+Towns (Node, Dec 30, 2026, before and after, each code in its own process, in turn, every file unpacked anew as the
+Worker does, each question's best of 5): 2,000 real names of schools and districts 0.72 ms before and 0.71 after on
+average, 2.6 at the 99th in both, from 2.99 and 3.09 files. 1,000 questions by town 0.49 and 0.52 ms, 2.5 and 2.2 at the
+99th, from 1.6 and 2.3 files. 1,000 districts with a town 1.04 and 1.10 ms, from 3.5 and 3.9 files. The work counted is
+as much as before for the names and 5% less for the towns. The find files grew by 4.6% to 12.2 MB, the largest to 80,295
+bytes.
+
 Letters, a city and a ZIP code (Node, Dec 30, 2026, before and after in turn, the best of five): 1,500 questions with
 real names 0.19 ms before and 0.18 after in the middle, 2.6 and 2.6 at the 99th, from 2 files as before. 156 with
 letters or a ZIP code 0.12 and 0.11 ms, from one file more; "nyc public schools snow day tomorrow" is the slowest of
@@ -337,4 +374,6 @@ before and one without a state says `try_again`. Letters, New York City, ZIP cod
 under the same addresses: older files answer them as before, and older code does not see the new parts. A copy of the
 Worker that has kept one of those files from before a deploy of the site goes on without them until Cloudflare ends it.
 The towns of a district are the last field of its line, and nothing else changed: older code does not read it, and with
-older files a district said with its town is not found, as before.
+older files a district said with its town is not found, as before. The districts that run a town's schools stand under the
+town, below the line with how many schools each state has there: older code reads that line alone, and with older files
+only a district that is called by the town is found for it.
