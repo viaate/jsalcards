@@ -3144,6 +3144,30 @@ the limit), `test_cold_days.py` (runs, proof, holidays, what teaches, the stop r
 `extcold` story. `test_why_steps.py` holds every number the site's two pages name to `cold_start`;
 `forecast-detail.test.ts`, `steps.test.ts` and `copy-chance.test.ts` hold the reader and the words.
 
+## A very cold morning with no warning (built Dec 30, 2026)
+
+### How often a place gets such cold
+
+`data/predict/cold-mornings.json.gz` (89 KB, weather counts alone, no outcome) holds for 18,011 districts
+three counts: the school mornings a winter that the forecast of 9 PM the evening before had feeling 0, -10
+and -20 F or colder at 7 AM, in hundredths, over the winters 2018-19 to 2025-26. It is read by
+`pipeline/snowlight/predict/cold_places.py` and built by
+
+```
+snowlight predict cold-mornings --codes <codes folder>
+```
+
+from the forecast history's codes (`codes-<year>.parquet`, "The forecast adjustment" above). A school
+morning is a weekday from October to May that the site's own calendar calls a school day, and no fixed
+day off. Where the 9 PM forecast could not be read, the last one of that evening that could stands for it
+(from 6 PM on). A winter counts by the share of its school mornings from December to February that could
+be read, and one read under 93% in any state stops the build. The same codes give the same bytes. Each
+summer: collect the new winter's codes, run the command (it prints how far each state moved) and commit
+the file.
+
+West Virginia and New Mexico are not counted: their part in the state test is signed and unopened. Their
+216 districts, and any district the file does not know, take the counts of the nearest one it does.
+
 ## Each district's own history (built Dec 26, 2026; on from Jan 4, 2027)
 
 **What it is.** On the very same mornings some districts have no school more often than the
@@ -5403,6 +5427,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict state-highs --state WV --weather DIR/weather.parquet --out DIR [--accept-gaps] [--site-data DIR]` | Reads the forecast highs `state-test` needs from the public forecast archive, before any closing is read: for each district with a winter alert on one school day and none on the next, the next day's high as of 9 PM the evening before. Writes `highs.parquet` and `highs.json` (its SHA-256, and why a day has no high) into DIR, outside the repository or under `out/internal/`. At most one request a second; a run that was stopped goes on where it was. Prints counts by school year only. |
 | `uv run snowlight predict state-test --state WV --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet --state NM --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet` | Scores Missouri's numbers for a school day with no alert right after a storm, and the rule by the forecast high, once, on other states' files (see "No alert, right after a storm: the test on other states' files"). `--without-highs` in place of the `--highs` leaves that rule unjudged. Refuses a changed rule file, a state or file scored before, Missouri, North Dakota, Illinois and every other state read before the rule, and any day the rule does not allow. Writes its receipt to `~/.snowlight/state-test` before it says a result. Counts by state, question and school year only. |
 | `uv run snowlight predict state-test-levels --weather DIR/weather.parquet [--check]` | Counts the four numbers that test asks about from Missouri's committed record and its rebuilt alert history, with the held-out check by school year; `--check` exits 1 when the frozen rule file (`pipeline/data/predict/state-test.json`) says something else. |
+| `uv run snowlight predict cold-mornings --codes DIR` | Builds `data/predict/cold-mornings.json.gz` (how many school mornings a winter feel 0, -10 and -20 F or colder at each district) from the forecast history's codes (see "A very cold morning with no warning"). |
 | `uv run snowlight predict exposure --work out/internal/predict` | Builds `data/predict/exposure.json.gz` (each district's storm-class days a winter, county medians, national references, the archive's region tallies) from the labels folder (see "The storm-class levels"). Codes and counts only. |
 | `uv run snowlight predict learn` | Labels the live-read days not yet labeled and swaps in a refit only when the held-out live days find it no worse (see "The model learns on its own"). Exit 0 swapped, reset (a served file counted an excluded day) or nothing to change, 4 kept the model served because the refit was worse, 1 an error: before or in its write (nothing written that the step knows of), or after it, when a file written did not read back as written or its read failed (the file went up; see "Swap or keep"). The workflow runs it before the passes. |
 | `uv run snowlight predict read-labels` | Labels the live school mornings not yet labeled by the outcome-blind read rule into the private record `out/internal/predict/reads/` and publishes `predictions/read-audit.json` (counts only) when a day is added (see "The read labels"). Exit 0, or 1 on an error (nothing more is labeled). The workflow runs it right after `predict learn` (it continues on error, 2-minute limit); it labels nothing while a coverage file is absent. |
