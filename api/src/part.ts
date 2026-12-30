@@ -1,7 +1,8 @@
 /**
  * A school that is listed under the name of one of its parts: "The Pine Hollow School - Quenby
- * Campus", "Pine Hollow Academy Upper School", "Pine Hollow High (Continuation)". People say it
- * without that, and then the text is the whole name of another school as well (finder.ts).
+ * Campus", "Pine Hollow Academy Upper School", "Pine Hollow High (Continuation)", and a district with
+ * its county after its name. People say it without that, and then the text is the whole name of
+ * another school as well (finder.ts).
  */
 import type { Entry } from '../../web/src/search/find-format.ts';
 import { readName, type Candidate } from '../../web/src/search/said.ts';
@@ -22,8 +23,10 @@ const CAMPUSES = [
 /** And where it is another part. */
 const PARTS = [
   /\s*[-\u2013,]\s*(?:upper|lower)(?:\s+(?:school|division))?$/iu,
-  /\s+[-\u2013]\s*(?:north|south|east|west|main|central)$/iu,
+  /\s+[-\u2013]\s*(?:north|south|east|west|main|central|secondary)$/iu,
   /(?<=\S)\s+(?:upper|lower)(?:\s+school)?$/iu,
+  // "Pine Hollow School District No. 6 in the county of Quenby": where it is, in a law's words.
+  /\s+(?:in|of)\s+the\s+county\s+of\s.*$/iu,
 ];
 
 /** A name without its part, or null for a name that has none. */
@@ -36,8 +39,9 @@ export function withoutPart(name: string): string | null {
 }
 
 /** What a line of such a school has: only that is looked at closely, as a word has a thousand. */
-const HINTS = ['(', 'campus', 'upper', 'lower', '- ', '\u2013 '];
-/** Where a line has the name as it is written (find-format.ts). */
+const HINTS = ['(', 'campus', 'upper', 'lower', '- ', '\u2013 ', 'the county of'];
+/** Where a line has the id, seven digits for a district, and the name as it is written (find-format.ts). */
+const ID_FIELD = 6;
 const NAME_FIELD = 8;
 
 /**
@@ -52,8 +56,10 @@ export function onlyPartUnsaid(
   const first = core.indexOf(' ');
   if (first < 0 || unsaid(core.slice(0, first), '') > 0) return false;
   if (!HINTS.some((hint) => line.includes(hint))) return false;
-  const name = withoutPart(line.split('\t', NAME_FIELD + 1)[NAME_FIELD] ?? '');
-  return name !== null && unsaid(readName(name).core.join(' '), '') === 0;
+  const fields = line.split('\t', NAME_FIELD + 1);
+  const name = withoutPart(fields[NAME_FIELD] ?? '');
+  if (name === null) return false;
+  return unsaid(readName(name, fields[ID_FIELD]?.length === 7).core.join(' '), '') === 0;
 }
 
 /** The school as it is called without its part, or null where that is no name of its own. */

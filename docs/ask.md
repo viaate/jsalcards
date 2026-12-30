@@ -25,7 +25,8 @@ takes two letters or the full name, and may be left out.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
-  Another district with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well: `several`.
+  A district of another state with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well:
+  `several`. So do all districts of a name for "quenby schools" and "quenby public schools", whatever each is called.
 - A word at either end that no name and no town in the directory has ("lmai", a town with no school) hides nothing:
   the rest is looked up without it, two such words at most. What is found then is `close` and never `one`. Where the
   word stands beside the name, as a town would, the answer says that Snowlight doesn't know it and that this may
@@ -38,13 +39,19 @@ A whole question works too, in small letters and without marks, with the day any
 school closing tomorrow at oak glen school", "oak glen school snow day odds", "is oak glen school closed tomorrow in
 quenby". The question comes off as whole phrases at the two ends (`api/src/question.ts`):
 
+- It can stand between the name and its place too: "will oak glen school close tomorrow in quenby". No name has
+  "closed" in it, so that is taken out first. With "open", "snow day" or "chance" the whole text goes first.
 - Names have such words too (Snow, Friday, Open, Will). Where the word next to the name could be its own, the text
   with it is looked up first, and counts only if a school has the two words side by side.
+- "Day", "virtual", "online", "open", "winter" and the like beside a name make it another school. For "quenby day
+  school" where there is none, what is found without the word is `close`, never `one`, and the whole name is said back.
 - Where nothing fits, all other words that a question can have come off the two ends ("yo", "any word on"). Those that
   names have too go last, also with a small word after them ("Word of Quenby", "Kids of Quenby"). One word that is left
   is a name only where the question is about a school's day.
 - "In", "or", "ok" and "me" are states right after a name or a town, and small words everywhere else ("open tomorrow
   or closed").
+- A state's two letters are read in the middle as well: "quenby mi schools" is the district there, and "Quenby MI Oak
+  Glen School" the school. "Quenby co schools" can be Colorado or a county, so both are looked for.
 - The name can own what is asked for ("oak glen high school's snow day chance").
 - "School closings" after a name are a district's as well as a school's, so both are looked for.
 - A question about all schools of a town ("are schools closed in quenby", "school closings quenby") is answered with the
@@ -53,13 +60,14 @@ quenby". The question comes off as whole phrases at the two ends (`api/src/quest
   Which names are towns is known from the schools there, so a few small ones are missed.
 - A question that names no school ("is school closed tomorrow", "are any schools closed in Michigan") is `none`, and
   the answer asks for the name, city and state.
-- What tools that search write is read too: the date in any order ("December 30 2026", "2026-12-30", "12/30/2026"),
-  "closing status", "closure probability", "weather closure announcement", quotes, "site:snowlightmap.com" and
-  "snowlight" itself.
+- What tools that search write is read too: the date in any order ("December 30 2026", "2026-12-30", "12/30/2026")
+  before the name or after it, "closing status", "closure probability", "weather closure announcement", quotes,
+  "site:snowlightmap.com" and "snowlight" itself.
 - Not every wording is known. One that is not finds nothing, and says so, or is `close` by the rule above.
 
 A school can be listed by its campus or as a part ("The Oak Glen School - Quenby Campus", "... Upper School",
-"... (Annex)"). People leave that out, so it is read without it as well (`api/src/part.ts`):
+"... - Secondary", "... (Annex)"), and a district by its county ("... in the county of Quenby"). People leave that out,
+so it is read without it as well (`api/src/part.ts`):
 
 - "Oak Glen School" with no place said is `several` where another school has just that name.
 - With the town or the state said, it is the one that is there. The school with just the name comes before the
@@ -148,20 +156,24 @@ eight words is not read again for a slip, and of the names that can only be clos
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
 Reading the question (measured in Node on Dec 30, 2026, the finder alone, all files in memory, 1,500 real names, before
-and after): a question 0.3 ms before and 0.1 after in the middle, 3.7 and 2.4 at the 99th, as it no longer looks for
-its words in 9 files but in 3. A name alone 0.1 ms and 0.1, 1.8 and 2.4.
+and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
+as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
 
 The work of one text has an end, counted and not timed, so that a text always gets the same answer (`WORK_MOST` in
 `api/src/finder.ts`). Every letter of the files that is gone through counts one, a name that is looked at 800 and one that
-is weighed 4,500, up to 5 million: about 5 ms. At most 26 files are read (`FILES_MOST`), all the names one text is read as
-have 28 words together (`READINGS_MOST`), and 200 schools are read without their campus (`PARTS_MOST`). The shortest name
-in the text is always looked up, whatever is left. Where something was left out and nothing was found, the answer says
-that it was too much to look up at once, never that there is no such school.
+is weighed 4,500, up to 3 million. At most 26 files are read (`FILES_MOST`), all the names one text is read as have 28
+words together (`READINGS_MOST`), and 200 schools are read without their campus (`PARTS_MOST`). Where something was
+left out and nothing was found, the answer says that it was too much to look up at once, never that there is no such
+school.
 
-The slowest texts are ten or more of the most common words. A program that searches for the slowest found 7 to 8 ms in
-five runs of 40 seconds, and 22 to 29 ms with the finder before questions were read, in the same minutes. Of 120,000
-questions made from real names, a third of them with a slip, 124 were cut. 123 of these got the same answer as without
-the end, and one was told that it was too much, where a school would have come close.
+The shortest name in the text is always looked up, whatever is left, so ten or more of the most common words go over
+that end: 7.5 million is the most that was found, where 5 million as the end gave 12.7. On a machine busy with other
+work, a program that searches for the slowest text found 20 and 30 ms, and 34 and 38 ms with the finder before
+questions were read, in the same minutes. Nobody types such a text; it is what somebody could send to do harm.
+
+Of 30,000 questions made from real names, two thirds of them with a slip, another town or an unknown word, 454 were
+cut. 453 of these got the same answer as without the end, and one was told that it was too much, where a school would
+have come close.
 
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
 lower `WORK_MOST`, then `CLOSE_MOST`.

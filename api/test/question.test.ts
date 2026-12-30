@@ -179,8 +179,14 @@ yo is X closed lol
 is X doing remote learning tomorrow
 will it snow enough to close X tomorrow
 when do kids go back to X after the storm
+when does X go back after winter break
+how likely is X to close tomorrow
+do we have to go to X tomorrow
 X closed December 30 2026
 X closed 2026-12-30
+X closed 12.30.2026
+X operating status today
+my daughter goes to X, is there school tomorrow
 X snow day December 30, 2026
 X closed 30 december 2026
 X closed December 2026
@@ -196,6 +202,7 @@ X snow day calculator
 X snow day forecast Wednesday December 30
 X snow day prediction 2026
 X weather closure announcement
+X winter storm school closure 12/30
 X winter weather closing December 2026
 "X" weather closing tomorrow
 Will X be closed tomorrow due to snow?
@@ -287,6 +294,7 @@ describe('a question', () => {
       'yo is wrenwood high closed tmrw',
       'any word on wrenwood high closing tomorrow',
       'when does wrenwood high, two rivers go back to school',
+      'wrenwood high two rivers school status today snow',
     ])
       assert.deepEqual(await told(text), ['one', 'Wrenwood High School, Two Rivers'], text);
     // One word is left, and no school is called by the rest.
@@ -579,6 +587,200 @@ describe('small words of a question', () => {
   });
 });
 
+/** Names with a question's words in them, each with its place, and districts of one name. */
+const OWN = finderOf(
+  [
+    ['Friday Hollow High School', 'Friday Hollow', 'WA'],
+    ['Larkfell School', 'Quenby', 'NY'],
+    ['The Fern Chance School', 'Two Rivers', 'MI'],
+    ['Fern School', 'Quenby', 'MI'],
+    ['Late Chance', 'Quenby', 'MI'],
+    ['A Fair Chance School', 'Pine Hollow', 'MI'],
+    ['The Open Primary School', 'Two Rivers', 'CA'],
+    ['Open Junior High', 'Pine Hollow', 'VA'],
+    ['Open Lanterns', 'Quenby', 'WA'],
+    ['Lanterns Academy', 'Two Rivers', 'WA'],
+    ['Wrenwood High School', 'Two Rivers', 'MI'],
+    ['Wrenwood High School', 'Quenby', 'KS'],
+    ['Kids Bellmoor Center-S Fork 2', 'Pine Hollow', 'FL'],
+    ['Quenby Online School - Elementary', 'Quenby', 'ID'],
+    ['Quenby Online School - Secondary', 'Quenby', 'ID'],
+    ['Late Middle', 'Late', 'TX'],
+    ['Dunmere High School', 'Dunmere', 'IN'],
+    ['Second Chance at Marrow Center', 'Quenby', 'FL'],
+    ['Marrow School', 'Marrow', 'OR'],
+    ['Open Marrow School', 'Pine Hollow', 'VT'],
+    ['Fenmoor High School', 'Tarn', 'OR'],
+    ['Moorfield High School', 'Tarn', 'LA'],
+    ['Blizzard School', 'Quenby', 'MT'],
+  ],
+  [
+    ['Dunmere Community School Corp', null, 'IN'],
+    ['Dunmere School District', null, 'MI'],
+    ['Dunmere Public Schools', null, 'NH'],
+    ['Tarn County Schools', null, 'GA'],
+    ['Tarn Valley Area Schools', null, 'MI'],
+    ['Zorn HillSchool District No. 6 in the county of Quenby and Sta', null, 'CO'],
+    ['Zorn Hill County Schools', null, 'KS'],
+    ['La Wren Schools', null, 'WI'],
+  ],
+);
+const ofOwn = (text: string): Promise<string[]> => told(text, null, OWN);
+const states = async (text: string): Promise<string[]> => {
+  const { match, found, alike } = await OWN(text, null);
+  return [
+    match,
+    ...found
+      .slice(0, alike)
+      .map(({ entry }) => entry.state)
+      .sort(),
+  ];
+};
+
+describe('a word of the question that is the name\u2019s own', () => {
+  /** X is the name, C its town, S the state. */
+  const GAPS = [
+    'is X closed tomorrow in C',
+    'X closed tomorrow C',
+    'X closed today C S',
+    'X closing C S',
+    'will X be closed tomorrow in C S',
+    'will X close tomorrow in C',
+    'did X close today in C',
+    'will X close in C tomorrow',
+    'is X going to close tomorrow in C',
+    'is X shut tomorrow in C',
+    'is X open in C tomorrow',
+    'X closed C S December 30 2026',
+  ];
+
+  it('stays in it and in its town, with the question between them', async () => {
+    for (const [name, town, state] of [
+      ['Friday Hollow High School', 'Friday Hollow', 'WA'],
+      ['The Fern Chance School', 'Two Rivers', 'MI'],
+      ['A Fair Chance School', 'Pine Hollow', 'MI'],
+      ['The Open Primary School', 'Two Rivers', 'CA'],
+      ['Open Junior High', 'Pine Hollow', 'VA'],
+      ['Open Lanterns', 'Quenby', 'WA'],
+      ['Wrenwood High School', 'Quenby', 'KS'],
+      ['Kids Bellmoor Center-S Fork 2', 'Pine Hollow', 'FL'],
+      ['Second Chance at Marrow Center', 'Quenby', 'FL'],
+      // And not the one that is called "Open" before it.
+      ['Marrow School', 'Marrow', 'OR'],
+    ] as const)
+      for (const form of GAPS) {
+        const text = form
+          .replace('X', name.toLowerCase())
+          .replace(/\bC\b/u, town.toLowerCase())
+          .replace(/\bS\b/u, state.toLowerCase());
+        assert.deepEqual(await ofOwn(text), ['one', `${name}, ${town}`], text);
+      }
+  });
+
+  it('stays in it where the question is after it', async () => {
+    for (const [name, town] of [
+      ['The Fern Chance School', 'Two Rivers'],
+      ['Late Chance', 'Quenby'],
+      ['Open Lanterns', 'Quenby'],
+    ] as const)
+      for (const form of [
+        'is X closed tomorrow',
+        'X closed',
+        'does X have school tomorrow',
+        'X snow day',
+      ])
+        assert.deepEqual(await ofOwn(form.replace('X', name)), ['one', `${name}, ${town}`], form);
+    assert.deepEqual(await ofOwn('blizzard school closing quenby mt'), [
+      'one',
+      'Blizzard School, Quenby',
+    ]);
+    // And here the chance is what is asked for.
+    assert.deepEqual(await ofOwn('fern school chance of snow day'), ['one', 'Fern School, Quenby']);
+  });
+
+  it('makes it another school, so one without that is only close', async () => {
+    for (const word of ['day', 'virtual', 'online', 'online virtual', 'open', 'winter', 'early'])
+      for (const form of ['is X closed tomorrow', 'X closed', 'yo is X closed tmrw']) {
+        const { match, name } = await OWN(form.replace('X', `Larkfell ${word} school`), null);
+        assert.deepEqual([match, name], ['close', `Larkfell ${word} school`], form);
+      }
+    // Where nothing is left out, or the word is what is asked, it is sure.
+    for (const text of [
+      'is larkfell school open tomorrow',
+      'is larkfell school virtual tomorrow',
+      'larkfell school snow day',
+    ])
+      assert.deepEqual(await ofOwn(text), ['one', 'Larkfell School, Quenby'], text);
+  });
+
+  it('is of the place too, and said back', async () => {
+    const { match, name } = await OWN('snow wrenwood high school ks closed tomorrow', null);
+    assert.deepEqual([match, name], ['close', 'snow wrenwood high school ks']);
+  });
+
+  it('is no word of the question where only the question has it', async () => {
+    assert.deepEqual(await ofOwn('quenby online school closed tomorrow'), [
+      'several',
+      'Quenby Online School - Elementary, Quenby',
+      'Quenby Online School - Secondary, Quenby',
+    ]);
+    assert.deepEqual(await ofOwn('are kids at late middle out of school today'), [
+      'one',
+      'Late Middle, Late',
+    ]);
+  });
+});
+
+describe('a state in a question', () => {
+  const KINDS = ['schools', 'public schools', 'school district'];
+
+  it('is not chosen among districts of one name', async () => {
+    for (const kind of KINDS)
+      for (const form of ['X closed tomorrow', 'are X closed today', 'X']) {
+        const text = form.replace('X', `dunmere ${kind}`);
+        assert.deepEqual(await states(text), ['several', 'IN', 'MI', 'NH'], text);
+      }
+  });
+
+  it('is one between a town and its "schools", whatever word it is', async () => {
+    for (const [code, name] of [
+      ['in', 'Dunmere Community School Corp'],
+      ['mi', 'Dunmere School District'],
+      ['NH', 'Dunmere Public Schools'],
+    ] as const)
+      for (const kind of KINDS)
+        for (const form of ['X closed tomorrow', 'are X closed today', 'X']) {
+          const text = form.replace('X', `dunmere ${code} ${kind}`);
+          assert.deepEqual(await ofOwn(text), ['one', `${name}, null`], text);
+        }
+    // The first word of a town is none.
+    for (const text of ['la wren schools closed', 'la wren wi schools closed'])
+      assert.deepEqual(await ofOwn(text), ['one', 'La Wren Schools, null'], text);
+  });
+
+  it('can be a county as well where it is "co"', async () => {
+    assert.deepEqual(await states('zorn hill co schools closed tomorrow'), ['several', 'CO', 'KS']);
+    // No town there is called so.
+    assert.deepEqual(await states('tarn co schools closed tomorrow'), ['one', 'GA']);
+    assert.notEqual((await states('tarn valley co schools closed tomorrow'))[0], 'one');
+  });
+
+  it('can stand before the name of the school', async () => {
+    for (const text of [
+      'Two Rivers MI Wrenwood High School closed December 30 2026',
+      'two rivers mi wrenwood high school closed today',
+      '2026-12-30 Wrenwood High School Two Rivers MI closed',
+    ])
+      assert.deepEqual(await ofOwn(text), ['one', 'Wrenwood High School, Two Rivers'], text);
+    // Written as a state, "OR" is no "or" and "LA" starts no town.
+    for (const [text, name] of [
+      ['Tarn OR Fenmoor High School closed today', 'Fenmoor High School, Tarn'],
+      ['Tarn LA Moorfield High School closed today', 'Moorfield High School, Tarn'],
+    ] as const)
+      assert.deepEqual(await ofOwn(text), ['one', name], text);
+  });
+});
+
 describe('the name in a question', () => {
   const name = (text: string): string | undefined => readings(text).names[0]?.name;
 
@@ -737,6 +939,8 @@ describe('a school listed by its campus', () => {
       ['Oak Glen Academy - West', 'Oak Glen Academy'],
       ['Oak Glen Upper School', 'Oak Glen'],
       ['Oak Glen High (Continuation)', 'Oak Glen High'],
+      ['Oak Glen Online School - Secondary', 'Oak Glen Online School'],
+      ['Oak Glen School District No. 6 in the county of Quenby', 'Oak Glen School District No. 6'],
       ['Oak Glen School', null],
       ['North Campus', null],
       ['Upper School', null],

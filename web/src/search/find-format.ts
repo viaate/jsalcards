@@ -80,17 +80,22 @@ const list = (text: string): string[] => (text === '' ? [] : text.split(' '));
 /** A name's text on a line of its own fields. */
 const plain = (text: string | null): string => (text ?? '').replace(/[\t\n]+/gu, ' ');
 
+/** Where the directory lost a space: "Pine HollowSchool District". */
+const GLUED = /(?<=\p{Ll}{2})(?=(?:School|District)(?!\p{Ll}))/gu;
+
 /** Every file for `listed`, as text, by its name. */
 export function packFind(
   listed: readonly Listed[],
   directory: DirectoryStamp,
 ): Map<string, string> {
-  const read = listed.map((each) => ({
-    each,
-    name: readName(each.name, each.id.length === 7),
-    city: each.city === null ? [] : placeKeys(each.city),
-    district: each.districtName === null ? [] : placeKeys(each.districtName),
-  }));
+  const read = listed
+    .map((each) => ({ ...each, name: each.name.replace(GLUED, ' ') }))
+    .map((each) => ({
+      each,
+      name: readName(each.name, each.id.length === 7),
+      city: each.city === null ? [] : placeKeys(each.city),
+      district: each.districtName === null ? [] : placeKeys(each.districtName),
+    }));
   /** How many names have a word; a place's words count as none. */
   const words = new Map<string, number>();
   const placesOf = new Set<string>();

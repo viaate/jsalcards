@@ -39,7 +39,7 @@ import {
 import { oneEdit } from '../../web/src/search/one-edit.ts';
 import { tokenize } from '../../web/src/search/normalize.ts';
 import { onlyPartUnsaid, wholeOf } from './part.ts';
-import { isSmall, readings, type Reading, type Word } from './question.ts';
+import { isSmall, readings, type Pair, type Reading, type Word } from './question.ts';
 
 /** One of the finder's files as text, or null where the site has none. */
 export type ReadFile = (name: string) => Promise<string | null>;
@@ -57,7 +57,7 @@ const READINGS_MOST = 28;
  * million of which are about 1 ms: a name that is looked at takes as long as so many of them, and one
  * that is weighed. The shortest way to read a text is looked up whatever is left.
  */
-const WORK_MOST = 5_000_000;
+const WORK_MOST = 3_000_000;
 const LOOK = 800;
 const WEIGHING = 4500;
 /** The most files that are read for one text. */
@@ -300,10 +300,12 @@ const isTownOf = (said: Said, { city }: Entry): boolean =>
   [...besideState(said), ...said.soft].every((word) => city.includes(keyOf(word))) &&
   city.every((key) => said.core.some((word) => keyOf(word) === key));
 
-/** Whether it is a district whose name has every word of a text. */
+/** Whether it is a district whose name has every word of a text; "public" is said of any. */
 const isNamedSo = (said: Said, { isDistrict, core, soft }: Entry): boolean =>
   isDistrict &&
-  [...besideState(said), ...said.soft].every((word) => core.includes(word) || soft.includes(word));
+  [...besideState(said), ...said.soft].every(
+    (word) => word === 'public' || core.includes(word) || soft.includes(word),
+  );
 
 /** What was found, best first, and how sure it is. */
 function sorted(name: string, said: Said, state: string | null, found: readonly Match[]): Finding {
@@ -321,8 +323,13 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
       a.entry.position - b.entry.position,
   );
   const best = order[0]!.cost;
-  const after = order.findIndex(({ cost }) => cost > best + ALIKE);
-  let alike = after < 0 ? order.length : after;
+  // Most say "public schools", whatever the district is called.
+  const isPublic = said.schools && said.soft.includes('public');
+  const isNear = ({ cost, entry }: Match): boolean =>
+    cost <= best + ALIKE + Number(isPublic && isNamedSo(said, entry));
+  const near = order.filter(isNear);
+  order = [...near, ...order.filter((match) => !isNear(match))];
+  let alike = near.length;
   const parts = order.slice(0, alike).filter(({ part }) => part);
   const plain = parts.length === 0 ? [] : order.slice(0, alike).filter(({ part }) => !part);
   // Or it says a campus itself.
@@ -336,13 +343,13 @@ function sorted(name: string, said: Said, state: string | null, found: readonly 
     alike = kept.length;
   }
   // "Los Angeles Unified" is that district, and none of the schools that have its words too. But
-  // "Two Rivers City" is as well the one that is listed as "Two Rivers City 33".
+  // "Two Rivers City" is as well the one of another state that is listed as "Two Rivers City 33".
   if (saysDistrict(said)) {
     const isMeant = new Set(order.filter(({ entry }) => isAll(said, entry)));
     if ([...isMeant].some(({ entry }) => entry.isDistrict)) {
-      if (!said.district && !said.schools)
-        for (const match of order.slice(0, alike))
-          if (isNamedSo(said, match.entry)) isMeant.add(match);
+      const there = new Set([...isMeant].map(({ entry }) => entry.state));
+      for (const match of order.slice(0, alike))
+        if (!there.has(match.entry.state) && isNamedSo(said, match.entry)) isMeant.add(match);
       order.sort((x, y) => Number(isMeant.has(y)) - Number(isMeant.has(x)));
       alike = isMeant.size;
     }
@@ -423,8 +430,8 @@ async function withSlip(name: string, search: Search): Promise<Finding> {
 }
 
 /** Whether a school found has the words side by side that the question could have as well. */
-function hasBeside({ found, alike }: Finding, { first, last }: Reading): boolean {
-  return [first, last].every(
+function hasBeside({ found, alike }: Finding, pairs: readonly (Pair | null)[]): boolean {
+  return pairs.every(
     (pair) =>
       pair === null ||
       found.slice(0, alike).some(({ entry: { name, town } }) => {
@@ -434,12 +441,33 @@ function hasBeside({ found, alike }: Finding, { first, last }: Reading): boolean
   );
 }
 
+/** What fits a reading, with the name as it was typed: never sure where a word of it was left out. */
+const saidBack = (fit: Finding, { said, isLess }: Reading): Finding => ({
+  ...fit,
+  name: said,
+  match: isLess && fit.match !== 'none' ? 'close' : fit.match,
+});
+
+/** What fits a text that two names are read from, one as likely as the other. */
+function either(one: Finding, other: Finding): Finding {
+  const isSure = ({ match }: Finding): boolean => match === 'one' || match === 'several';
+  if (!isSure(other)) return one;
+  const mine = isSure(one) ? one.found.slice(0, one.alike) : [];
+  const others = other.found.slice(0, other.alike);
+  const found = [
+    ...mine,
+    ...others.filter(({ entry }) => !mine.some((match) => match.entry.id === entry.id)),
+  ];
+  return { ...other, match: found.length === 1 ? 'one' : 'several', found, alike: found.length };
+}
+
 /**
  * What a question means that asks of a town and names no school in it: "schools closed in Two
  * Rivers" are its district's, and "snow day chance Two Rivers" is not asked of the one school that is
  * called by the town. Which names are towns, and in which states, is known from the schools there.
  */
-function ofTown(finding: Finding, { name, subject }: Reading, state: string | null): Finding {
+function ofTown(finding: Finding, reading: Reading, state: string | null): Finding {
+  const { name, subject } = reading;
   const said = readAs(name);
   const saysKind = said.levels !== '' || said.school || said.schools || said.district;
   if (subject === null || saysKind) return finding;
@@ -457,7 +485,7 @@ function ofTown(finding: Finding, { name, subject }: Reading, state: string | nu
   if (subject === 'schools' && finding.match === 'several' && isElsewhere) return finding;
   let meant = finding;
   if (subject !== 'day')
-    meant = districts.length === 0 ? nothing(null) : sorted(name, said, state, districts);
+    meant = districts.length === 0 ? nothing(null) : sorted(reading.said, said, state, districts);
   const only = meant.match === 'one' ? meant.found[0]!.entry : null;
   // Another town of that name can be meant as well.
   const isSure =
@@ -554,22 +582,29 @@ async function lookUp(text: string, search: Search, always: boolean): Promise<Fi
   const last = least.at(-1);
   let words = last === undefined ? 0 : lengthOf(last.name);
   const tried = new Set<string>();
+  const look = async (name: string, isLast: boolean): Promise<Finding> => {
+    if (tried.has(name)) return nothing(name);
+    tried.add(name);
+    const length = lengthOf(name);
+    if (length <= WORDS_MOST && (isLast || (words += length) <= READINGS_MOST))
+      return asSaid(name, search, always && isLast);
+    search.isCut = true;
+    return nothing(name);
+  };
   /** The first reading that fits; one that is only close waits for the others. */
   const firstOf = async (those: readonly Reading[]): Promise<Finding | null> => {
     let close: Finding | null = null;
     let fits: Finding | null = null;
     for (const reading of those) {
-      const { name, first } = reading;
-      if (tried.has(name)) continue;
-      tried.add(name);
-      const length = lengthOf(name);
-      const isLast = name === last?.name;
-      if (length > WORDS_MOST || (!isLast && (words += length) > READINGS_MOST)) {
-        search.isCut = true;
-        continue;
+      const { name, first, last: end, or } = reading;
+      let fit = await look(name, name === last?.name);
+      if (!hasBeside(fit, [first, end])) fit = nothing(name);
+      if (or !== null && (or.pair !== null || fit.match === 'none' || fit.match === 'close')) {
+        const other = await look(or.name, false);
+        if (hasBeside(other, [first, end, or.pair])) fit = either(fit, other);
       }
-      const fit = await asSaid(name, search, always && isLast);
-      if (fit.match === 'none' || !hasBeside(fit, reading)) continue;
+      if (fit.match === 'none') continue;
+      fit = saidBack(fit, reading);
       const finding: Finding = fits === null ? ofTown(fit, reading, search.state) : fit;
       if (finding.match === 'none') return finding;
       if (finding.match === 'close') {
@@ -591,7 +626,7 @@ async function lookUp(text: string, search: Search, always: boolean): Promise<Fi
   if (last === undefined) return nothing(null);
   // What is left out from here on is only other ways to spell it.
   const { isCut } = search;
-  return { ...(await withSlip(last.name, search)), isCut };
+  return { ...saidBack(await withSlip(last.name, search), last), isCut };
 }
 
 export async function find(
