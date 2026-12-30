@@ -575,11 +575,11 @@ test('the build ships the pipeline’s own files, under names that change with t
   }
   expect(misplaced).toEqual([]);
   expect(opened.size).toBe(meta.count);
-  // And the files the Worker's search finds a name in (tools/find-files.ts), one version of them too.
+  // And the files the Worker's search finds a name or an id in (tools/find-files.ts), one version too.
   const finder = shipped.filter((file) => file.startsWith('schools/find/'));
   expect(new Set(finder.map((file) => path.posix.dirname(file))).size).toBe(1);
   for (const file of finder) {
-    expect(file).toMatch(/^schools\/find\/[0-9a-f]{10}\/(?:all|w\d+|d[a-z0-9])\.bin$/u);
+    expect(file).toMatch(/^schools\/find\/[0-9a-f]{10}\/(?:all|w\d+|d[a-z0-9]|i\d+)\.bin$/u);
   }
   // The build's own list of them, for the iPhone app (tools/data-files.ts).
   const list = JSON.parse(readFileSync(path.join(data, 'files.json'), 'utf8')) as {
