@@ -4,7 +4,11 @@ of the feed besides the classes.
 
 An advisory counts for a day as an alert counts for its class: in effect in the hours that count
 for the day (6 PM the evening before to 9 AM, local time), over at least half the district's
-schools. It makes no class, so the alert memory (:mod:`snowlight.predict.alerts_live`) does not
+schools. A school under a cold warning counts with the advisory's, as every class counts a
+stronger one: a district that the two share out, neither over half of it, has an advisory day. One
+that the warning reaches by itself has a cold warning day.
+
+An advisory makes no class, so the alert memory (:mod:`snowlight.predict.alerts_live`) does not
 hold it. This one does, by zone (:class:`Advisories`), as one that runs to 8 AM leaves the feed at
 8 while the morning it was out for goes on.
 
@@ -34,7 +38,9 @@ from snowlight.predict.situations import (
     HEADS_UP_BY_CODE,
     Event,
     HeadsUp,
+    WeatherClass,
     Window,
+    counts,
     in_effect,
 )
 from snowlight.sources.nws.elevation import ElevationLimit
@@ -185,7 +191,7 @@ class AdvisoryOut:
     over: bool
     """None is out over half the schools any more: it was, and is over."""
     seen: datetime
-    """When it was first seen over half the schools."""
+    """When it was first seen over half the schools, or over what a cold warning leaves of them."""
 
 
 def _counts(item: Kept, day: date, name: str, window: Window, hour: time) -> bool:
@@ -212,9 +218,12 @@ def advisories_on(  # noqa: PLR0913, PLR0917 - as serve.unit_classes: the model 
     morning_from: time,
     heights: "npt.NDArray[np.float64] | None" = None,
     margin: float = 0.0,
+    warnings: Sequence[LiveEvent] = (),
 ) -> dict[tuple[int, int], AdvisoryOut]:
     """The cold weather advisory of each district-day (a district's index and the day's place in
-    ``days``): over at least ``share`` of its eligible schools, by the rule a class has."""
+    ``days``): over at least ``share`` of its eligible schools, by the rule a class has.
+    ``warnings``: the alerts the pass counts; a school under a cold one counts with the advisory's
+    where those alone are too few, and the warning's too."""
     items = advisories.events()
     if not items:
         return {}
@@ -224,31 +233,48 @@ def advisories_on(  # noqa: PLR0913, PLR0917 - as serve.unit_classes: the model 
     names = sorted(set(model.time_zone))
     zone = np.full(size, -1, dtype=np.int64)
     zone[schools] = np.array([names.index(name) for name in model.time_zone], dtype=np.int64)[owner]
-    never = np.inf
+    never, always = np.inf, -np.inf
     seen = np.full((size, len(days)), never)
+    warned = np.zeros((size, len(days)), dtype=np.bool_)
     standing = np.zeros((size, len(days)), dtype=np.bool_)
-    for live, item in items:
-        on = [
-            (z, d)
-            for z, name in enumerate(names)
-            for d, day in enumerate(days)
-            if _counts(item, day, name, window, morning_from)
-        ]
+
+    cells = [(z, name, d, day) for z, name in enumerate(names) for d, day in enumerate(days)]
+
+    def reach(
+        live: LiveEvent, on: Sequence[tuple[int, int]]
+    ) -> "list[tuple[npt.NDArray[np.int64], int]]":
+        """The schools ``live`` reaches in each (time zone, day) of ``on``."""
         if not on:
-            continue
+            return []
         reached, _unknown = reached_by(live, ugcs, heights, margin)
+        return [(reached[zone[reached] == z], d) for z, d in on]
+
+    for live, item in items:
         stands = not item.gone and (item.end is None or item.end > now)
-        for z, d in on:
-            group = reached[zone[reached] == z]
+        on = [(z, d) for z, name, d, day in cells if _counts(item, day, name, window, morning_from)]
+        for group, d in reach(live, on):
             seen[group, d] = np.minimum(seen[group, d], item.seen.timestamp())
             standing[group, d] |= stands
-    found: dict[tuple[int, int], AdvisoryOut] = {}
     hit = np.isfinite(seen[schools])
+    if not hit.any():
+        return {}
+    for live in warnings:
+        event = live.event
+        if event.weather is not WeatherClass.COLD:
+            continue
+        on = [(z, d) for z, name, d, day in cells if counts(event, day, name, window, now)]
+        for group, d in reach(live, on):
+            warned[group, d] = True
+            standing[group, d] |= event.end is None or event.end > now
+    found: dict[tuple[int, int], AdvisoryOut] = {}
     for i in np.unique(owner[hit.any(axis=1)]).tolist():
         mine = model.eligible[i]
         needed = math.ceil(share * mine.size)
         for d in range(len(days)):
-            first = np.sort(seen[mine, d])[needed - 1]
+            own = seen[mine, d]
+            first = np.sort(own)[needed - 1]
+            if first == never and np.isfinite(own).any():
+                first = np.sort(np.where(warned[mine, d], always, own))[needed - 1]
             if np.isfinite(first):
                 found[i, d] = AdvisoryOut(
                     over=int(standing[mine, d].sum()) < needed,

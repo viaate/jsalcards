@@ -11,7 +11,7 @@ import pytest
 
 from predict import world
 from predict.test_alert_from import DAYS, HIT, SHARE, WINDOW, alert, by_school, feed_of, index
-from snowlight.predict.alerts_live import UgcIndex, heads_ups_out, running_out
+from snowlight.predict.alerts_live import UgcIndex, heads_ups_out, live_events, running_out
 from snowlight.predict.cold_advisories import CODES, Advisories, AdvisoryOut, advisories_on
 from snowlight.predict.publish import State
 from snowlight.predict.serve import ServeModel, build_model
@@ -90,6 +90,42 @@ def test_it_must_reach_half_the_district_s_schools(model: ServeModel) -> None:
         model, play((NOON, [cold(ugcs=("MOZ000",))])), ugcs, DAYS, NOON, WINDOW, 0.6, FIVE
     )
     assert share == {}
+
+
+def test_a_school_under_a_cold_warning_counts_as_every_class_counts_a_stronger_one(
+    model: ServeModel,
+) -> None:
+    """One school of the second district (MOZ000's) under the advisory, the other (MOZ001's) under
+    a warning, and two in two needed: neither reaches the district alone."""
+    ugcs, both = by_school(), model.eligible[1].tolist()
+    one, other = (f"MOZ{school:03d}" for school in both)
+    memory = play((NOON, [cold(ugcs=(one,))]))
+
+    def found(
+        *warnings: dict[str, Any], of: Advisories = memory, now: datetime = NOON, share: float = 1.0
+    ) -> dict[tuple[int, int], AdvisoryOut]:
+        events = live_events(feed_of(warnings, now))
+        return advisories_on(model, of, ugcs, DAYS, now, WINDOW, share, FIVE, warnings=events)
+
+    warning = cold("EC.W", ugcs=(other,))
+    assert found() == {}
+    assert found(warning) == {(1, 1): AdvisoryOut(over=False, seen=NOON)}
+    assert found(cold("WC.W", ugcs=(other,))) == found(warning)
+    # No warning of anything else, none for another day, and none beside no advisory at all.
+    assert found(cold("WS.W", ugcs=(other,))) == {}
+    assert (
+        found(cold("EC.W", ugcs=(other,), onset="2026-01-08T16:00", ends="2026-01-09T02:00")) == {}
+    )
+    assert found(warning, of=Advisories(30, {})) == {}
+    assert found(warning, of=play((NOON, [cold(ugcs=("AKZ101",))]))) == {}
+    # A warning that reaches the district by itself makes the day its own: no advisory day.
+    assert found(cold("EC.W", ugcs=(one, other))) == {}
+    # Where the advisory reaches it alone nothing changes, and it is over once both are.
+    assert found(warning, share=0.5) == {(1, 1): AdvisoryOut(over=False, seen=NOON)}
+    early = [cold(ugcs=(one,), ends="2026-01-08T13:30")]  # to 7:30 AM
+    before, after = world.utc("2026-01-08T13:07"), world.utc("2026-01-08T13:37")
+    ended = play((NOON, early), (before, early), (after, []))
+    assert found(warning, of=ended, now=after)[1, 1].over
 
 
 def test_it_stays_the_morning_s_after_it_reached_its_own_end(model: ServeModel) -> None:

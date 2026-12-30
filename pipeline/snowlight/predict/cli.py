@@ -3131,7 +3131,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         run, model, days, now, classes, private_classes, events, feed, read, timelines
     )
     mornings = _cold_mornings(
-        run, model, days, now, classes, feed, read, timelines,
+        run, model, days, now, classes, events, feed, read, timelines,
         None if last is None else last.generated_at,
     )  # fmt: skip
 
@@ -3922,6 +3922,7 @@ def _cold_mornings(  # noqa: PLR0913, PLR0917 - the pass, its model, days, class
     days: tuple[date, date],
     now: datetime,
     classes: npt.NDArray[np.int64],
+    events: Sequence[LiveEvent],
     feed: Any,
     forecasts: Callable[[], Forecasts],
     timelines: dict[date, DayTimeline | None],
@@ -3951,7 +3952,7 @@ def _cold_mornings(  # noqa: PLR0913, PLR0917 - the pass, its model, days, class
         advisories = advisories_on(
             model, memory, run.ugc_index(model.directory), days, now, window, share,
             settings.advisory_morning, run.school_heights(model.directory),
-            config.serve.elevation_margin_feet,
+            config.serve.elevation_margin_feet, events,
         )  # fmt: skip
     except Exception as error:  # an advisory that cannot be read counts as none
         _warn(f"cold mornings: the advisories: {type(error).__name__}: none counts this pass")

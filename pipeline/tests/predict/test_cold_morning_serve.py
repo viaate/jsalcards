@@ -14,6 +14,7 @@ import pytest
 
 from predict import test_forecast_adjust as fa_test
 from predict import world
+from predict.test_alert_from import by_school
 from predict.test_cold_days import (
     KANSAS,
     KEY,
@@ -138,6 +139,21 @@ def test_a_very_cold_morning_starts_by_the_rule_and_says_what_it_rests_on() -> N
     # The late start is the same share of the days with school as without the cold.
     bare = day_of(Evening(OFF)(), UTAH, WED)
     assert day.p_delay == pytest.approx(0.44 * bare.p_delay / (1 - bare.p_no_school), abs=0.011)
+
+
+def test_an_advisory_and_a_warning_that_reach_a_district_only_together_make_an_advisory_day() -> (
+    None
+):
+    """Missouri's two schools, each in a zone of its own, and both needed."""
+    weather = ON.weather.model_copy(update={"covered_share": 1.0})
+    evening = Evening(ON.model_copy(update={"weather": weather}))
+    evening.run.ugcs = lambda _directory: by_school()
+    assert percent(evening(), MISSOURI, WED) == 11
+    made = evening(advisory=("MOZ000",), at="2026-01-07T04:07")
+    assert percent(made, MISSOURI, WED) == 11
+    made = evening(("EC.W", "MOZ001"), advisory=("MOZ000",), at="2026-01-07T04:37")
+    assert percent(made, MISSOURI, WED) == 60  # Missouri's number, near Kansas's
+    assert told(made, MISSOURI)["out"] == "advisory"
 
 
 def test_a_mild_morning_and_one_nobody_forecast_keep_their_day() -> None:

@@ -3201,8 +3201,11 @@ learns them.
 
 `pipeline/snowlight/predict/cold_advisories.py` answers it for each district's day, by the rule an alert
 has for its class: in effect between 6 PM the evening before and 9 AM, local time, over at least half the
-district's schools. The wind chill advisory, its name before October 2024, counts the same. An advisory
-makes no class and starts no extra pass, so it waits for the next :07 or :37.
+district's schools. The wind chill advisory, its name before October 2024, counts the same. A school under
+a cold warning counts with the advisory's, as every class counts a stronger one, and as the numbers were
+found: a district with 45% of its schools under each has an advisory day, where neither alone would make
+it one. Over 12 very cold days of past winters that was 3 district-days in all. An advisory makes no class
+and starts no extra pass, so it waits for the next :07 or :37.
 
 An advisory that runs to 8 AM leaves the feed at 8, while the morning it was out for goes on. So the
 pass keeps each one by zone for 30 hours, in its private state (`cold_advisories`, only with the switch
