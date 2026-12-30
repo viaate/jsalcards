@@ -11,7 +11,8 @@
  *
  * An answer of 429 (too many) stops it: it writes the time until which nothing more is sent, the
  * answer's Retry-After or else a day, into <hold>/indexnow.json, and gives it to the workflow as
- * `held`, which keeps that folder for the next deploys. What they pick until then is not sent.
+ * `held`, which keeps that folder for the next builds and deploys. Until then the builds pick
+ * nothing (tools/indexnow.ts isHeld), and nothing is sent whatever was picked.
  *
  *   node scripts/indexnow.mjs <folder> [--hold <folder>] [--dry]
  *
@@ -36,6 +37,8 @@ const TIMEOUT_MS = 30_000;
 /** How long nothing is sent after a 429 that does not say, and at most, whatever it says. */
 const HOLD_MS = 24 * 60 * 60_000;
 const HOLD_MOST_MS = 7 * HOLD_MS;
+/** Why nothing is sent where the build picked no address. */
+const UNCHANGED = 'nothing changed';
 
 /** @param {string} file @returns {unknown} */
 function readJson(file) {
@@ -76,7 +79,7 @@ export function requestFor(settings, record) {
   const { urls } = /** @type {{ urls?: unknown }} */ (record ?? {});
   if (!Array.isArray(urls)) return { none: 'no record of what changed' };
   const urlList = urls.filter((url) => typeof url === 'string' && url.startsWith(`${SITE}/`));
-  if (urlList.length === 0) return { none: 'nothing changed' };
+  if (urlList.length === 0) return { none: UNCHANGED };
   if (urlList.length > MOST) return { none: `${String(urlList.length)} addresses, over the limit` };
   return {
     body: { host: new URL(SITE).host, key, keyLocation: `${SITE}/${key}.txt`, urlList },
@@ -110,17 +113,20 @@ export async function tell(
   hold = null,
 ) {
   const request = requestFor(settings, readJson(join(folder, 'indexnow.json')));
-  if ('none' in request) return `sent nothing: ${request.none}`;
-  const count = `${String(request.body.urlList.length)} addresses`;
-  if (dry) return `would send ${count}`;
-  const refused = refusal(env);
-  if (refused !== null) return `sent nothing: ${refused}`;
   const kept =
     hold === null
       ? null
       : /** @type {{ until?: unknown } | null} */ (readJson(join(hold, 'indexnow.json')));
   const until = typeof kept?.until === 'string' ? Date.parse(kept.until) : NaN;
-  if (until > Date.now()) return `sent nothing: told to wait until ${String(kept?.until)}`;
+  const wait = until > Date.now() ? `told to wait until ${String(kept?.until)}` : null;
+  // While it waits the build picked nothing, which does not say that nothing changed.
+  if ('none' in request)
+    return `sent nothing: ${request.none === UNCHANGED ? (wait ?? UNCHANGED) : request.none}`;
+  const count = `${String(request.body.urlList.length)} addresses`;
+  if (dry) return `would send ${count}`;
+  const refused = refusal(env);
+  if (refused !== null) return `sent nothing: ${refused}`;
+  if (wait !== null) return `sent nothing: ${wait}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {

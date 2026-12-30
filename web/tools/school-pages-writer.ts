@@ -17,13 +17,13 @@
  * file's types (tsconfig.node.json) stay Node's.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { dayAfterLent } from './day-after-switch.ts';
-import { SENT_FILE, indexNowSettings, pickAddresses } from './indexnow.ts';
+import { SENT_FILE, recordFor } from './indexnow.ts';
 import type { Changed, NewWords } from './indexnow.ts';
 import type { StagedFiles } from './school-pages.ts';
 import { stagedNaming } from './school-names.ts';
@@ -245,14 +245,9 @@ async function writePages(job: PagesJob): Promise<{ summary: object; front: stri
     keep: (seen, changed, rewrite) => {
       mkdirSync(job.seenDir, { recursive: true });
       writeFileSync(path.join(job.seenDir, SEEN_FILE), JSON.stringify(seen));
-      // The addresses for IndexNow, while its switch is on; no record at all while it is off.
-      const sent = path.join(job.seenDir, SENT_FILE);
-      const { on, rounds } = indexNowSettings(path.join(job.root, 'indexnow.json'));
-      if (on) {
-        const before = liveJson(job.seenDir, SENT_FILE);
-        const picked = pickAddresses(changed, before, new Date(job.builtAt), rounds, rewrite);
-        writeFileSync(sent, JSON.stringify(picked));
-      } else rmSync(sent, { force: true });
+      const before = liveJson(job.seenDir, SENT_FILE);
+      const record = recordFor(job.root, changed, before, new Date(job.builtAt), rewrite);
+      writeFileSync(path.join(job.seenDir, SENT_FILE), JSON.stringify(record));
     },
     over: () => {
       siteBytes = bytesUnder(job.outDir);

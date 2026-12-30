@@ -508,16 +508,28 @@ chance day each school morning: a day has no room for that. So two kinds of page
 to their lastmod in the sitemaps.
 
 **New words** have one round, in which each of those pages is told once: by address, so every district
-before the first high school, 5,000 a day in 8 days. It begins at 16:00 UTC on the day after the words
-came, when the day's new chances are on the pages, so words that change twice within a day are told
-once. A day whose room the closings took only makes it longer: `web/.pages/indexnow.json` keeps the
-last address told (`round`). A page with something posted, or with a chance of 30% or more, is passed
-over, as it is told of that. `REWRITTEN` moved again begins the round anew.
+before the first high school, at most 5,000 a day, in 8 days or more. It begins at 16:00 UTC on the
+second day after the words came (`WORDS_WAIT`; the day's new chances are on the pages by that hour), so
+words that change twice within two days are told once. `web/.pages/indexnow.json` keeps the last
+address told (`round`), and a day the closings took only makes the round longer, up to 21 days after
+the words came (`WORDS_DAYS`): then they are not new any more, and it is over however far it got. So
+rounds turned on a month later tell nothing old. A page with something posted, or with a chance of 30%
+or more, is passed over: it is told of the closing, and of the chance when it climbs there and on each
+new day of it. `REWRITTEN` moved again begins the round anew.
 
 **A new chance day**, once no such round is open, is told for 8 parts of about 4,700 of those pages, one
-a day by the page's address: such a page is told when its chance turns on its own day.
+a day by the page's address: such a page is told when its chance turns, or climbs a step, on its own
+day. What is left of a part when the UTC day ends is not told later (`waiting`).
+
+**The closings go first.** The rounds take at most 500 addresses with one build (`PARCEL`), after all
+else that build tells, and only while 5,000 of the day's 10,000 are left when they have (`ROUNDS_LEAVE`).
+So a storm's evening has its 5,000 whatever the rounds took before it, and on a day on which 5,000 or
+more closings were told by 16:00 UTC there is no round. A small parcel also keeps small what is lost
+to an answer of too many (below).
 
 `"rounds": false` in `web/indexnow.json` stops the rounds alone; a file without the word has them off.
+With `"on": false` a build picks nothing and keeps the record as it was, so a round goes on from where it
+was once that is turned on again, and never starts over.
 
 What IndexNow's own rules say (read Dec 30, 2026) sets the limits of this:
 
@@ -528,17 +540,26 @@ What IndexNow's own rules say (read Dec 30, 2026) sets the limits of this:
   since the build before, or the new words of all pages, and is told once for it;
 - "If your entire site has been recently updated ... it is acceptable to submit all URLs" (the same
   page): the ground for a round after new words;
+- the same page also says to "focus IndexNow submissions on meaningful changes" and "avoid submitting
+  every small layout or cosmetic change", and gives as one reason for an answer of 422 that "the same
+  URL is being submitted repeatedly without meaningful changes". So `REWRITTEN` moves only for words
+  that tell a reader more, never for looks or a comma; changes of the words that are close together go
+  live within two days, for one round; and a page is told at most when a closing, the day, the step or
+  the reason of its chance, or a fact is another. If the log shows 422, turn the rounds off first;
 - at most 10,000 addresses in a request, and an answer of 429 means too many: wait as long as its
   Retry-After says. `scripts/indexnow.mjs` then writes until when into `web/.hold/`, a day where the
-  answer does not say, and `preview.yml` keeps that in a cache of its own (`indexnow-hold-<time>`).
-  Until then the deploys send nothing, and what they had picked is left to the sitemaps.
+  answer does not say and at most seven, and `preview.yml` keeps that in a cache of its own
+  (`indexnow-hold-<time>`), which the build and the deploy both read. Until then nothing is told, the
+  closings neither: they are left to the sitemaps, as are the addresses of the request that was turned
+  down, at most 500 of them a round's. The builds pick nothing meanwhile, so no day's room is used up and
+  a round waits where it is; the log says "told to wait until" and when.
 
 ### What is kept, and the one request
 
 The pick and the day's count are kept with the record above before anything is sent; with no record
-of today, today counts as used. So the first build after the switch is turned on sends nothing, and
-sending starts with the first build of the next UTC day, with only what changed since the build
-before it. After the deploy, `scripts/indexnow.mjs` sends that pick in one request, only from this
+at all, today counts as used, and sending starts with the first build of the next UTC day. While the
+switch is off the builds keep the record, so the first one after it is turned on again tells what
+changed since the build before it. After the deploy, `scripts/indexnow.mjs` sends that pick in one request, only from this
 repository's default branch, and says in the run's notices how many it sent and what the answer was.
 It never tries twice and never fails a deploy. A run started again by hand (attempt 2 and up) sends
 nothing: it could send the same addresses twice while the day counts them once.

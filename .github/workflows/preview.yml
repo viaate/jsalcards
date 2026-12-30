@@ -277,6 +277,15 @@ jobs:
           path: web/.pages
           key: page-changes-newest
           restore-keys: page-changes-
+      # Until when IndexNow is told nothing (the deploy job, below): the build then picks no address.
+      - if: steps.pages.outcome == 'success'
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        timeout-minutes: 1
+        with:
+          path: web/.hold
+          key: indexnow-hold-newest
+          restore-keys: indexnow-hold-
       # The school pages (web/tools/school-pages.ts, docs/school-pages.md) are built with the
       # build from the live files of this moment, fetched first from the same live root the page
       # reads; a file that cannot be had is a warning, and the pages then point to the live map.
@@ -374,14 +383,17 @@ jobs:
         with:
           path: web/.pages
           key: page-changes-${{ hashFiles('web/.pages/**') }}
-      # The build picks addresses for IndexNow only while its switch is on (web/indexnow.json); the
-      # deploy job then sends them.
+      # The build picks addresses for IndexNow only while its switch is on (web/indexnow.json), and
+      # the deploy job then sends them; while it is off the build only keeps the record as it was.
       - id: indexnow
         if: steps.pages.outcome == 'success' && hashFiles('web/.pages/indexnow.json') != ''
         continue-on-error: true
         env:
           KEY: page-changes-${{ hashFiles('web/.pages/**') }}
-        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ "$(jq -r .on web/indexnow.json)" = true ]; then
+            echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          fi
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
