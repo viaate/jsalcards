@@ -217,7 +217,7 @@ def test_the_learn_step_keeps_the_districts_read_whole_on_a_cold_day(
     directory = learn.directory_of(run.model)
     read = cold_days.read_on(found, LABELED, directory.content, len(directory.districts))
     assert {directory.districts[i] for i in read} == set(KC_CARRIED)
-    assert "the districts read on 1 cold warning days are kept" in capsys.readouterr().out
+    assert "the districts read on 1 cold days are kept" in capsys.readouterr().out
     # A day that is over is worked out once.
     asked: list[date] = []
 

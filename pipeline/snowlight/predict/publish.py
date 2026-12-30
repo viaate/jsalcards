@@ -279,6 +279,10 @@ class State:
     cold_advisories: list[dict[str, object]] = field(default_factory=list)
     """The cold weather advisories seen in the last hours, by zone
     (:mod:`snowlight.predict.cold_advisories`). Empty with ``cold_morning`` off."""
+    cold_mornings: dict[str, object] = field(default_factory=dict)
+    """How cold every district's morning was last forecast to feel, for the last 14 days, and when
+    the last file on the host was made (:class:`snowlight.predict.cold_spell.Felt`). Empty with
+    ``cold_morning`` off."""
     chart_health: dict[str, object] = field(default_factory=dict)
     """The last pass with the night chart not off: when, its mode, the nights it built, their
     NBM cycle, and what it withheld (``chart: withheld, <code>``)."""
@@ -334,6 +338,7 @@ class State:
             "cold_reads": self.cold_reads,
             "cold_feels": self.cold_feels,
             "cold_advisories": self.cold_advisories,
+            "cold_mornings": self.cold_mornings,
         }
         found.update({name: value for name, value in kept.items() if value})
         if self.chart_health:
@@ -378,6 +383,7 @@ class State:
         cold_reads = value.get("cold_reads")
         cold_feels = value.get("cold_feels")
         advisories = value.get("cold_advisories")
+        mornings = value.get("cold_mornings")
         chart = value.get("chart_health")
         shadow = value.get("chart_shadow")
         taken = value.get("memory_taken")
@@ -435,6 +441,7 @@ class State:
             cold_advisories=[item for item in advisories if isinstance(item, dict)]
             if isinstance(advisories, list)
             else [],
+            cold_mornings=dict(mornings) if isinstance(mornings, dict) else {},
             chart_health=dict(chart) if isinstance(chart, dict) else {},
             chart_shadow=[dict(item) for item in shadow if isinstance(item, dict)]
             if isinstance(shadow, list)

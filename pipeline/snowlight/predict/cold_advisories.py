@@ -237,7 +237,7 @@ def advisories_on(  # noqa: PLR0913, PLR0917 - as serve.unit_classes: the model 
         if not on:
             continue
         reached, _unknown = reached_by(live, ugcs, heights, margin)
-        stands = item.last == now and (item.end is None or item.end > now)
+        stands = not item.gone and (item.end is None or item.end > now)
         for z, d in on:
             group = reached[zone[reached] == z]
             seen[group, d] = np.minimum(seen[group, d], item.seen.timestamp())

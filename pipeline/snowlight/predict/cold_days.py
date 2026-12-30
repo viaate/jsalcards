@@ -186,11 +186,14 @@ def read_days(  # noqa: PLR0913 - what was kept, the source, the districts and w
     *,
     classes_on: ClassesOn,
     carried: Mapping[str, object],
+    also: Collection[date] = (),
 ) -> dict[str, object]:
     """``kept`` with the last :data:`KEPT_DAYS` days: each school day on which some district had a
-    cold warning's class, with the districts a list that carries them was read whole for that
-    morning (:func:`~snowlight.predict.live_labels.whole_reads`). A day that is over is worked
-    out once, today's again each time. A day whose record cannot be read is left as it was."""
+    cold warning's class, or a very cold morning without one (``also``:
+    :func:`snowlight.predict.cold_spell.cold_days_in`), with the districts a list that carries
+    them was read whole for that morning (:func:`~snowlight.predict.live_labels.whole_reads`). A
+    day that is over is worked out once, today's again each time. A day whose record cannot be
+    read is left as it was."""
     today = now.astimezone(UTC).date()
     first = today - timedelta(days=KEPT_DAYS)
     found = {k: v for k, v in kept.items() if first.isoformat() <= k <= today.isoformat()}
@@ -202,7 +205,9 @@ def read_days(  # noqa: PLR0913 - what was kept, the source, the districts and w
         before_now = found.get(day.isoformat())
         if isinstance(before_now, Mapping) and before_now.get("final") is True:
             continue
-        if not is_school_day(day) or WeatherClass.COLD not in classes_on(day):
+        if not is_school_day(day):
+            continue
+        if day not in also and WeatherClass.COLD not in classes_on(day):
             continue
         morning = source.morning(day)
         if not isinstance(morning, Morning):

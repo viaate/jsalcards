@@ -3213,6 +3213,35 @@ seen more than 90 minutes before its end (our own reading had a gap) counts as n
 be read does. An update of an advisory under way gives its own time as the start, so the first start is
 kept.
 
+### The mornings before
+
+A day's morning is gone from the forecast once it is over, and where no warning was out nothing else kept
+how cold it felt. So with the switch on every pass keeps, in its private state (`cold_mornings`), the last
+feel it read of each district's morning, for its own days and 14 days back: at most 24 KB for a day that is
+very cold everywhere, under 1 KB for a mild one. A read that fails keeps the last. It keeps the time of the
+last uploaded file too: a day whose feel that file's pass did not have moves for a first read or a switch,
+not for its weather, and says no chance before.
+
+`pipeline/snowlight/predict/cold_spell.py` walks back from each very cold morning one school day at a time,
+up to four days (`cold_start.run_gap`) before the earliest cold morning so far. A morning counts as cold
+where it felt 5 F or colder, or had a cold warning; a closing ends the spell. It lowers the next one only
+where school is known to have been held:
+
+- **by the district's own list**, the rule of the cold warning days (the learn step now reads the lists of
+  these days too);
+- **or by its neighbors'**, where it has no list: at least 5 districts within 50 miles that were in such
+  cold that morning are known, and at least 8 in 10 of them held school.
+
+A morning nobody knows of lowers nothing and ends nothing. Each one that counts does so with the start it
+had: a warning day's own, else the number above. A cold warning day itself keeps its own rule to the byte,
+and only earlier warning days count in its run.
+
+A private school takes the morning of the nearest public district with a forecast, but for the word that
+school was open, which nothing shows of it.
+
+Any failure here leaves these mornings at the chance they have without the rule, and one of the
+advisories' part alone leaves them as with none out; the pass's log says so.
+
 ### How often a place gets such cold
 
 `data/predict/cold-mornings.json.gz` (89 KB, weather counts alone, no outcome) holds for 18,011 districts

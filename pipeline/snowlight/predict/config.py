@@ -749,7 +749,7 @@ class ColdMorningSettings(_Settings):
     """An earlier morning was as cold as this one where it felt at most this much warmer."""
     advisory_gap_minutes: int = Field(ge=1)
     """An advisory last seen no longer than this before its stated end reached that end."""
-    advisory_morning: str = Field(pattern=r"^\d{2}:\d{2}$")
+    advisory_morning: time
     """One called off from this hour of the day on, local time, stays that day's."""
     by_hand: dict[str, float] = {}
     """How much of its number a state keeps, set by hand under this winter's watch: down only."""

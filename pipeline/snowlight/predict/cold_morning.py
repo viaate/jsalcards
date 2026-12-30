@@ -24,7 +24,8 @@ off this is off too, as it leans on that rule's numbers."""
 import functools
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Final, Literal
 
 import numpy as np
@@ -167,12 +168,14 @@ class Morning:
     start: float
     """The same before the advisory's part: what the frozen record keeps."""
     feels: int
+    n: float
+    """The school mornings a winter that cold or colder, as the start reads them."""
     often: int | None = None
     own: bool = False
     """The number is its state's own."""
     out: Out | None = None
-    seen: float | None = None
-    """When the advisory was first seen (epoch seconds)."""
+    seen: datetime | None = None
+    """When the advisory was first seen."""
     back: int | None = None
     """How many days back the last such morning with school held was, by the district's own list,
     where that one felt about as cold or colder."""
@@ -180,6 +183,12 @@ class Morning:
     """The earlier mornings of the spell with school held that lowered it."""
     how: Literal["list", "near"] | None = None
     """How the last of them is known: the district's own list, or its neighbors'."""
+    warned: bool = False
+    """An extreme cold warning is out: the day keeps that rule, and this is for the record."""
+
+    def of_a_school(self) -> "Morning":
+        """The same for a private school next door: nothing shows that it was open itself."""
+        return replace(self, back=None)
 
 
 @dataclass(frozen=True, slots=True)

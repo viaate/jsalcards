@@ -75,7 +75,9 @@ from snowlight.predict import (
     candidates_cli,
     chart_evidence,
     cold_days,
+    cold_morning,
     cold_places,
+    cold_spell,
     dark_reads,
     day_after,
     days_off,
@@ -138,6 +140,9 @@ from snowlight.predict.anchor_labels import (
     write_report,
 )
 from snowlight.predict.calendar import is_school_day, previous_school_day, season_of
+from snowlight.predict.cold_advisories import CODES as ADVISORY_CODES
+from snowlight.predict.cold_advisories import Advisories, advisories_on
+from snowlight.predict.cold_morning import NO_MORNINGS, Mornings
 from snowlight.predict.cold_notes import stop_lines
 from snowlight.predict.cold_start import NO_COLD, ColdBefore
 from snowlight.predict.config import (
@@ -2011,6 +2016,8 @@ class _Made:
     cold: ColdBefore = NO_COLD
     """What came before each extreme cold warning day of the file and how cold its morning is
     forecast to feel (the frozen record's)."""
+    mornings: Mornings = NO_MORNINGS
+    """The very cold mornings of its days (:func:`_cold_mornings`)."""
     trial_record: bytes | None = None
     """The beside record (``predictions/trial-pass.json``), for a file the pairs job can pair."""
     trial_after: Callable[[], None] | None = None
@@ -2449,6 +2456,8 @@ def _publish_pass(  # noqa: PLR0913, PLR0917 - the pass, its file and what its l
     run.state.digest = digest
     run.state.uploaded_at = now
     run.state.alerts_digest = handled
+    if run.state.cold_mornings:
+        run.state.cold_mornings["file"] = made.generated_at.isoformat()
     _sent_standing(run, made, standing)
     if habits:
         run.habits_sent = made.habits
@@ -3116,9 +3125,13 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
 
     cold = _feels(run, model, days, forecasts)
     asked = outlook is not None or adjust or bool(serve.reasons and model.terms.fits)
+    read = functools.cache(lambda: forecasts if asked else _forecasts(run, model, days, now))
     cold_before = _cold_before(
-        run, model, days, now, classes, private_classes, events, feed,
-        lambda: forecasts if asked else _forecasts(run, model, days, now), timelines,
+        run, model, days, now, classes, private_classes, events, feed, read, timelines
+    )
+    mornings = _cold_mornings(
+        run, model, days, now, classes, feed, read, timelines,
+        None if last is None else last.generated_at,
     )  # fmt: skip
 
     def make_with(  # noqa: PLR0913, PLR0917 - the step, the nights, the plan and what it notes
@@ -3230,7 +3243,7 @@ def _pass_file(  # noqa: PLR0913, PLR0915, PLR0917 - the pass, its model, days a
         }
 
     def trial_of(made: PredictionsFile, built: _Made, nights: Nights) -> _Made:
-        built.cold = cold_before
+        built.cold, built.mornings = cold_before, mornings
         out, used, kept, reads = outs.get(id(made), ([], None, {}, None))
         built.trial_plan, built.trial_out, built.trial_a = used, out, kept
         if trial_run is None:
@@ -3899,6 +3912,97 @@ def _cold_before(  # noqa: PLR0913, PLR0917 - the pass, its model, days, classes
         f"{len(found.beside):,} beside a stronger alert, {len(found.advisories):,} with an advisory"
     )
     return replace(found, districts=known)
+
+
+def _cold_mornings(  # noqa: PLR0913, PLR0917 - the pass, its model, days, classes and reads
+    run: Pass,
+    model: ServeModel,
+    days: tuple[date, date],
+    now: datetime,
+    classes: npt.NDArray[np.int64],
+    feed: Any,
+    forecasts: Callable[[], Forecasts],
+    timelines: dict[date, DayTimeline | None],
+    last_file: datetime | None,
+) -> Mornings:
+    """The very cold mornings with no warning of the pass's days (:mod:`snowlight.predict.
+    cold_spell`): how cold each is forecast to feel, whether a cold weather advisory is out for it,
+    and the cold mornings before. With ``cold_morning`` or ``cold_start`` off nothing is read and
+    the private state keeps nothing of it. Any failure leaves these mornings at the chance they
+    have without, and the pass says so; one of the advisories alone leaves them as with none out."""
+    line = cold_morning.line_of(run.config)
+    if line is None or model.cold is None:
+        run.state.cold_mornings, run.state.cold_advisories = {}, []
+        return NO_MORNINGS
+    config, settings, content = run.config, line.settings, learn.content_key(model.directory)
+    share, window = config.weather.covered_share, _window(run)
+    memory = Advisories.from_json(config.weather.memory_hours, run.state.cold_advisories)
+    try:
+        if feed is not None:
+            memory.take(
+                heads_ups_out(feed),
+                running_out(feed.alerts, ADVISORY_CODES),
+                now,
+                timedelta(minutes=settings.advisory_gap_minutes),
+            )
+        run.state.cold_advisories = memory.as_json()
+        advisories = advisories_on(
+            model, memory, run.ugc_index(model.directory), days, now, window, share,
+            settings.advisory_morning, run.school_heights(model.directory),
+            config.serve.elevation_margin_feet,
+        )  # fmt: skip
+    except Exception as error:  # an advisory that cannot be read counts as none
+        _warn(f"cold mornings: the advisories: {type(error).__name__}: none counts this pass")
+        advisories = {}
+    try:
+        kept = cold_spell.Felt.from_json(run.state.cold_mornings, content, len(model.time_zone))
+        felt = kept.taking(forecasts(), days, line)
+        run.state.cold_mornings = felt.as_json()
+        if not any(felt.cold(day, line).any() for day in days):
+            return cold_spell.pass_mornings(({}, {}), model, kept, days, last_file)
+        closed = _closed_on(run, model, timelines)
+        unread: set[date] = set()
+
+        def closed_on(day: date) -> frozenset[int] | None:
+            try:
+                return closed(day)
+            except DarkError as error:  # a day long gone never darkens a pass
+                _warn(f"cold mornings: {day}: {error}: nothing is known of that day")
+                unread.add(day)
+                return None
+
+        def held_on(day: date, wanted: Collection[int]) -> frozenset[int]:
+            if day in unread:
+                return frozenset()
+            read = cold_days.read_on(run.state.cold_reads, day, content, len(model.time_zone))
+            return cold_days.school_held(
+                day, timelines.get(day), model, wanted, read, config.labels
+            )
+
+        found = cold_spell.mornings(
+            line,
+            model,
+            cold_spell.places_of(line, model, cold_places.load()),
+            felt,
+            days,
+            classes=classes,
+            advisories=advisories,
+            before=cold_spell.DaysBefore(
+                lambda day: _district_classes_on(run, model, day), closed_on, held_on
+            ),
+            floor=config.model.floor,
+        )
+    except Exception as error:  # these mornings then read as they did without the rule
+        _warn(f"cold mornings: {type(error).__name__}: each keeps the chance it has without")
+        return NO_MORNINGS
+    mine = [one for one in found[0].values() if not one.warned]
+    _out(
+        f"predict: cold mornings: {len(mine):,} district-days at 5 F or colder with no cold "
+        f"warning, {sum(one.out is not None for one in mine):,} with an advisory, "
+        f"{sum(one.held > 0 for one in mine):,} after such days with school, "
+        f"{sum(one.p >= 0.095 for one in mine):,} at 10% or more"  # noqa: PLR2004 - as shown
+    )
+    return cold_spell.pass_mornings(found, model, kept, days, last_file)
 
 
 def _with_feels(made: PredictionsFile, cold: Mapping[tuple[int, date], int]) -> PredictionsFile:
@@ -5849,6 +5953,9 @@ class LearnRun:
     (:func:`snowlight.predict.cold_days.read_days`)."""
     keep_cold_reads: Callable[[Mapping[str, object]], bool] | None = None
     """Writes them back into the private state; ``None``: nowhere."""
+    cold_mornings: Mapping[str, object] = field(default_factory=dict)
+    """How cold each district's recent mornings felt, as the private state holds it
+    (:class:`snowlight.predict.cold_spell.Felt`)."""
     anchor: Anchor | None = None
     """The class anchor on the live labels, for the cold start's stop rule."""
     outlook: Callable[[], tuple[OutlookServe, str]] | None = None
@@ -5967,13 +6074,20 @@ def _morning_reads(run: LearnRun, store: learn.LearnStore) -> dict[str, bytes]:
 
 def _cold_learn(run: LearnRun) -> None:
     """The cold start's part of the step, with ``cold_start`` on: the districts read whole on each
-    recent cold warning day, for the runs of cold days the passes tell
+    recent day with a cold warning or a very cold morning, for the runs of cold days the passes tell
     (:func:`snowlight.predict.cold_days.read_days`), and the stop rule's counts by state, loud where
     it is met (:func:`snowlight.predict.cold_notes.stop_lines`). It never touches the labels."""
     if run.config.cold_start is None or run.config.cold_start.serve != "on":
         return
     try:
         directory = learn.directory_of(run.model)
+        rule = cold_morning.line_of(run.config)
+        size = len(directory.districts)
+        also = (
+            cold_spell.cold_days_in(run.cold_mornings, directory.content, size, rule)
+            if rule is not None
+            else ()
+        )
         found = cold_days.read_days(
             run.cold_reads,
             run.source,
@@ -5982,11 +6096,12 @@ def _cold_learn(run: LearnRun) -> None:
             run.now,
             classes_on=lambda day: read_cli.classes_on(run.config, run.snapshots, directory, day),
             carried=run.carried,
+            also=also,
         )
         if found != run.cold_reads and run.keep_cold_reads is not None:
             kept = run.keep_cold_reads(found)
             _out(
-                f"predict learn: cold start: the districts read on {len(found)} cold warning days "
+                f"predict learn: cold start: the districts read on {len(found)} cold days "
                 + ("are kept" if kept else "have no pass state to be kept in")
             )
     except Exception as error:  # a run of cold days is then not known: no start is lowered by it
@@ -6831,6 +6946,7 @@ def _run_learn(args: argparse.Namespace, scratch: Path) -> int:  # pragma: no co
             keep_carried=lambda carried: note_carried(args.state, carried),
             cold_reads=run.state.cold_reads,
             keep_cold_reads=lambda found: _note(args.state, "cold_reads", dict(found)),
+            cold_mornings=run.state.cold_mornings,
             anchor=run.anchor,
             outlook=outlook_of,
             outlook_build=outlook_build,
