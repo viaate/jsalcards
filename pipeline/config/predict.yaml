@@ -215,7 +215,7 @@ serve:
   # their stamp in the predictions file. Their rows stand ready made in own_part's file, so it needs
   # own_part.sha256 (serve 0 there is fine). Off, no file is made or named, byte for byte as before;
   # it moves no chance either way.
-  habits: false
+  habits: true
   # predict-next LIVE-READS (docs/predict.md, "The live proof"): after each pass, the shipped
   # morning record's proofs per district of a class morning, shadow only (one counts line per new
   # version and mark; nothing served or frozen reads them). Off: no view, no request.
