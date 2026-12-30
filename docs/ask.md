@@ -57,6 +57,27 @@ takes two letters or the full name, and may be left out.
 - One letter wrong is forgiven, and only when nothing else fits.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
+- A district has every town that a public school of it stands in, in the state it is listed in: "quenby county schools
+  two rivers" is that county's, before the name or after it, with or without the state. All words of the town must be
+  said. A town that is not its own rules it out, as with a school, and tells it from the others of its name. "School
+  system" is read as "school district" where nothing is found as it is said.
+  - Where two states have such a district and such a town, both are found (`several`), unless one of the towns has 30
+    times the schools of the other (`TOWN_TIMES` in `api/src/finder.ts`). The state or a ZIP code picks.
+  - The town can have a district of its own, also one that is called by more ("Two Rivers-Larkholt"): "two rivers
+    schools, quenby county" can mean either (`several`), and "quenby county schools, two rivers" is the county's.
+  - The town alone does not say the district: "pine hollow lakes schools" are not Pine Hollow's because one of them
+    stands in Pine Hollow Lakes. Nor does the name of a state: "ohio schools closed in quenby" are not Ohio County's.
+  - A school that is written out beside its district is the one that is meant, and so is one called just what was
+    said, also where its district is called the same. So does one that fits better come first, unless the text has
+    "district" or a word of the district's kind ("county", "unified").
+  - A level asks for a school ("quenby county schools two rivers high"), but "quenby county high schools" are the
+    district's.
+  - Another kind of district is another one: "quenby city schools two rivers" is not Quenby County, nor "quenby county
+    schools two rivers" the district "Quenby Unified". Florida, Nevada, South Carolina and Utah list their counties
+    without the word, so there it is (`COUNTIES_UNSAID`). "Catholic", "charter" or "magnet" is another school's, and so
+    is a number that is not the district's, unless the text says "district".
+  - "Quenby Two Rivers ISD", where each has a school in the other's town, is Two Rivers ISD: the kind stands with the
+    name. "Quenby Two Rivers schools" is both (`several`).
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
   A district of another state with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well:
   `several`. So do all districts of a name for "quenby schools" and "quenby public schools", whatever each is called.
@@ -233,6 +254,11 @@ These are from before the work below was bounded. A text is looked up by eight o
 eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
+Towns of a district (Node, Dec 30, 2026, each code in its own process, in turn, six times, each name's best of 14): 1,200
+names of real schools and districts 0.16 ms before and 0.17 after in the middle, 0.82 and 0.84 at the 99th, from as many
+files; all of them together take 4% longer, and the work counted for 2,400 grew by 1%. 1,500 districts with a town of
+theirs take a fifth less time than before, 3.5 and 2.5 ms at the 99th: what fits at once is not looked for in other ways.
+
 Reading the question (measured in Node on Dec 30, 2026, the finder alone, all files in memory, 1,500 real names, before
 and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
 as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
@@ -295,7 +321,7 @@ line out of `api/src/index.ts`.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | `web/src/search/said.ts`                                     | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`                  | under which words a name is filed, and the files                                                       |
-| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.4 MB, about 4 seconds           |
+| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.7 MB, about 4 seconds           |
 | `api/src/question.ts`                                        | takes the question off a name                                                                          |
 | `api/src/part.ts`                                            | a name without its campus or part                                                                      |
 | `web/src/search/short-names.ts`                              | the letters and short names, for the finder and `/post`                                                |
@@ -310,3 +336,5 @@ The Worker and the site deploy apart. Until the site has its new files, a search
 before and one without a state says `try_again`. Letters, New York City, ZIP codes and towns are parts of the same files,
 under the same addresses: older files answer them as before, and older code does not see the new parts. A copy of the
 Worker that has kept one of those files from before a deploy of the site goes on without them until Cloudflare ends it.
+The towns of a district are the last field of its line, and nothing else changed: older code does not read it, and with
+older files a district said with its town is not found, as before.

@@ -124,6 +124,11 @@ describe('the finder’s files', () => {
       '2699990 WI',
       '269999000002 MI',
     ]);
+    // A district has the towns of its schools in the state it is listed in.
+    const towns = found.map(({ id, state, towns: own }) => [`${id} ${state}`, own]);
+    expect(Object.fromEntries(towns)).toEqual({
+      ...{ '2699990 MI': '', '2699990 WI': '2 river', '269999000002 MI': '' },
+    });
   });
 
   it('have the district and the schools of a ZIP code, and the nearest where it has none', () => {

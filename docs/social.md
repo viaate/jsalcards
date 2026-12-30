@@ -158,7 +158,7 @@ facts could back:
   the same clause (`rules._said_states`, LR-X3 T1; a state put first, or split from its subject by a
   colon or question mark, is not caught yet, and review catches it): "Tomorrow: no school",
   "Decided: no school", "Your county closed", "The whole country closes", "Every 30 minutes a school
-  closes", "118,211 schools closed" (a count beside a closing only as the run's fresh card gives
+  closes", "118,364 schools closed" (a count beside a closing only as the run's fresh card gives
   it), "Me: is there school tomorrow? Model: no."; "no school" only as a chance or a count of it ("a
   chance of no school", "1,547 with no school"), a closing or a delayed start never with "tonight"
   or "tomorrow", and never in a clause that asks, says "could", or only says what happens when;
@@ -213,7 +213,7 @@ question at most three times; an explicit reply ask ("below", the pointing-down 
 "your turn", "add yours", "drop it", "tell me") in at most one post in four of each site's
 own; the backtest in one locked post and one later post at most, and one superstition
 post; launch day opens on the reader's stake ("Is there school tomorrow? Find your
-school.") with "118,211 schools. One map." among its first posts. A filler post can carry
+school.") with "118,364 schools. One map." among its first posts. A filler post can carry
 no link (the locked site has nothing to send people to), so the posts with the link are
 live ones.
 
@@ -863,7 +863,7 @@ right" post either.
   it, and a number in digits shares a word before it in its sentence with the facts' own
   sentence ("the reader runs 24/7" passes, "24 schools" does not, nor "11 states" from "11
   past winters", "661 snow days" from "661 real past private school days", or "the reader
-  checks 118,211 schools" from "the directory holds 118,211 schools"). A number from the
+  checks 118,364 schools" from "the directory holds 118,364 schools"). A number from the
   picture's description is never written in a post: the card carries every count, time and
   chance, labeled;
 - "tomorrow", "next week", a weekday or a month only as the facts or the picture's
