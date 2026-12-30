@@ -150,7 +150,9 @@ market) and returns a :class:`MatchResult`:
    Hanover, New Hampshire, beside Massachusetts's ``"Hanover High"`` in the
    counties), the counties cannot say which it names, and it goes to the queue
    with both (:meth:`Matcher._past_counties`). A record there is never
-   accepted in place of one in the counties.
+   accepted in place of one in the counties. A private K-12 school there whose
+   name says no level is no rival of a public school in the counties whose name,
+   level and all, is the listing's (:meth:`Matcher._without_wider_strays`).
 9. A listing that names a school system NCES splits into several districts
    names all of them (:mod:`snowlight.match.systems`, :meth:`Matcher._as_system`):
    ``"Billings Public Schools"`` is ``"Billings Elem"`` and ``"Billings H S"``,
@@ -185,6 +187,7 @@ from typing import Final
 from snowlight.match import lexicon
 from snowlight.match.aliases import Aliases
 from snowlight.match.directory import Directory, DirectoryRecord
+from snowlight.match.grades import Fit, fit
 from snowlight.match.index import (
     COUNTY_LEFT_OUT,
     REACH_KM,
@@ -2793,11 +2796,14 @@ class Matcher:
         listing that reads as one school is that school's name, word for word
         (:meth:`_school_reading`). A rival within the margin costs confidence.
         Before all of it, a listing that names a school system NCES splits into
-        several districts names every one of them (:meth:`_as_system`).
+        several districts names every one of them (:meth:`_as_system`). A private
+        school past the listing's counties that is only wider than the level it
+        says is left out first (:meth:`_without_wider_strays`).
         """
         settings = self.settings
         if not scored:
             return _Outcome(None, 0.0, Reason.NO_CANDIDATE, _NO_CANDIDATE, ())
+        scored = self._without_wider_strays(scored, forms, home=home)
         system = self._as_system(scored, point, forms, home=home)
         if system is not None:
             return system
@@ -2821,6 +2827,52 @@ class Matcher:
         elif tie is not None and self._apart(tied):
             tie = self._nearest_forgiven(tie, forms)
         return self._settled(best, tie, scored, distances, point, forms, home=home)
+
+    def _without_wider_strays(
+        self, scored: list[Scored], forms: ListingForms, *, home: frozenset[str] | None
+    ) -> list[Scored]:
+        """``scored`` without the private schools past ``home`` that only span the level said.
+
+        A listing that is a public school's name in the listing's counties, word
+        for word and with its level (``"Wrenby Middle School"``), names that
+        school. A private school of the same words just past the counties whose
+        name says no level and whose grades reach well past it (the K-12
+        ``"THE WRENBY SCHOOL"``, :data:`~snowlight.match.grades.Fit.SPANS`) is
+        never taken for such a listing, and does not hold it back either: it
+        lies outside the market, and its name lacks the word the listing says.
+
+        Everything else stays a rival: a school of that name in the counties, one
+        past them whose name says the level or whose grades are of it (a K-5
+        ``"Wrenby School"`` for ``"Wrenby Elementary"``), and a public K-12
+        school, which people do call by its town and ``High School``. So does
+        any for a private school in the counties, as two schools of one faith's
+        name are often written alike.
+        """
+        index = self.index
+        best = scored[0].index
+        levels = forms.school.levels
+        if (
+            home is None
+            or not levels
+            or index.is_district[best]
+            or index.records[best].district_id is None
+            or index.forms[best].levels != levels
+            or not index.in_counties(best, home)
+            or not index.says_exactly(forms.school, best)
+        ):
+            return scored
+
+        def wider(position: int) -> bool:
+            form = index.forms[position]
+            return (
+                not index.is_district[position]
+                and index.records[position].district_id is None
+                and not form.levels
+                and fit(levels, form.grades) is Fit.SPANS
+                and not index.in_counties(position, home)
+            )
+
+        return [s for s in scored if not wider(s.index)]
 
     def _read_name_tie(
         self, tied: Sequence[Scored], forms: ListingForms, *, home: frozenset[str] | None

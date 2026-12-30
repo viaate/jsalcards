@@ -13,8 +13,11 @@
 #       "<listing text>": "<NCES id>" # 7-digit district, 12-digit school, 8-char PPIN
 #       "<listing text>": ["<NCES id>", "<NCES id>"]
 #
-# Every entry comes from a listing actually seen in that market, and says why
-# the matcher cannot place it and what places it.
+# Every entry says why the matcher cannot place it and what places it. It comes from
+# a listing actually seen in that market, or it settles a namesake just past the
+# market's counties: the market holds one school of the name, and the other lies more
+# than 140 km from it, in another market. Those are written in the forms a list gives
+# the name; a school of the name in the market's own counties is never settled so.
 
 schema_version: 1
 markets:
@@ -26,6 +29,13 @@ markets:
     # USD 203 is Piper-Kansas City (ST_LEAID KS-D0203), in Wyandotte County, the
     # county of Kansas City, Kansas, which the list writes "KCK".
     "Piper Schools - USD 203 KCK": "2010680"
+  gray-kmov:
+    # Notre Dame High School in St. Louis County, not Notre Dame Regional in Cape
+    # Girardeau, 147 km away in the market of its own stations.
+    "Notre Dame High School": "SN000073"
+    "Notre Dame High": "SN000073"
+    "Notre Dame HS": "SN000073"
+    "Notre Dame H.S.": "SN000073"
   gray-kolo:
     # Tahoe-Truckee Unified (CA), which KOLO lists as "USD" under Placer County (seen
     # 2025-02-07). Its schools lie in Nevada and Placer counties, just past KOLO's DMA
@@ -57,28 +67,81 @@ markets:
     # The only district of that name in Michigan or Wisconsin, in Hermansville,
     # Menominee County: just past WLUC's DMA counties, which the matcher reads.
     "North Central Area Schools": "2629220"
+  gray-wsaz:
+    # Notre Dame in Portsmouth, Ohio (grades 7-12), not Notre Dame High School in
+    # Clarksburg, West Virginia, 237 km away in the market of its own stations.
+    "Notre Dame High School": "A1903466"
+    "Notre Dame High": "A1903466"
+    "Notre Dame HS": "A1903466"
+    "Notre Dame H.S.": "A1903466"
   hearst-wmtw:
     # Auburn and Lisbon, Maine, lie in Androscoggin County, in the Portland-Auburn
     # market. New Hampshire's namesakes (Auburn, Merrimack County; Lisbon Regional,
     # Grafton County) lie past its counties and write their names "School District".
     "Auburn Schools": "2302610"
     "Lisbon Schools": "2307530"
+  nexstar-ktvi:
+    # See gray-kmov.
+    "Notre Dame High School": "SN000073"
+    "Notre Dame High": "SN000073"
+    "Notre Dame HS": "SN000073"
+    "Notre Dame H.S.": "SN000073"
   nexstar-wdaf:
     # USD 231 is Gardner Edgerton (KS-D0231), which was Gardner-Edgerton-Antioch
     # until it dropped Antioch from its name.
     "Gardner-Edgerton-Antioch USD #231": "2006420"
+  nexstar-wetm:
+    # Notre Dame High School in Elmira, not the one in Batavia, 156 km away in the
+    # Buffalo market.
+    "Notre Dame High School": "00929246"
+    "Notre Dame High": "00929246"
+    "Notre Dame HS": "00929246"
+    "Notre Dame H.S.": "00929246"
+  nexstar-wowk:
+    # See gray-wsaz.
+    "Notre Dame High School": "A1903466"
+    "Notre Dame High": "A1903466"
+    "Notre Dame HS": "A1903466"
+    "Notre Dame H.S.": "A1903466"
+  nexstar-wxin:
+    # Indiana Christian Academy in Anderson, word for word, not Christian Academy of
+    # Indiana in New Albany, 203 km away in the Louisville market.
+    "Indiana Christian Academy": "A9501753"
+    "Indiana Christian Acad": "A9501753"
   scripps-wxmi:
     # Bangor Public Schools of Van Buren County, in the Grand Rapids market, not
     # Bangor Township Schools of Bay County nor the one-school Bangor Township S/D #8.
     "Bangor Public Schools": "2603870"
     # The district (its NCES name "Delton Kellogg Schools"), not one of its schools.
     "Delton Kellogg School": "2611910"
+  sinclair-kdnl:
+    # See gray-kmov.
+    "Notre Dame High School": "SN000073"
+    "Notre Dame High": "SN000073"
+    "Notre Dame HS": "SN000073"
+    "Notre Dame H.S.": "SN000073"
   sinclair-ktul:
     # Oklahoma's Caney Valley Public Schools (Ramona, Washington County), not Caney
     # Valley USD 436 of Kansas: the list names it as Oklahoma names its districts,
     # beside Dewey, Osage Hills and Oklahoma Wesleyan of the same corner of Oklahoma.
     "Caney Valley Public Schools": "4025470"
+  sinclair-wchs:
+    # See gray-wsaz.
+    "Notre Dame High School": "A1903466"
+    "Notre Dame High": "A1903466"
+    "Notre Dame HS": "A1903466"
+    "Notre Dame H.S.": "A1903466"
   sinclair-wgme:
     # See hearst-wmtw.
     "AUBURN SCHOOLS": "2302610"
     "Lisbon Schools": "2307530"
+  tegna-ksdk:
+    # See gray-kmov.
+    "Notre Dame High School": "SN000073"
+    "Notre Dame High": "SN000073"
+    "Notre Dame HS": "SN000073"
+    "Notre Dame H.S.": "SN000073"
+  tegna-wthr:
+    # See nexstar-wxin.
+    "Indiana Christian Academy": "A9501753"
+    "Indiana Christian Acad": "A9501753"
