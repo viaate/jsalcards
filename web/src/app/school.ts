@@ -75,8 +75,9 @@ import {
   schoolOutlook,
   schoolStatus,
   schoolToday,
+  unreadOf,
 } from '../data/school-day';
-import type { Outlook, SchoolStatus, StatusRow } from '../data/school-day';
+import type { Outlook, SchoolStatus, StatusRow, Unread } from '../data/school-day';
 import type { Directory } from '../data/directory';
 import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
@@ -107,8 +108,6 @@ import {
   waitsForNextDay,
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
-import { unreadOf } from './page-day';
-import type { Unread } from './page-day';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';

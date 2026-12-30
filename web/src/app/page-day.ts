@@ -9,19 +9,8 @@
  * old as a live file the panel would say nothing from (PREDICTIONS_FRESH_MS).
  */
 import { PREDICTIONS_FRESH_MS } from '../data/school-day';
+import type { Unread } from '../data/school-day';
 import { servedPage } from './page-link';
-
-/** Which of a panel's live files are not read: the closings, and the chance with them, or that alone. */
-export type Unread = 'closings' | 'chance';
-
-/** What of the day a panel waits for once it has settled, or null where it has read all it asked for. */
-export function unreadOf(live: {
-  readonly closings: object | null;
-  readonly predictions: object | null;
-}): Unread | null {
-  if (live.closings === null) return 'closings';
-  return live.predictions === null ? 'chance' : null;
-}
 
 /** The parts of a panel's view that say whether its day is known (school.ts, district.ts). */
 export interface DayView {

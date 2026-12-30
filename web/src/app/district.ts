@@ -55,8 +55,15 @@ import { nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import type { OpenedDistrict, PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
-import { NO_STATUS, postedAny, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
-import type { Outlook } from '../data/school-day';
+import {
+  NO_STATUS,
+  postedAny,
+  sameStamp,
+  schoolOutlook,
+  schoolStatus,
+  unreadOf,
+} from '../data/school-day';
+import type { Outlook, Unread } from '../data/school-day';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
@@ -94,8 +101,6 @@ import {
   viewerTimeZone,
 } from './school';
 import type { LiveFiles, LiveRead, LiveSides, Quiet, StatusLineView } from './school';
-import { unreadOf } from './page-day';
-import type { Unread } from './page-day';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';

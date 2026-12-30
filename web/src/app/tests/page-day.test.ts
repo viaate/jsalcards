@@ -1,7 +1,8 @@
 /** What a page was served with of its day, in its panel while the live files cannot be read. */
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { pageDay, unreadOf } from '../page-day';
+import { unreadOf } from '../../data/school-day';
+import { pageDay } from '../page-day';
 import type { DayView } from '../page-day';
 
 const PAGE = '/schools/ks/wrenwood-hill-school-201164001574/';

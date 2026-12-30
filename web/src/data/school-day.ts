@@ -441,3 +441,15 @@ export function schoolOutlook(input: OutlookInput): Outlook {
     fileDay: at,
   };
 }
+
+/** Which of a panel's live files are not read: the closings, and the chance with them, or that alone. */
+export type Unread = 'closings' | 'chance';
+
+/** What of the day a panel waits for once it has settled, or null where it has read all it asked for. */
+export function unreadOf(live: {
+  readonly closings: object | null;
+  readonly predictions: object | null;
+}): Unread | null {
+  if (live.closings === null) return 'closings';
+  return live.predictions === null ? 'chance' : null;
+}
