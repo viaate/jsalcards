@@ -246,7 +246,7 @@ enum Wanted {
     /// The water of the white map (State/GlowWater.swift), as deep as it is at the points that ask for it.
     static let waterClosed = Shade(red: 0x27, green: 0x77, blue: 0xb7)
     static let waterHighChance = Shade(red: 0x16, green: 0x75, blue: 0x69)
-    static let waterLowChance = Shade(red: 0x9f, green: 0xdc, blue: 0xd3)
+    static let waterLowChance = Shade(red: 0x9c, green: 0xdb, blue: 0xd2)
     /// The closed marker's core: `closed` by day (CSS:234), #7fd4ff at night (CSS:230).
     static let markerLight = Shade(red: 0x1d, green: 0x9b, blue: 0xe6)
     static let markerDark = Shade(red: 0x7f, green: 0xd4, blue: 0xff)
@@ -1644,9 +1644,10 @@ func mapPoints(for picture: String, page: Shade) -> [NamedPoint] {
     }
     if picture == "light-map-lights" || picture == "light-map-chance" {
         // By day the lights are water, and these are its colors at those places as the app's own shader has them for the fixture's
-        // schools (drawn on Linux). Round each, two pixels every way, the water changes by 2 at most, and no line of the map is there.
+        // schools (drawn on Linux, the same as on the Mac to 1). Round the deep ones, two pixels every way, the water changes by 3 at
+        // most; the pale one is a small drop's middle, where it changes by 5 a pixel. No line of the map is there.
         let water = picture == "light-map-lights" ? [(x: 78, y: 50, color: Wanted.waterClosed, what: "the water in the thick of a group of closed schools, ")]
-            : [(x: 67, y: 44, color: Wanted.waterHighChance, what: "the water where the chance is high, "), (x: 78, y: 46, color: Wanted.waterLowChance, what: "the water where it is low, ")]
+            : [(x: 67, y: 44, color: Wanted.waterHighChance, what: "the water where the chance is high, "), (x: 82, y: 45, color: Wanted.waterLowChance, what: "the water where it is low, ")]
         for place in water {
             points.append(NamedPoint(x: place.x, y: place.y, expect: .near(place.color, 8), what: place.what + place.color.hex, judged: placesMeasuredHere))
         }
