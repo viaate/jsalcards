@@ -161,11 +161,11 @@ describe('a page with its head and body apart, and no class on its first lines',
     }
   });
 
-  it('is styled by their place: what it is, and whether it is closed; a list has its link to the map', () => {
+  it('is styled by their place: what it is, whether it is closed, and the link to the map', () => {
     for (const rule of [
       `main:not(.list)>${KIND_LINE},.at,.for,.key{color:#bbb}`,
       `main:not(.list)>${ANSWER_LINE}{margin:12px 0}`,
-      '.map a{display:inline-block;padding:8px 0;font-weight:600}',
+      '.map a,main:not(.list) a[href^="/?"]{display:inline-block;padding:8px 0;font-weight:600}',
     ])
       expect(PAGE_CSS).toContain(rule);
     const texts = (doc: Document, selector: string): string[] =>
@@ -177,16 +177,15 @@ describe('a page with its head and body apart, and no class on its first lines',
       const doc = parse(html);
       const kind = texts(doc, `main:not(.list)>${KIND_LINE}`);
       const answer = texts(doc, `main:not(.list)>${ANSWER_LINE}`);
-      // The map opens on a school's and a district's page itself: none links to it at another address.
       const map = texts(doc, 'main:not(.list) a[href^="/?"]');
-      expect(map, file).toEqual([]);
       if (isSchool(file) || file.startsWith('districts/')) {
         const name = doc.querySelector('h1')?.textContent ?? '';
         expect(kind, file).toEqual([expect.stringMatching(/^(?:Public|Private|School) /u)]);
         expect(answer, file).toEqual([expect.stringContaining(`${name} `)]);
+        expect(map, file).toEqual([`Open ${name} on the live map`]);
         count.own += 1;
       } else {
-        expect([kind, answer], file).toEqual([[], []]);
+        expect([kind, answer, map], file).toEqual([[], [], []]);
         expect(doc.querySelector('main')?.className, file).toBe('list');
         count.list += 1;
       }
@@ -280,6 +279,7 @@ describe('a site over its limit', () => {
           builtAt: MORNING,
           outDir: path.join(root, out),
           seenDir: path.join(root, 'seen', out),
+          addresses: [],
           ...(mostBytes === undefined ? {} : { mostBytes }),
         };
         const log = execFileSync(

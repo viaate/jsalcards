@@ -18,12 +18,16 @@ import { Script } from 'node:vm';
 
 import { build, minifySync } from 'vite';
 
+import { ANSWER_MARK } from './front-answer.ts';
+
 /** The front page, taken apart. */
 export interface FrontParts {
   readonly attributes: readonly (readonly [string, string])[];
   readonly viewport: string;
   readonly head: string;
   readonly body: string;
+  /** The map in words (#words), as its own script leaves it (index.html), with no answer yet. */
+  readonly words: string;
   readonly title: string;
   readonly description: string;
   readonly app: string;
@@ -34,7 +38,7 @@ export interface FrontParts {
 
 const HEAD_PIECE =
   /\s*(?:<(script|style|title)\b([^>]*)>([\s\S]*?)<\/\1>|<(meta|link)\b([^>]*?)\/?>)\s*/uy;
-const ATTRIBUTE = /([\w:-]+)(?:="([^"]*)")?/gu;
+const ATTRIBUTE = /([\w:-]+)(?:=(?:"([^"]*)"|([^\s"'>]+)))?/gu;
 
 /** Text as an element's own, its character references read: those index.html is written with. */
 function plain(html: string): string {
@@ -47,7 +51,9 @@ function plain(html: string): string {
 }
 
 function attributesOf(text: string): Map<string, string> {
-  return new Map([...text.matchAll(ATTRIBUTE)].map(([, name = '', value = '']) => [name, value]));
+  return new Map(
+    [...text.matchAll(ATTRIBUTE)].map(([, name = '', quoted, bare = '']) => [name, quoted ?? bare]),
+  );
 }
 
 /** What the built index.html brings to a page that is not it. */
@@ -57,7 +63,8 @@ export function frontParts(html: string): FrontParts {
       html,
     );
   if (whole === null) throw new Error('page takeover: index.html is not the page this knows');
-  const [, rootText = '', headText = '', bodyText = ''] = whole;
+  const [, rootText = '', headText = '', wholeBody = ''] = whole;
+  const { words, rest: bodyText } = wordsOf(wholeBody);
   if (/<script\b/iu.test(bodyText)) {
     throw new Error('page takeover: a script in index.html’s body would not run on the pages');
   }
@@ -86,12 +93,12 @@ export function frontParts(html: string): FrontParts {
     else if (tag === 'link') {
       const rel = own.get('rel') ?? '';
       // The page has its own icon and its own canonical address.
-      if (rel === 'canonical') {
+      if (rel === 'canonical' && !own.has('data-front')) {
         throw new Error(
           'page takeover: index.html names a canonical address, as the waitlist does',
         );
       }
-      if (rel !== 'icon') kept.push(piece.trim());
+      if (rel !== 'icon' && rel !== 'canonical') kept.push(piece.trim());
     } else if (tag === 'meta') {
       if (name === 'viewport') viewport = plain(own.get('content') ?? '');
       else if (name === 'description') description = plain(own.get('content') ?? '');
@@ -101,6 +108,9 @@ export function frontParts(html: string): FrontParts {
       }
     } else if (own.get('type') === 'module') app = own.get('src') ?? '';
     else if (own.get('type') === 'application/json') kept.push(piece.trim());
+    // The front page's canonical address, which it takes out itself for a link to a school.
+    else if (own.size === 0 && /^[^;]*\[data-front\][^;]*\.remove\(\);?$/u.test(inside.trim()))
+      continue;
     // The front page's own redirect, for its bare address, and its facts for a search engine.
     else if (own.has('data-get-redirect') || own.get('type') === 'application/ld+json') continue;
     else if (own.size > 0) {
@@ -111,13 +121,33 @@ export function frontParts(html: string): FrontParts {
   const missing = Object.entries({ viewport, title, description, app, opener }).filter(
     ([, value]) => value === '',
   );
-  if (missing.length > 0 || scripts.length !== 2 || !bodyText.includes('id="app"')) {
+  if (missing.length > 0 || scripts.length !== 2 || !/\sid="?app\b/u.test(bodyText)) {
     throw new Error(
       `page takeover: index.html lacks ${missing.map(([name]) => name).join(', ')} or a script`,
     );
   }
   const parts = { attributes, viewport, title, description, app, opener, scripts };
-  return { ...parts, head: kept.join(''), body: bodyText.trim() };
+  return { ...parts, head: kept.join(''), body: bodyText.trim(), words };
+}
+
+/** What takes the plain words out where scripts run, sets the rest apart, and reads #find=. */
+const WORDS =
+  /<section id="?words"?>([\s\S]*?)<div class="?plain-words"?[\s\S]*?<\/section>\s*<script>([\s\S]*?)<\/script>/u;
+
+/**
+ * The front page's words, taken out of its body with the script beside them, which has done its part
+ * here: the words for a reader with no script are out, and the answer waits for the map (app/words.ts).
+ */
+function wordsOf(body: string): { readonly words: string; readonly rest: string } {
+  const found = WORDS.exec(body);
+  const [whole = '', inside = '', script = ''] = found ?? [];
+  if (!inside.includes(ANSWER_MARK) || !script.includes('.lastElementChild.remove()'))
+    throw new Error('page takeover: index.html’s words are not the ones this knows');
+  const said = inside.replace(ANSWER_MARK, '<p data-at></p>').trim();
+  return {
+    words: `<section id="words" class="sr-only">${said}</section>`,
+    rest: body.replace(whole, () => ''),
+  };
 }
 
 /**

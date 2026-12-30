@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { startLegal } from '../legal';
 import {
+  PANEL_PAGE,
+  frontWords,
   nameTab,
-  onPanelPage,
   panelPageShown,
   placeShown,
+  putWords,
   servedPage,
   startPageLink,
 } from '../page-link';
@@ -20,8 +22,9 @@ describe('the page’s canonical address', () => {
     for (const stop of stops.splice(0).reverse()) stop();
     document.head.querySelector('link[rel="canonical"]')?.remove();
     history.replaceState(null, '', '/');
-    placeShown(false);
     delete window.snowlightPage;
+    placeShown(false);
+    delete window.snowlightPanel;
   });
 
   const SERVED = {
@@ -30,7 +33,7 @@ describe('the page’s canonical address', () => {
     description: 'What its page says it is.',
     front: { title: 'The map', description: 'The country.' },
     text: document.createElement('div'),
-    refresh: () => undefined,
+    words: document.createElement('section'),
   };
 
   /** The one canonical address there is; throws on none or two. */
@@ -129,14 +132,33 @@ describe('the page’s canonical address', () => {
     expect(canonical()).toBe('https://snowlightmap.com/');
   });
 
-  it('tells who asks which page is open, the one open now first', () => {
-    const heard: string[] = [];
-    const close = panelPageShown(SCHOOL);
-    const stop = onPanelPage((path) => heard.push(path));
-    stops.push(close, panelPageShown(DISTRICT));
-    stop();
-    stops.push(panelPageShown(SCHOOL));
+  it('says on the window which page is open, and keeps it for who asks later', () => {
+    const heard: (string | undefined)[] = [];
+    const hear = (): void => {
+      heard.push(window.snowlightPanel);
+    };
+    addEventListener(PANEL_PAGE, hear);
+    stops.push(panelPageShown(SCHOOL), panelPageShown(DISTRICT));
+    removeEventListener(PANEL_PAGE, hear);
     expect(heard).toEqual([SCHOOL, DISTRICT]);
+  });
+
+  it('keeps the map in words out of a school’s own page until its panel closes', () => {
+    const words = document.createElement('section');
+    words.id = 'words';
+    window.snowlightPage = { ...SERVED, words };
+    placeShown(true);
+    expect(frontWords()).toBe(words);
+    putWords(words);
+    expect(words.isConnected).toBe(false);
+    placeShown(false);
+    expect(words.parentNode).toBe(document.body);
+    // Opened again over the page, a menu that gives the words back leaves them out.
+    placeShown(true);
+    putWords(words);
+    expect(words.isConnected).toBe(false);
+    placeShown(false);
+    words.remove();
   });
 
   it('gives the tab the page’s own words, as served where it is that page, and the map’s back', () => {

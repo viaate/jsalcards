@@ -5,7 +5,6 @@
 
   import { servedPage } from '../app/page-link';
   import { copy } from '../copy';
-  import { pagesCopy } from '../copy-pages';
   import { attachSheet } from './sheet';
   import type { Detent, Sheet } from './sheet';
   import { PHONE_QUERY } from './sheet-geometry';
@@ -21,7 +20,8 @@
     shows: string;
     /**
      * The address of its own page, where it has one: on the page itself, which the map opened over
-     * (pages/takeover.ts), what the page says is at the panel's foot, to unfold and read.
+     * (pages/takeover.ts), what the page says besides the panel's own lines is at the panel's
+     * foot, as plain text.
      */
     page?: string | undefined;
     onclose: () => void;
@@ -190,10 +190,7 @@
     </header>
     {@render children()}
     {#if served !== null}
-      <details class="page-text" ontoggle={served.refresh}>
-        <summary>{pagesCopy.textVersion}</summary>
-        <div {@attach holdText}></div>
-      </details>
+      <div class="page-text" {@attach holdText}></div>
     {/if}
   </div>
 </aside>
@@ -294,7 +291,7 @@
     padding-right: 40px;
   }
 
-  /* The page the map opened over, as it was served, folded at the foot of its panel. */
+  /* What the page the map opened over says of the place, as it was served, at the panel's foot. */
   .page-text {
     /* Last, on a phone too, where a school's panel sets its parts in an order of its own. */
     order: 9;
@@ -306,24 +303,48 @@
     border-top: 1px solid var(--border-1);
   }
 
-  .page-text summary {
-    padding: 12px 0;
-    cursor: pointer;
-  }
-
-  .page-text summary:focus-visible {
-    outline: 1px solid var(--text-2);
-    outline-offset: 2px;
-  }
-
-  .page-text :global(:is(h1, h2)) {
-    margin: 16px 0 4px;
+  .page-text :global(:is(h1, h2, h3)) {
+    margin: 20px 0 4px;
     font: var(--type-strong);
     color: var(--text-1);
   }
 
-  .page-text :global(:is(p, ul, ol, dd)) {
+  .page-text :global(h3) {
+    margin-top: 12px;
+    color: inherit;
+  }
+
+  .page-text :global(:is(p, ul, ol, dl, dd)) {
     margin: 4px 0;
+  }
+
+  .page-text :global(:is(ul, ol)) {
+    padding: 0;
+    list-style: none;
+  }
+
+  .page-text :global(ul > li) {
+    margin: 8px 0;
+  }
+
+  /* The way down to this page, in one line. */
+  .page-text :global(ol) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .page-text :global(ol > li + li)::before {
+    content: '/ ';
+  }
+
+  .page-text :global(dt) {
+    margin-top: 8px;
+    color: var(--text-1);
+  }
+
+  .page-text :global(footer) {
+    margin-top: 20px;
   }
 
   .page-text :global(a) {

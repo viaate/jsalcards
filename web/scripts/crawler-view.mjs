@@ -8,10 +8,12 @@
  *   node scripts/crawler-view.mjs [dist] [--no-webgl] [--person]
  *
  * --no-webgl opens the map as a crawler with no graphics does; --person opens every address as a
- * browser that names no crawler, which finds the very same. Exits 1 where an address has no title,
+ * browser that names no crawler. Both kinds of page are opened, where the build has both: one that
+ * is its place's one address (src/one-address.ts), the same for either reader, and one that sends a
+ * person on. Exits 1 where an address has no title,
  * or not exactly one canonical address.
  */
-import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
@@ -59,14 +61,26 @@ await new Promise((resolve) => {
 const address = server.address();
 const site = `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : 0}`;
 
-/** The first page of a kind in the first state that has one, as its address and its id. */
-function firstPage(/** @type {string} */ folder, /** @type {RegExp} */ name) {
+/**
+ * The first page of a folder in the first state that has one of the kind asked for, as its address
+ * and its id: one that sends a person on to the map, or not. Null where the build has none.
+ */
+function firstPage(
+  /** @type {string} */ folder,
+  /** @type {RegExp} */ name,
+  /** @type {boolean} */ sends,
+) {
   for (const state of readdirSync(path.join(root, folder)).sort()) {
     if (!/^[a-z]{2}$/u.test(state)) continue;
     const page = readdirSync(path.join(root, folder, state))
       .sort()
       .find((entry) => name.test(entry));
-    if (page !== undefined) {
+    if (
+      page !== undefined &&
+      readFileSync(path.join(root, folder, state, page, 'index.html'), 'utf8').includes(
+        'location.replace(',
+      ) === sends
+    ) {
       return {
         state,
         page: `/${folder}/${state}/${page}/`,
@@ -74,21 +88,24 @@ function firstPage(/** @type {string} */ folder, /** @type {RegExp} */ name) {
       };
     }
   }
-  throw new Error(`no ${folder} page in ${root}: build the open site with its directory first`);
+  return null;
 }
 
-const school = firstPage('schools', /-\d{12}$/u);
-const district = firstPage('districts', /-\d{7}$/u);
-const addresses = [
-  '/',
-  `/?school=${school.id}`,
-  `/?district=${district.id}`,
-  '/?at=39.1,-94.6,8',
-  '/?privacy',
-  school.page,
-  district.page,
-  `/schools/${school.state}/`,
-];
+const places = [false, true].flatMap((sends) => {
+  const school = firstPage('schools', /-\d{12}$/u, sends);
+  const district = firstPage('districts', /-\d{7}$/u, sends);
+  if (school === null || district === null) return [];
+  return [
+    `/?school=${school.id}`,
+    `/?district=${district.id}`,
+    school.page,
+    district.page,
+    `/schools/${school.state}/`,
+  ];
+});
+if (places.length === 0)
+  throw new Error(`no school page in ${root}: build the open site with its directory first`);
+const addresses = ['/', '/?at=39.1,-94.6,8', '/?privacy', ...places];
 
 const browser = await chromium.launch({
   ...(existsSync('/opt/pw-browsers/chromium')
@@ -113,7 +130,7 @@ await Promise.all(
     const page = await context.newPage();
     await page.goto(`${site}${at}`);
     // A panel's page is named once its record is read; a page with none is read as it settles.
-    const wants = /\?(?:school|district)=/u.test(at);
+    const wants = /\?(?:school|district)=/u.test(at) || (person && at.length > 20);
     if (wants) {
       await page
         .waitForFunction(

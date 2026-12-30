@@ -497,7 +497,7 @@ export function llmsText(schools: number, states: number): string {
     `- A district: ${SITE}/districts/<state>/<name>-<NCES district id>/`,
     `- A state: ${SITE}/schools/<state>/ (its two letters, small: /schools/ca/)`,
     `- A state's private schools: ${SITE}/schools/<state>/private/`,
-    `- The live map opens on a school’s and a district’s page itself: give a person that same address`,
+    `- A school on the live map: ${SITE}/?school=<NCES school id>`,
     '',
   ].join('\n');
 }

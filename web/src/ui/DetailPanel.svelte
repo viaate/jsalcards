@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
-  import { nameTab, panelPageShown } from '../app/page-link';
+  import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
@@ -164,6 +164,13 @@
     clearTimeout(sharedTimer);
     clearTimeout(copiedTimer);
   });
+
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted.
+  const quiet = $derived(
+    view.quiet === undefined || servedPage(view.page) === null
+      ? null
+      : pagesFormat.answer(view.name, [{ day: view.quiet, status: null }]),
+  );
 
   // The school's own page is the address search engines keep for this one (app/page-link.ts).
   const ownPage = $derived(view.page);
@@ -367,6 +374,10 @@
       <span class="bone is-line"></span>
       <span class="bone"></span>
     </div>
+  {/if}
+
+  {#if quiet !== null}
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
   {/if}
 
   {#if view.chance !== null}

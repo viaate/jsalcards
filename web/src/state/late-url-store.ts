@@ -70,8 +70,6 @@ export function lateUrlStore(options: LateUrlStoreOptions = {}): LateUrlStore {
   let changed = false;
   /** Whether that was a step of its own, a pick or a tap, which writes a history entry. */
   let stepped = false;
-  /** The pages named while the address was unread, for the store to know. */
-  const pages: string[] = [];
   let started = false;
   let destroyed = false;
   let stopTries: () => void = () => undefined;
@@ -86,7 +84,6 @@ export function lateUrlStore(options: LateUrlStoreOptions = {}): LateUrlStore {
 
   const connect = (next: UrlStore): void => {
     store = next;
-    for (const path of pages) next.named(path);
     if (!changed) {
       notify(next.state, started ? 'address' : 'initial');
     } else {
@@ -169,10 +166,6 @@ export function lateUrlStore(options: LateUrlStoreOptions = {}): LateUrlStore {
     setView(view) {
       if (store !== null) store.setView(view);
       else if (view !== null || memory.view !== null) keep({ ...memory, view }, view !== null);
-    },
-    named(path) {
-      if (store === null) pages.push(path);
-      else store.named(path);
     },
     flush() {
       store?.flush();

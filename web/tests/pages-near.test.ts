@@ -935,19 +935,15 @@ describe('a state’s page says what is closed', () => {
     }
   });
 
-  it('keeps people on it, as every page does: only a school’s and a district’s page bring the map', () => {
-    const map = '/assets/p/abc123.js';
-    const files = small({}, { map });
-    // Only the page for an address with none goes anywhere: to the page it was meant to be.
-    for (const [file, html] of files)
-      if (file !== '404.html') expect(html, file).not.toContain('location.replace');
+  it('keeps people on it: only a school’s and a district’s page go on to the map', () => {
+    const files = small({});
     for (const file of [
       'schools/index.html',
       'schools/ks/index.html',
       'schools/ks/private/index.html',
     ])
-      expect(files.get(file), file).not.toContain(map);
-    expect(page(files, 'districts/ks/alder')).toContain(`<script src=${map} defer></script>`);
+      expect(files.get(file), file).not.toContain('location.replace');
+    expect(page(files, 'districts/ks/alder')).toContain('location.replace("/?district=2000001")');
   });
 });
 

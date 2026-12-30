@@ -91,7 +91,7 @@ import type { EarlyDistrict, WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
-import { onPanelPage, placeShown, startPageLink } from './page-link';
+import { frontWords, placeShown, startPageLink } from './page-link';
 import type { Aim, Opening } from './opening';
 import { startServiceWorker } from './service-worker';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from './startup';
@@ -647,7 +647,7 @@ export function boot(options: BootOptions): Services {
           onReplay: (active, shown) => {
             replayOn = active;
             // The map in words says today: it steps aside while the map shows a past day.
-            document.getElementById('words')?.toggleAttribute('hidden', active !== null);
+            frontWords()?.toggleAttribute('hidden', active !== null);
             options.onReplay?.(shown);
             // An open district's panel opens again for the day shown, as a school's does.
             followDistrict();
@@ -744,14 +744,6 @@ export function boot(options: BootOptions): Services {
   signal.addEventListener('abort', startLegal(), { once: true });
   // The page's canonical address: the open school's or district's own page, else the front page.
   signal.addEventListener('abort', startPageLink(), { once: true });
-  // And the address bar's: an open panel's page is its address (state/url-store.ts).
-  signal.addEventListener(
-    'abort',
-    onPanelPage((path) => {
-      links.named(path);
-    }),
-    { once: true },
-  );
   signal.addEventListener(
     'abort',
     links.subscribe(({ selection }) => {

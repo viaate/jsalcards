@@ -172,6 +172,8 @@ test.describe('the open site', () => {
     writeFileSync(path.join(live, 'predictions', 'latest.json'), JSON.stringify(files.predictions));
     outDir = path.join(root, 'site');
     process.env.SNOWLIGHT_PAGES_LIVE = live;
+    // One address per place in Kansas (src/one-address.ts); Missouri's pages send people on.
+    process.env.SNOWLIGHT_ONE_ADDRESS = 'ks';
     const before = process.env.VITE_SNOWLIGHT_LIVE_ROOT;
     process.env.VITE_SNOWLIGHT_LIVE_ROOT = LIVE;
     const flights = process.env.VITE_FLIGHTS;
@@ -186,6 +188,7 @@ test.describe('the open site', () => {
       });
     } finally {
       delete process.env.SNOWLIGHT_PAGES_LIVE;
+      delete process.env.SNOWLIGHT_ONE_ADDRESS;
       if (before === undefined) delete process.env.VITE_SNOWLIGHT_LIVE_ROOT;
       else process.env.VITE_SNOWLIGHT_LIVE_ROOT = before;
       if (flights === undefined) delete process.env.VITE_FLIGHTS;
@@ -631,7 +634,40 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test('one page for every visitor: the same bytes, the same words, whoever asks and whatever their browser can do', async ({
+  test('outside the listed states a page is as it was: a person is sent on by id, a crawler stays', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const been = addressesOf(page);
+    await page.goto(`${site}${STAR}`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=291640000557`);
+    await expect(page.locator('aside.detail h2.name')).toHaveText('Border Star Montessori', {
+      timeout: 60_000,
+    });
+    // By its page's name for a search engine, by its id in the address bar.
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${STAR}`,
+    );
+    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    await context.close();
+
+    const crawler = await browser.newContext({
+      serviceWorkers: 'block',
+      userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    });
+    const read = await crawler.newPage();
+    await read.goto(`${site}${STAR}`);
+    await expect(read.locator('h1')).toHaveText('Border Star Montessori');
+    await expect(
+      read.getByRole('link', { name: 'Open Border Star Montessori on the live map' }),
+    ).toHaveAttribute('href', '/?school=291640000557');
+    expect(read.url()).toBe(`${site}${STAR}`);
+    await crawler.close();
+  });
+
+  test('in a listed state, one page for every visitor: the same bytes, the same words, whoever asks and whatever their browser can do', async ({
     request,
   }) => {
     test.setTimeout(300_000);
@@ -660,6 +696,16 @@ test.describe('the open site', () => {
     ];
     const plain = await (await request.get(`${site}${EAST}`)).text();
     let said: string | undefined;
+    /** What the page says for good, in its order: its headings, and the facts under them. */
+    const lasting = [
+      'Kansas',
+      'Shawnee Mission East High',
+      'Public school in Prairie Village, KS',
+      'About the school',
+      '7500 Mission Rd',
+      'Shawnee Mission Public Schools',
+      'Schools by state',
+    ];
     for (const { name, args, as, map, driven } of visitors) {
       const own = await chromium.launch({ args });
       const context = await own.newContext({ serviceWorkers: 'block', ...as });
@@ -675,10 +721,7 @@ test.describe('the open site', () => {
         await expect(panel.locator('h2.name'), name).toHaveText('Shawnee Mission East High', {
           timeout: 60_000,
         });
-        await expect(page.locator('#app[data-front]'), name).toHaveCount(0, { timeout: 60_000 });
-        // What the page said is in the panel, under a row a person can open.
-        const text = panel.locator('details.page-text');
-        await expect(text.locator('summary'), name).toBeVisible();
+        await expect(page.locator('#app[data-app]'), name).toHaveCount(0, { timeout: 60_000 });
         await expect(page.locator('body > main'), name).toHaveCount(0);
       } else {
         // The page as it was served, in good order, and nothing of the map's half built.
@@ -687,14 +730,42 @@ test.describe('the open site', () => {
         await expect(page.locator('body > main h1'), name).toBeVisible();
         await expect(page.locator('h1'), name).toHaveCSS('font-weight', '700');
       }
-      const words = await page
-        .locator(map ? '.page-text [data-live]' : 'body > main')
-        .evaluate((element) => element.textContent);
-      said ??= words;
-      // With no WebGL the page's status is worked out again from the live files, unreachable here.
-      expect(words, name).toBe(said);
-      for (const fact of ['Shawnee Mission East High', `Closed ${format.day(today)}`, 'Chance of'])
-        expect(words, name).toContain(fact);
+      if (map) {
+        // What the page said besides its day's lines is at the panel's foot, in the page's own order,
+        // for anybody to read: nothing folded, nothing hidden.
+        const text = panel.locator('.page-text');
+        await expect(text.locator('details'), name).toHaveCount(0);
+        const words = (await text.innerText()).replace(/\s+/gu, ' ');
+        expect(await text.evaluate((one) => one.checkVisibility()), name).toBe(true);
+        let from = 0;
+        for (const fact of lasting) {
+          const at = words.indexOf(fact, from);
+          expect(at, `${name}: ${fact} in ${words}`).toBeGreaterThanOrEqual(from);
+          from = at;
+        }
+        expect(words, name).not.toContain(`Closed ${format.day(today)}`);
+      } else {
+        const words = await page.locator('body > main').evaluate((element) => element.textContent);
+        said ??= words;
+        // With no WebGL the page's status is worked out again from the live files, unreachable here.
+        expect(words, name).toBe(said);
+        for (const fact of [
+          'Shawnee Mission East High',
+          `Closed ${format.day(today)}`,
+          'Chance of',
+        ])
+          expect(words, name).toContain(fact);
+      }
+      // The map and the page name one address between them.
+      await expect(page.locator('link[rel="canonical"]'), name).toHaveCount(1);
+      if (name === 'no WebGL') {
+        // None of the map is asked for where it cannot draw.
+        expect(
+          asked
+            .map((url) => new URL(url).pathname)
+            .filter((at) => /^\/(?:assets\/(?!p\/)|data\/|geo\/)/u.test(at)),
+        ).toEqual([]);
+      }
       expect(page.url(), name).toBe(`${site}${EAST}`);
       expect(asked.filter((url) => /[?&](?:school|district)=/u.test(url), name)).toEqual([]);
       await own.close();
@@ -718,7 +789,7 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`, { waitUntil: 'commit' });
     const heading = page.locator('body > main h1');
     await expect(heading).toBeVisible();
-    await expect(page.locator('#app')).toHaveAttribute('data-front');
+    await expect(page.locator('#app')).toHaveAttribute('data-app');
     // The page looks as it is served, the map's page unseen behind it and out of the way.
     const look = (): Promise<unknown> =>
       page.evaluate(() => ({
@@ -773,16 +844,18 @@ test.describe('the open site', () => {
     const canonical = page.locator('link[rel="canonical"]');
     const open = async (address: string, name: string): Promise<void> => {
       await expect(panel.locator('h2.name')).toHaveText(name, { timeout: 60_000 });
-      await expect(page).toHaveURL(`${site}${address}`);
+      // In Missouri, outside the listed states, the address bar has the school by its id.
+      if (address === STAR) {
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+        expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+      } else await expect(page).toHaveURL(`${site}${address}`);
       await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${address}`);
       await expect(page).toHaveTitle(new RegExp(`^${name}, `, 'u'));
     };
     const EAST_NAME = 'Shawnee Mission East High';
     await page.goto(`${site}${EAST}`);
     await open(EAST, EAST_NAME);
-    await expect(panel.locator('details.page-text')).toHaveCount(1);
-    // Its text, once more, for whoever opens the row.
-    await panel.locator('details.page-text summary').click();
+    await expect(panel.locator('.page-text')).toHaveCount(1);
     await expect(panel.locator('.page-text h1')).toBeVisible();
 
     // Another school, opened on the map: this small site has no list to search (e2e/app.spec.ts
@@ -792,23 +865,29 @@ test.describe('the open site', () => {
       dispatchEvent(new PopStateEvent('popstate'));
     });
     await open(STAR, 'Border Star Montessori');
-    await expect(panel.locator('details.page-text')).toHaveCount(0);
+    await expect(panel.locator('div.page-text')).toHaveCount(0);
     await page.goBack();
     await open(EAST, EAST_NAME);
-    await expect(panel.locator('details.page-text')).toHaveCount(1);
+    await expect(panel.locator('div.page-text')).toHaveCount(1);
     await page.goForward();
     await open(STAR, 'Border Star Montessori');
     // The district it is in, from its panel.
     await page.reload();
     await open(STAR, 'Border Star Montessori');
 
-    // The link a person shares is the page's plain address.
-    await panel.getByRole('button', { name: copy.actions.share, exact: true }).first().click();
-    const link = panel.locator('.option[data-link]');
-    if (await link.isVisible()) await link.click();
-    await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(`${site}${STAR}`);
+    // The link a person shares is the page's plain address, in a listed state.
+    const shared = async (address: string): Promise<void> => {
+      await panel.getByRole('button', { name: copy.actions.share, exact: true }).first().click();
+      const link = panel.locator('.option[data-link]');
+      if (await link.isVisible()) await link.click();
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(`${site}${address}`);
+    };
+    await shared('/?school=291640000557');
+    await page.goBack();
+    await open(EAST, EAST_NAME);
+    await shared(EAST);
 
     // Closed, it is the front page, by its own names too.
     await page.keyboard.press('Escape');
@@ -936,12 +1015,15 @@ test.describe('the open site', () => {
       serviceWorkers: 'block',
     });
     const page = await context.newPage();
-    // Every main address the document names from its first moment on.
+    // Every main address the document names from its first moment on, but the front page's own, which
+    // index.html is served with and takes out again at once where the address has a query.
     await page.addInitScript(() => {
       const named: string[] = [];
       Object.assign(window, { named });
       new MutationObserver(() => {
-        const href = document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href;
+        const href = document.querySelector<HTMLLinkElement>(
+          'link[rel=canonical]:not([data-front])',
+        )?.href;
         if (href !== undefined && named.at(-1) !== href) named.push(href);
       }).observe(document, { subtree: true, childList: true, attributes: true });
     });
@@ -955,6 +1037,7 @@ test.describe('the open site', () => {
       expect(await page.evaluate(() => (window as unknown as { named: string[] }).named)).toEqual([
         `https://snowlightmap.com${address}`,
       ]);
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     }
     await page.goto(`${site}/?zip=66208`);
     await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('66208');
@@ -969,12 +1052,12 @@ test.describe('the open site', () => {
       timeout: 60_000,
     });
     await expect(page).toHaveURL(`${site}${EAST}`);
-    // Another school's page is that school's, whatever is pinned.
+    // Another school's page is that school's, whatever is pinned: in Missouri, by its id.
     await page.goto(`${site}${STAR}`);
     await expect(page.locator('aside.detail h2.name')).toHaveText('Border Star Montessori', {
       timeout: 60_000,
     });
-    await expect(page).toHaveURL(`${site}${STAR}`);
+    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
     await context.close();
   });
 
@@ -996,7 +1079,7 @@ test.describe('the open site', () => {
     await page.goto(`${own.url}${EAST}`);
     await expect(panel).toHaveText('Shawnee Mission East High', { timeout: 90_000 });
     // The site's own page, with its text.
-    await expect(page.locator('details.page-text')).toHaveCount(1);
+    await expect(page.locator('div.page-text')).toHaveCount(1);
     expect(new Set(been)).toEqual(new Set([`${own.url}${EAST}`]));
     await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 60_000 });
     await own.server.close();
@@ -1004,7 +1087,7 @@ test.describe('the open site', () => {
     await page.reload();
     await expect(panel).toHaveText('Shawnee Mission East High', { timeout: 90_000 });
     await expect(page).toHaveURL(`${own.url}${EAST}`);
-    await expect(page.locator('details.page-text')).toHaveCount(0);
+    await expect(page.locator('div.page-text')).toHaveCount(0);
     await context.close();
   });
 

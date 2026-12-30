@@ -15,6 +15,7 @@ import {
   nextDay,
   parseCovered,
   parsePredictions,
+  quietDay,
   schoolOutlook,
   schoolStatus,
 } from '../school-day';
@@ -335,6 +336,26 @@ describe('a school’s status', () => {
         now: NOON,
       }),
     ).toEqual(NO_STATUS);
+  });
+});
+
+describe('the day a panel says nothing is posted for', () => {
+  const file = (generatedAt: string): ClosingsFile => testClosings(generatedAt, META, []);
+
+  it('is the school’s today, and Monday on a weekend, as its page has it', () => {
+    expect(quietDay(file(GENERATED), NOON, ZONE)).toBe('2026-01-12');
+    expect(quietDay(file('2026-01-17T17:40:00Z'), new Date('2026-01-17T18:00:00Z'), ZONE)).toBe(
+      '2026-01-19',
+    );
+    expect(quietDay(file('2026-01-18T17:40:00Z'), new Date('2026-01-18T18:00:00Z'), ZONE)).toBe(
+      '2026-01-19',
+    );
+  });
+
+  it('is none where the file is of another day, or not there: then nobody can say', () => {
+    expect(quietDay(null, NOON, ZONE)).toBeNull();
+    expect(quietDay(file('2026-01-12T05:40:00Z'), NOON, ZONE)).toBeNull();
+    expect(quietDay(file(GENERATED), new Date('2026-01-12T07:00:00Z'), null)).toBeNull();
   });
 });
 

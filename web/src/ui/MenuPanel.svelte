@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
 
   import type { MenuSection, MenuView, RecordTable } from '../app/menu';
+  import { frontWords, putWords } from '../app/page-link';
   import { STATUS_KEYS, copy } from '../copy';
   import { format } from '../copy-format';
   import type { StatusKey } from '../copy';
@@ -210,15 +211,14 @@
    * reader reads after the map, shown at the list's foot while it is open and put back before the links after it.
    */
   function mapWords(group: HTMLElement): (() => void) | undefined {
-    const words = document.getElementById('words');
+    const words = frontWords();
     // A build without school pages has no answer to show; nor has the map while it shows a past day.
     if (!words?.querySelector('[data-at]') || words.hidden) return undefined;
     group.append(words);
     words.classList.remove('sr-only');
     return () => {
       words.classList.add('sr-only');
-      const links = document.getElementById('links');
-      document.body.insertBefore(words, links?.parentNode === document.body ? links : null);
+      putWords(words);
     };
   }
 </script>

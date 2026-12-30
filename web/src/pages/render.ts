@@ -273,16 +273,20 @@ interface Frame {
   readonly here: string;
   readonly jsonLd: unknown;
   readonly body: string;
-  /** What <main> tells the live refresh (live.ts), when built. */
-  readonly attributes?: string;
+  /** The live refresh (live.ts): its script's address and what <main> tells it, when built. */
+  readonly live?: { readonly script: string; readonly attributes: string };
   /**
-   * Whether it is a school's or a district's own page, which the live map opens on (takeover.ts).
-   * A state's page, its private schools' and the list of states stay the pages they are, as they
-   * say what the map shows of no one place.
+   * Where a person is sent in the Snowlight app itself (the map with this school or district
+   * open); a reader without JavaScript stays and reads the page. None for a state's page, its
+   * private schools' and the list of states: people stay there too, as those pages say what the
+   * map shows of no one place.
    */
-  readonly place?: true;
-  /** Its one script's address, when built: the map's takeover, or the live refresh alone. */
-  readonly script?: string;
+  readonly app?: string;
+  /**
+   * In place of `app`, where a school's or a district's page is its one address (one-address.ts):
+   * the script that opens the live map on the page itself, for every visitor alike (takeover.ts).
+   */
+  readonly map?: string;
   /** Whether it has rows that unfold: it then remembers which are open (KEEP_FOLDS). */
   readonly folds?: true;
   /** Rules of this page's own, so the one style sheet stays as it is for every other page. */
@@ -329,6 +333,13 @@ function link(path: string, text: string): string {
 }
 
 /**
+ * The user agents that stay on a page to read it: search engines' and AI tools' crawlers. "bot"
+ * stands for each that has it in its name (Googlebot, bingbot, GPTBot, Applebot).
+ */
+export const CRAWLERS =
+  '/bot|crawl|spider|slurp|google|bing|gpt|claude|anthropic|perplexity|duckduck|yandex|baidu|meta-external/i';
+
+/**
  * The space between the four links at the foot of a list, so all are on one line on a phone. Said
  * on the list itself: the shared sheet's name is made from its bytes and stands on every page, so
  * a rule for the lists alone would change all 136,000 school and district pages.
@@ -346,6 +357,10 @@ export const PREVIEW_PICTURE = '/share-card.v2.png';
 export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
   const title = escapeHtml(frame.title);
+  /** A page that lists others, and is no school's or district's own. */
+  const list = frame.app === undefined && frame.map === undefined;
+  /** Its script: the map's, which asks for the live refresh itself where the map cannot come. */
+  const script = frame.map ?? frame.live?.script;
   const crumbs = [
     ...frame.crumbs.map((crumb) => `<li>${link(crumb.path, crumb.name)}</li>`),
     `<li aria-current="page">${escapeHtml(frame.here)}</li>`,
@@ -354,21 +369,28 @@ export function page(frame: Frame, css: string): string {
     // Every tag stays, <head> and <body> and each end tag, though the standard lets many go: tools
     // that read a page without a browser's rules lose its text or its lists without them.
     '<!doctype html><html lang=en><head><meta charset=utf-8>',
+    // People go on into the map; search engines and AI tools, which name themselves, stay and read
+    // the same school, status and chance here.
+    frame.app === undefined
+      ? ''
+      : `<script>${CRAWLERS}.test(navigator.userAgent)||location.replace(${JSON.stringify(frame.app).replace(/</gu, '\\u003c')})</script>`,
     '<meta name=viewport content="width=device-width,initial-scale=1">',
     `<title>${title}</title>`,
     `<meta name=description content="${escapeHtml(frame.description)}">`,
     `<link rel=canonical href="${url}">`,
-    // What a phone shows when the page's link is texted. It is no change of a page (changes.ts),
-    // and the quotes stay: not every app that makes a preview reads a page as a browser does. The
-    // 136,000 school and district pages name the picture alone, for the bytes: an app that finds no
-    // title or description for a preview takes the page's own.
-    frame.place === undefined ? `<meta property="og:title" content="${title}">` : '',
-    `<meta property="og:image" content="${SITE}${PREVIEW_PICTURE}">`,
-    frame.place === undefined ? '<meta name="twitter:card" content="summary_large_image">' : '',
+    // What a phone shows when a list's link, or /about/'s, is texted. The 136,000 school and
+    // district pages go without, for the bytes; those that are their one address name the picture
+    // alone, and an app that finds no title or description for a preview takes the page's own. It
+    // is no change of a page (changes.ts), and the quotes stay: not every app that makes a preview
+    // reads a page as a browser does.
+    frame.map === undefined ? '' : `<meta property="og:image" content="${SITE}${PREVIEW_PICTURE}">`,
+    list
+      ? `<meta property="og:title" content="${title}"><meta property="og:image" content="${SITE}${PREVIEW_PICTURE}"><meta name="twitter:card" content="summary_large_image">`
+      : '',
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.style === undefined ? '' : `<style>${frame.style}</style>`,
-    frame.script === undefined ? '' : `<script src=${escapeHtml(frame.script)} defer></script>`,
+    script === undefined ? '' : `<script src=${escapeHtml(script)} defer></script>`,
     jsonLdScript(frame.jsonLd),
     tight(
       [
@@ -380,16 +402,16 @@ export function page(frame: Frame, css: string): string {
         frame.crumbs.length === 0
           ? ''
           : `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-        `<main${frame.place === undefined ? ' class="list"' : ''}${frame.attributes ?? ''}>${frame.body}</main>`,
+        `<main${list ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         // The style sheet sets a list's footer apart; a school's and a district's page has dots.
         // A list's leads to /about/ too; the 136,000 other pages leave it out, for the bytes.
-        `<footer${frame.place === undefined ? ` style="gap:${LIST_GAP}"` : ''}>${[
+        `<footer${list ? ` style="gap:${LIST_GAP}"` : ''}>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
-          ...(frame.place === undefined ? [link(ABOUT_PATH, copy.nav.about)] : []),
+          ...(list ? [link(ABOUT_PATH, copy.nav.about)] : []),
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
-        ].join(frame.place === undefined ? ' ' : DOT)}</footer>`,
+        ].join(list ? ' ' : DOT)}</footer>`,
       ].join(''),
     ),
     frame.folds === true ? `<script>${KEEP_FOLDS}</script>` : '',
@@ -607,7 +629,7 @@ export interface SchoolPaths {
   readonly css: string;
   /** The live refresh's script (live.ts) and the school's district position (-1 for none). */
   readonly live?: { readonly script: string; readonly district: number };
-  /** The script that brings the live map in (takeover.ts), and the live refresh where it cannot. */
+  /** The script that opens the live map on the page (takeover.ts), where it is the one address. */
   readonly map?: string;
   /** When the build ran, for the page's "Page built" line. */
   readonly builtAt?: Date;
@@ -653,6 +675,9 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         address.length === 0 ? null : address.join(', '),
       ),
     ),
+    paths.map === undefined
+      ? `<p>${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`
+      : '',
     nearSection(school.near),
     pastSection(school.past),
     factsSection(pagesCopy.about, facts),
@@ -671,7 +696,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   return page(
     {
       ...frame,
-      place: true,
+      ...(paths.map === undefined ? { app: `/?school=${school.id}` } : { map: paths.map }),
       ...(paths.builtAt === undefined
         ? {}
         : {
@@ -685,10 +710,11 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
       ...(paths.live === undefined
         ? {}
         : {
-            attributes: ` data-live="${String(school.index)},${String(paths.live.district)}"`,
-            script: paths.live.script,
+            live: {
+              script: paths.live.script,
+              attributes: ` data-live="${String(school.index)},${String(paths.live.district)}"`,
+            },
           }),
-      ...(paths.map === undefined ? {} : { script: paths.map }),
     },
     paths.css,
   );
@@ -744,6 +770,9 @@ export function districtPage(
     plainAnswer(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
+    map === undefined
+      ? `<p>${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`
+      : '',
     nearSection(district.near),
     pastSection(district.past),
     factsSection(pagesCopy.aboutDistrict, facts),
@@ -755,13 +784,20 @@ export function districtPage(
   return page(
     {
       ...frame,
-      place: true,
-      ...(map === undefined ? {} : { script: map }),
+      ...(map === undefined ? { app: districtApp(district) } : { map }),
       jsonLd: pageLd('CollectionPage', null, district.modified, null),
       body,
     },
     css,
   );
+}
+
+/**
+ * Where a district's page sends a person: the map with the district's own panel open (its
+ * schools' statuses, its chance and every school of it), fitted to its schools.
+ */
+function districtApp(district: DistrictEntry): string {
+  return `/?district=${district.id}`;
 }
 
 // The lists: a state's page, its private schools' and /schools/ -------------------------------
@@ -1215,7 +1251,7 @@ main:not(.list)>${ANSWER_LINE}{margin:12px 0}
 .answer small{display:block;margin-top:4px;font-size:16px;font-weight:400;color:#bbb}
 .list h1,.answer{text-wrap:balance}
 .area a{display:inline-block;padding:10px 20px;border-radius:999px;background:#fff;color:#000;font-weight:600;text-decoration:none}
-.map a{display:inline-block;padding:8px 0;font-weight:600}
+.map a,main:not(.list) a[href^="/?"]{display:inline-block;padding:8px 0;font-weight:600}
 .rows{list-style:none;margin:0;padding:0}
 .rows li{margin:0}
 .rows li,details{border-top:1px solid #2a2a2c}

@@ -3298,14 +3298,21 @@ test.describe('with data staged', () => {
     writeFileSync(path.join(data, '.gitkeep'), '');
 
     const outDir = path.join(root, 'site');
-    await build({
-      root: WEB,
-      publicDir,
-      // A cache of its own, so this build never races another spec's.
-      cacheDir: path.join(root, 'vite-cache'),
-      logLevel: 'warn',
-      build: { outDir, emptyOutDir: true },
-    });
+    // A school's page is its one address here in Missouri (src/one-address.ts); in Kansas, and in
+    // every other state of the test's directory, a school is at its link by id.
+    process.env.SNOWLIGHT_ONE_ADDRESS = 'mo';
+    try {
+      await build({
+        root: WEB,
+        publicDir,
+        // A cache of its own, so this build never races another spec's.
+        cacheDir: path.join(root, 'vite-cache'),
+        logLevel: 'warn',
+        build: { outDir, emptyOutDir: true },
+      });
+    } finally {
+      delete process.env.SNOWLIGHT_ONE_ADDRESS;
+    }
     const port = await freePort();
     server = await preview({
       root: WEB,

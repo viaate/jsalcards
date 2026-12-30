@@ -10,7 +10,10 @@
  *   together unseen behind it.
  * - Once the panel of what the page is about shows its answer, the two change places in one step:
  *   the page is the live map with that panel open, as a link to it has always opened, at the same
- *   address. What the page said goes into the panel, at its foot, under "Text version".
+ *   address. The panel says the status and the chance in words, from the live files; all else the
+ *   page said stays with it as plain text, at the panel's foot, for whoever reads on.
+ * - Whoever has the map's files from a visit before gets the map's page at once, its panel on the way,
+ *   as at a link by id: laying the text out first would only hold them up.
  * - Where the map cannot come (no scripts, no WebGL, a file of the map that does not load), the text
  *   stays as it is, and the live refresh (live.ts) keeps its status and its chance up.
  *
@@ -18,6 +21,7 @@
  */
 import type { ServedPage } from '../app/page-link';
 import { pagePlace } from '../state/page-path';
+import { beenHere } from './takeover-start';
 
 /** What the front page's HTML brings, as tools/page-takeover.ts reads it out of the built page. */
 export interface Front {
@@ -27,6 +31,8 @@ export interface Front {
   /** Its head's own links, styles, metas and data, without what names or describes the page. */
   readonly head: string;
   readonly body: string;
+  /** The map in words (#words), as it stands where scripts run. */
+  readonly words: string;
   readonly title: string;
   readonly description: string;
   /** The app's first script. */
@@ -51,22 +57,10 @@ const COVER = [
 /** How long the text waits for the map before its own status is kept up as well, in milliseconds. */
 const SLOW_MS = 20_000;
 
-/** Whether the map can draw here at all, as it draws everywhere: with WebGL 2. */
-function draws(doc: Document): boolean {
-  try {
-    const gl = doc.createElement('canvas').getContext('webgl2');
-    if (gl === null) return false;
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** A selector of the pages' style sheet, held to the page's own text and off the map's page. */
 export function textOnly(selector: string): string {
   if (/^(?:\*|:root|html|body)/u.test(selector)) return selector;
-  return `:root body>${selector},body>:not([data-front]) ${selector}`;
+  return `:root body>${selector},body>:not([data-app]) ${selector}`;
 }
 
 /** Holds the pages' style sheet to the page's text: its rules name elements, as any page's might. */
@@ -76,6 +70,20 @@ function holdSheet(rules: CSSRuleList): void {
       rule.selectorText = rule.selectorText.split(/,\s*/u).map(textOnly).join(',');
     } else if (rule instanceof CSSMediaRule) holdSheet(rule.cssRules);
   }
+}
+
+/**
+ * What of the page's main part goes on standing beside a live panel: all but the lines of a day,
+ * which stand between the line under its name and the third heading (render.ts: whether it is
+ * closed, the latest status, the chance). The panel says those itself, as they are now: the
+ * page's, from when it was built, would soon say another thing right under them.
+ */
+export function lasting(main: Element): Element[] {
+  let headings = 0;
+  return [...main.children].filter((element, i) => {
+    if (element.tagName === 'H2') headings++;
+    return i < 2 || headings > 2;
+  });
 }
 
 export function takeOver(parts: Takeover): void {
@@ -93,24 +101,23 @@ export function takeOver(parts: Takeover): void {
     script.src = parts.live;
     head.append(script);
   };
-  if (!draws(document)) {
-    refresh();
-    return;
-  }
-
   // The page's text: all the page holds but its first line, the site's name, which the map has.
   const said = [...body.children];
   const sheet = document.querySelector<HTMLLinkElement>('link[rel=stylesheet]');
   const viewport = document.querySelector('meta[name=viewport]');
   const description = document.querySelector('meta[name=description]');
+  const canonical = document.querySelector<HTMLLinkElement>('link[rel=canonical]');
+  const named = canonical?.href ?? '';
   const text = document.createElement('div');
+  const words = document.createElement('template');
+  words.innerHTML = front.words;
   const served: ServedPage = {
     path: location.pathname,
     title: document.title,
     description: description?.getAttribute('content') ?? '',
     front: { title: front.title, description: front.description },
     text,
-    refresh,
+    words: words.content.firstElementChild as HTMLElement,
   };
   window.snowlightPage = served;
 
@@ -132,7 +139,7 @@ export function takeOver(parts: Takeover): void {
   added.innerHTML = front.body;
   const app = added.content.querySelector<HTMLElement>('#app');
   if (app === null) throw new Error('Snowlight: no #app in the front page');
-  for (const child of added.content.children) child.setAttribute('data-front', '');
+  for (const child of added.content.children) child.setAttribute('data-app', '');
   // Out of reach of the keyboard, a tap and a screen reader until it shows.
   app.inert = true;
   body.append(added.content);
@@ -147,30 +154,32 @@ export function takeOver(parts: Takeover): void {
     app.remove();
     cover.remove();
     for (const node of inHead) node.parentNode?.removeChild(node);
+    // What of the map ran before the loss may have named the page as the front page (page-link.ts).
+    served.stays = true;
+    served.words.remove();
+    document.title = served.title;
+    description?.setAttribute('content', served.description);
+    if (canonical !== null) {
+      canonical.href = named;
+      head.append(canonical);
+    }
     refresh();
   };
 
   const change = (): void => {
     settled = true;
     watch.disconnect();
-    const holder = document.createElement('div');
     for (const element of said) {
-      if (element.tagName === 'HEADER' || element.tagName === 'SCRIPT') {
-        element.remove();
-      } else if (element.tagName === 'MAIN') {
-        // The map's page has a main part of its own.
-        const { live } = (element as HTMLElement).dataset;
-        if (live !== undefined) holder.dataset.live = live;
-        holder.append(...element.childNodes);
-        element.replaceWith(holder);
-        text.append(holder);
-      } else text.append(element);
+      // The map's page has the site's name, and a main part of its own.
+      if (element.tagName === 'MAIN') text.append(...lasting(element));
+      if (/^(?:NAV|FOOTER)$/u.test(element.tagName)) text.append(element);
+      else element.remove();
     }
     sheet?.remove();
     viewport?.setAttribute('content', front.viewport);
     cover.remove();
     app.inert = false;
-    app.removeAttribute('data-front');
+    app.removeAttribute('data-app');
     scrollTo(0, 0);
   };
 
@@ -217,6 +226,7 @@ export function takeOver(parts: Takeover): void {
     throw error;
   };
 
+  if (beenHere()) change();
   setTimeout(() => {
     if (!settled) refresh();
   }, SLOW_MS);

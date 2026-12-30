@@ -4,7 +4,7 @@
  *
  * A school and a district have a page of their own (src/pages/slug.ts), and the map opens on it in
  * place (src/pages/takeover.ts): while a panel is open, the canonical address is its page's, and so
- * is the address bar's (state/url-store.ts `named`, which hears it from here: onPanelPage). A link
+ * is the address bar's (state/url-store.ts `named`, which hears it from here: PANEL_PAGE). A link
  * by id (?school=, ?district=) names no canonical address until its panel has named its page, so it
  * never says it is the front page. Anything else on the map names the front page. The privacy
  * policy, the terms and How Snowlight guesses (?privacy, ?terms, ?how) are pages of the front
@@ -29,18 +29,28 @@ export interface ServedPage {
   readonly description: string;
   /** The front page's own title and description, for when its panel closes. */
   readonly front: { readonly title: string; readonly description: string };
-  /** What the page says, for its panel to hold (ui/PanelShell.svelte). */
+  /** What the page says of the place, for its panel to hold (ui/PanelShell.svelte). */
   readonly text: HTMLElement;
-  /** Has the page's text say what the live files say now, if it can (pages/live.ts). */
-  readonly refresh: () => void;
+  /** The map in words (index.html's #words), out of the page while it is a school's: frontWords. */
+  readonly words: HTMLElement;
+  /** Set once the map cannot come (a file of it was lost): the page is as it was served, for good. */
+  stays?: true;
 }
 
 declare global {
   interface Window {
     /** Set where the page served was a school's or a district's own; absent on the front page. */
     snowlightPage?: ServedPage;
+    /** The page the last panel to name one named, for the address store (PANEL_PAGE). */
+    snowlightPanel?: string;
   }
 }
+
+/**
+ * Sent to the window as a panel names its page (state/url-store.ts, which spells it itself: its
+ * code is loaded on its own, again after a failed download, and shares nothing with the panels').
+ */
+export const PANEL_PAGE = 'snowlight:page';
 
 let link: HTMLLinkElement | null = null;
 /** The full-screen page over the map, which comes before any panel under it. */
@@ -49,7 +59,6 @@ let legal: LegalPageName | null = null;
 let panels: readonly { readonly path: string }[] = [];
 /** A school or a district is open or opening, whether or not a panel has named its page. */
 let placed = false;
-const listeners = new Set<(path: string) => void>();
 
 /** The canonical path of what the page shows, or null while that is not known. */
 function canonicalPath(): string | null {
@@ -61,8 +70,13 @@ function canonicalPath(): string | null {
   return served?.path === location.pathname ? served.path : null;
 }
 
+/** Whether the page stays the text it was served as, whatever of the map still runs. */
+function stays(): boolean {
+  return window.snowlightPage?.stays === true;
+}
+
 function write(): void {
-  if (link === null) return;
+  if (link === null || stays()) return;
   const path = canonicalPath();
   if (path === null) {
     link.remove();
@@ -87,9 +101,30 @@ export function startPageLink(): () => void {
   };
 }
 
+/**
+ * The map in words (index.html's #words), which says how the whole country is: in the page, or kept
+ * out of a school's or a district's own page, which is about that place alone, until its panel
+ * closes and the page is the front page's.
+ */
+export function frontWords(): HTMLElement | null {
+  return document.getElementById('words') ?? window.snowlightPage?.words ?? null;
+}
+
+/** Puts the words where they belong now: before the page's own links, or out of a place's own page. */
+export function putWords(words: HTMLElement): void {
+  if ((placed || stays()) && window.snowlightPage?.words === words) {
+    words.remove();
+    return;
+  }
+  const links = document.getElementById('links');
+  document.body.insertBefore(words, links?.parentNode === document.body ? links : null);
+}
+
 /** Whether a school or a district is open, its panel's page known yet or not. */
 export function placeShown(open: boolean): void {
   placed = open;
+  const words = window.snowlightPage?.words;
+  if (!open && words?.isConnected === false) putWords(words);
   write();
 }
 
@@ -99,22 +134,13 @@ export function legalPageShown(page: LegalPageName | null): void {
   write();
 }
 
-/** Calls `listener` with each page a panel names, the one open now first. Returns what stops it. */
-export function onPanelPage(listener: (path: string) => void): () => void {
-  listeners.add(listener);
-  const open = panels.at(-1);
-  if (open !== undefined) listener(open.path);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
 /** Names an open panel's own page ("/schools/ks/…/"). Returns the function for when it closes. */
 export function panelPageShown(path: string): () => void {
   const panel = { path };
   panels = [...panels, panel];
   write();
-  for (const listener of [...listeners]) listener(path);
+  window.snowlightPanel = path;
+  dispatchEvent(new Event(PANEL_PAGE));
   return () => {
     panels = panels.filter((open) => open !== panel);
     write();
@@ -133,6 +159,7 @@ export function servedPage(path: string | undefined): ServedPage | null {
  * the front page's back, or whatever was there before the panel.
  */
 export function nameTab(path: string | undefined, title: string, description: string): () => void {
+  if (stays()) return () => undefined;
   const meta = document.querySelector('meta[name="description"]');
   const before = window.snowlightPage?.front ?? {
     title: document.title,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DistrictSchoolView, DistrictView } from '../app/district';
-  import { nameTab, panelPageShown } from '../app/page-link';
+  import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -46,6 +46,13 @@
     view.stateName === null
       ? view.size
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
+  );
+
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted.
+  const quiet = $derived(
+    view.quiet === undefined || servedPage(view.page) === null
+      ? null
+      : pagesFormat.answer(view.name, [{ day: view.quiet, status: null }]),
   );
 
   // The district's own page is the address search engines keep for this one (app/page-link.ts).
@@ -125,6 +132,10 @@
         <p class="as-of">{view.updated}</p>
       {/if}
     </section>
+  {/if}
+
+  {#if quiet !== null}
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
   {/if}
 
   {#if view.chance !== null}

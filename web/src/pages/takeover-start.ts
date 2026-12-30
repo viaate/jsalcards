@@ -17,6 +17,33 @@ export interface Start {
   readonly live: string | null;
 }
 
+/** How long a page with no map waits before it reads the live files, with nobody stirring, in ms. */
+const STILL_MS = 8000;
+
+/**
+ * Whether the map has been open here before: its service worker (pwa/config.ts) answers for this
+ * page then, and for the map's files, which it keeps. No search engine's reader has one.
+ */
+export function beenHere(): boolean {
+  const { serviceWorker } = navigator as { serviceWorker?: ServiceWorkerContainer };
+  return (serviceWorker?.controller ?? null) !== null;
+}
+
+/**
+ * Whether the map can draw here at all, as it draws everywhere: with WebGL 2. Asked before the map's
+ * files are, so a reader that cannot show the map (a search engine's, most of all) is sent none of
+ * them.
+ */
+function draws(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return gl !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function startPage({ ask, app, rest, live }: Start): void {
   const { head } = document;
   const add = (src: string): HTMLScriptElement => {
@@ -29,8 +56,7 @@ export function startPage({ ask, app, rest, live }: Start): void {
   };
   // A page is Schools' alone, whatever mode a link made by hand names (modes/registry.ts).
   if (/[?&]mode=/u.test(location.search)) history.replaceState(null, '', location.pathname);
-  const draws = 'WebGL2RenderingContext' in window;
-  const [first, ...next] = draws ? app : [];
+  const [first, ...next] = app;
   const preload = (file: string): void => {
     const link = document.createElement('link');
     link.rel = 'modulepreload';
@@ -38,11 +64,34 @@ export function startPage({ ask, app, rest, live }: Start): void {
     link.href = file;
     head.append(link);
   };
-  if (first !== undefined) preload(first);
+  const askApp = (): void => {
+    next.forEach(preload);
+    ask();
+  };
+  // The test takes a phone some 50 ms. Whoever has the map's files from before has them asked for
+  // first: they come meanwhile.
+  const early = beenHere();
+  if (early) {
+    if (first !== undefined) preload(first);
+    askApp();
+  }
+  if (!draws()) {
+    // The page is what there is: its status and its chance are kept up for whoever stays with it.
+    if (live === null) return;
+    const signs = ['scroll', 'pointermove', 'touchstart', 'keydown'];
+    const refresh = (): void => {
+      clearTimeout(still);
+      for (const sign of signs) removeEventListener(sign, refresh);
+      add(live);
+    };
+    const still = setTimeout(refresh, STILL_MS);
+    for (const sign of signs) addEventListener(sign, refresh, { passive: true });
+    return;
+  }
+  if (!early && first !== undefined) preload(first);
   // Without it the text stays, and its status is kept up.
   add(rest).onerror = () => {
     if (live !== null) add(live);
   };
-  next.forEach(preload);
-  if (draws) ask();
+  if (!early) askApp();
 }

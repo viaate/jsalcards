@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config';
 
 import { copy } from './src/copy.ts';
 import { frontLinksCopy } from './src/copy-front-links.ts';
+import { addressStates } from './src/one-address.ts';
 import { waitlistCopy } from './src/copy-waitlist.ts';
 import { DATA_DIR, pwaHead, pwaOptions } from './src/pwa/config.ts';
 import { compileHints } from './tools/compile-hints.ts';
@@ -134,6 +135,10 @@ export default defineConfig(({ mode }) => {
         waitlistOff: waitlistOn === null,
         ship: shipData,
         root: import.meta.dirname,
+        // The states whose pages are their one address, for a test alone: src/one-address.ts says.
+        ...(process.env.SNOWLIGHT_ONE_ADDRESS === undefined
+          ? {}
+          : { addresses: addressStates(process.env.SNOWLIGHT_ONE_ADDRESS) }),
         ...(process.env.SNOWLIGHT_PAGES_LIVE === undefined
           ? {}
           : {

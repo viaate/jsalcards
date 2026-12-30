@@ -7,10 +7,11 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { servedPage } from '../src/app/page-link';
+import { placeShown, servedPage, startPageLink } from '../src/app/page-link';
 import { takeOver, textOnly } from '../src/pages/takeover';
 import type { Front } from '../src/pages/takeover';
 import { startPage } from '../src/pages/takeover-start';
+import { ANSWER_MARK } from '../tools/front-answer';
 import {
   frontParts,
   openerFunction,
@@ -25,6 +26,7 @@ const FRONT = [
   '<meta charset="utf-8" /><script data-get-redirect>go()</script>',
   '<meta name="viewport" content="width=device-width, viewport-fit=cover" />',
   '<title>The map &amp; all</title><meta name="description" content="See &quot;it&quot;." />',
+  '<link rel="canonical" href="/" data-front /><script>if(x)document.querySelector("[data-front]").remove();</script>',
   '<meta property="og:title" content="A" /><meta name="twitter:card" content="b" />',
   '<script type="application/ld+json">{}</script>',
   '<link rel="icon" href="/i.png" /><link rel="manifest" href="/m.webmanifest" />',
@@ -34,7 +36,10 @@ const FRONT = [
   "<script>snowlightOpener=import('/assets/opener-1.js')</script>",
   '<script type="module" crossorigin src="/assets/index-1.js"></script>',
   '<link rel="stylesheet" crossorigin href="/assets/index-1.css">',
-  '</head>\n<body>\n<div id="app"><main data-static-shell></main></div>\n</body>\n</html>\n',
+  '</head>\n<body>\n<div id="app"><main data-static-shell></main></div>',
+  `<section id="words"><h2>In words</h2>${ANSWER_MARK}<p>What it is.</p><div class="plain-words" data-nosnippet><p>By name</p></div></section>`,
+  '<script>words.lastElementChild.remove()</script>',
+  '</body>\n</html>\n',
 ].join('\n');
 
 describe('the front page, taken apart', () => {
@@ -49,10 +54,26 @@ describe('the front page, taken apart', () => {
       opener: "snowlightOpener=import('/assets/opener-1.js')",
       scripts: ['theme()', 'window.snowlightLost=mode'],
       body: '<div id="app"><main data-static-shell></main></div>',
+      // The map in words, for a page with scripts, its answer still to come.
+      words:
+        '<section id="words" class="sr-only"><h2>In words</h2><p data-at></p><p>What it is.</p></section>',
     });
     expect(parts.head).toBe(
       '<link rel="manifest" href="/m.webmanifest" /><meta name="theme-color" content="#000000" /><style>#app { color: red }</style><script type="application/json" id="sl-themes">{}</script><link rel="stylesheet" crossorigin href="/assets/index-1.css">',
     );
+  });
+
+  it('reads the page as the build makes it small: names bare, no quotes, no closing slash', () => {
+    const small = FRONT.replace(/<!doctype html>\n/u, '<!doctype html>')
+      .replace(/="([^"\s=<>]+)"/gu, '=$1')
+      .replaceAll(' />', '>');
+    expect(small).toContain('<section id=words>');
+    const { app, viewport, words } = frontParts(small);
+    expect([app, viewport]).toEqual([
+      '/assets/index-1.js',
+      'width=device-width, viewport-fit=cover',
+    ]);
+    expect(words).toContain('<p data-at></p>');
   });
 
   it('stops the build at a piece it does not know, in place of leaving it out', () => {
@@ -64,6 +85,7 @@ describe('the front page, taken apart', () => {
     expect(() => frontParts(FRONT.replace('</body>', '<script>a()</script></body>'))).toThrow(
       /body/u,
     );
+    expect(() => frontParts(FRONT.replace(ANSWER_MARK, ''))).toThrow(/words/u);
     expect(() => frontParts('<p>Hello</p>')).toThrow(/not the page/u);
   });
 
@@ -122,6 +144,7 @@ describe('the map’s takeover of a page', () => {
     viewport: 'width=device-width, viewport-fit=cover',
     head: '<style data-of="front">#app{color:red}</style><meta name="theme-color" content="#000">',
     body: '<div id="app"><main data-static-shell></main></div>',
+    words: '<section id="words" class="sr-only"><p data-at></p></section>',
     title: 'The map',
     description: 'The country.',
     app: '/assets/index-1.js',
@@ -131,14 +154,12 @@ describe('the map’s takeover of a page', () => {
     throw error;
   });
 
-  function open(gl: object | null, address = PAGE): void {
+  function open(address = PAGE): void {
     history.replaceState(null, '', address);
     document.head.innerHTML =
-      '<meta name=viewport content="width=device-width"><title>Its page</title><meta name=description content="Its words"><link rel=stylesheet href=/pages/a.css>';
+      '<meta name=viewport content="width=device-width"><title>Its page</title><meta name=description content="Its words"><link rel=canonical href="https://snowlightmap.com/schools/ks/wrenwood-hill-school-201164001574/"><link rel=stylesheet href=/pages/a.css>';
     document.body.innerHTML =
-      '<header><a href=/>Snowlight</a></header><div data-nosnippet>Page built</div><main data-live="3,1"><h1>Wrenwood Hill School</h1></main><footer>Live map</footer>';
-    vi.stubGlobal('WebGL2RenderingContext', vi.fn());
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(gl as never);
+      '<header><a href=/>Snowlight</a></header><div data-nosnippet>Page built</div><main data-live="3,1"><h1>Wrenwood Hill School</h1><p>Public school</p><p>It is closed.</p><h2>Latest status</h2><ul><li>Closed</li></ul><h2>Snow day chance</h2><p>60%</p><h2>Past winters</h2><h3>Snow</h3><p>Rare here</p><h2>About the school</h2><dl><dt>County</dt><dd>Alder</dd></dl></main><footer>Live map</footer>';
     window.snowlightLost = lost;
     window.snowlightOpen = {
       answered: new Promise<void>((resolve) => {
@@ -175,11 +196,11 @@ describe('the map’s takeover of a page', () => {
   });
 
   it('keeps the text up, whole, until the panel says its answer, then changes places in one step', async () => {
-    open(GL);
+    open();
     expect(scripts()).toEqual(['/assets/index-1.js']);
     const text = document.querySelector('body > main');
     const app = document.querySelector<HTMLElement>('#app');
-    expect(text?.textContent).toBe('Wrenwood Hill School');
+    expect(text?.textContent).toContain('Wrenwood Hill SchoolPublic schoolIt is closed.');
     expect(app?.inert).toBe(true);
     mount('<aside class="detail" aria-busy="true"><h2>Wrenwood Hill School</h2></aside>');
     await tick();
@@ -194,24 +215,21 @@ describe('the map’s takeover of a page', () => {
     expect(document.querySelector('meta[name=viewport]')?.getAttribute('content')).toBe(
       front.viewport,
     );
-    // What the page said is the panel's now, all but the site's name over it.
+    // What the page says for good is the panel's now, in its order: not the lines of a day, which the
+    // panel says from the live files, nor when the page was built, nor the site's name.
     const served = servedPage(PAGE);
     expect(served?.title).toBe('Its page');
-    expect(served?.text.textContent).toBe('Page builtWrenwood Hill SchoolLive map');
-    expect(served?.text.querySelector('main')).toBeNull();
-    expect(served?.text.querySelector('[data-live]')?.getAttribute('data-live')).toBe('3,1');
-  });
-
-  it('leaves the page as it is with no WebGL, and has its status kept up', () => {
-    open(null);
-    expect(scripts()).toEqual(['/pages/live.js']);
-    expect(document.querySelector('#app')).toBeNull();
-    expect(window.snowlightPage).toBeUndefined();
-    expect(document.querySelector('body > main h1')?.textContent).toBe('Wrenwood Hill School');
+    expect(served?.text.textContent).toBe(
+      'Wrenwood Hill SchoolPublic schoolPast wintersSnowRare hereAbout the schoolCountyAlderLive map',
+    );
+    expect(served?.text.querySelector('main,details,[hidden]')).toBeNull();
+    // The front page's own words wait outside the page.
+    expect(served?.words.id).toBe('words');
+    expect(document.getElementById('words')).toBeNull();
   });
 
   it('goes back to the page as it was when a script of the map is lost, and loads it again only for a newer build', async () => {
-    open(GL);
+    open();
     const gone = new TypeError('Failed to fetch');
     expect(() => window.snowlightLost(gone)).toThrow(gone);
     expect(document.querySelector('#app')).toBeNull();
@@ -225,7 +243,7 @@ describe('the map’s takeover of a page', () => {
 
   it('asks for the map’s files at once and for the rest beside them, and keeps the text’s status up without it', () => {
     history.replaceState(null, '', `${PAGE}?mode=flights`);
-    vi.stubGlobal('WebGL2RenderingContext', vi.fn());
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(GL as never);
     const ask = vi.fn(() => {
       // A page is Schools', whatever mode its address names.
       expect(`${location.pathname}${location.search}`).toBe(PAGE);
@@ -245,23 +263,91 @@ describe('the map’s takeover of a page', () => {
     expect(scripts()).toEqual([parts.rest]);
     document.head.querySelector('script')?.dispatchEvent(new Event('error'));
     expect(scripts()).toEqual([parts.rest, parts.live]);
+  });
 
-    // A browser that cannot draw the map asks for none of it.
-    vi.stubGlobal('WebGL2RenderingContext', undefined);
-    Reflect.deleteProperty(window, 'WebGL2RenderingContext');
-    document.head.innerHTML = '';
-    startPage({ ask, ...parts });
-    expect(ask).toHaveBeenCalledOnce();
-    expect(document.head.querySelector('link')).toBeNull();
+  it('asks for nothing at all of the map where it cannot be drawn, and keeps the status up once somebody is there', () => {
+    vi.useFakeTimers();
+    try {
+      const ask = vi.fn();
+      const parts = { ask, app: ['/assets/index-1.js'], rest: '/assets/p/2.js' };
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      startPage({ ...parts, live: '/pages/live.js' });
+      expect(document.head.children).toHaveLength(0);
+      // A first sign of a person, and once.
+      window.dispatchEvent(new Event('scroll'));
+      window.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(60_000);
+      expect(scripts()).toEqual(['/pages/live.js']);
+      // With nobody stirring, after a while: a reader that only looks has gone by then.
+      document.head.innerHTML = '';
+      startPage({ ...parts, live: '/pages/live.js' });
+      vi.advanceTimersByTime(5_000);
+      expect(scripts()).toEqual([]);
+      vi.advanceTimersByTime(5_000);
+      expect(scripts()).toEqual(['/pages/live.js']);
+      document.head.innerHTML = '';
+      startPage({ ...parts, live: null });
+      vi.advanceTimersByTime(60_000);
+      expect(scripts()).toEqual([]);
+      expect(ask).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the map’s page at once to whoever has its files, where it can draw', () => {
+    vi.stubGlobal('navigator', { serviceWorker: { controller: {} } });
+    const draws = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    open();
+    expect(document.querySelector('body > main, body > footer')).toBeNull();
+    expect(document.querySelector<HTMLElement>('#app')?.inert).toBe(false);
+    expect(document.querySelector('[data-app]')).toBeNull();
+    // The page's words are there for its panel all the same.
+    expect(servedPage(PAGE)?.text.textContent).toContain('About the school');
+    // The files are asked for before the test, which is made all the same: where the map cannot draw
+    // the page stays, for them too.
+    const order: string[] = [];
+    draws.mockImplementation(() => {
+      order.push('test');
+      return null;
+    });
+    document.head.replaceChildren();
+    startPage({
+      ask: () => order.push('ask'),
+      app: ['/assets/index-1.js'],
+      rest: '/assets/p/2.js',
+      live: null,
+    });
+    expect(order).toEqual(['ask', 'test']);
+    expect(document.querySelector('script[src="/assets/p/2.js"]')).toBeNull();
+  });
+
+  it('keeps the page’s own names where the map is lost after it had named the front page', () => {
+    open();
+    startPageLink();
+    placeShown(false);
+    expect(document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href).toMatch(/com\/$/u);
+    expect(document.getElementById('words')).not.toBeNull();
+    expect(() => window.snowlightLost(new Error('gone'))).toThrow('gone');
+    const names = (): unknown => [
+      [...document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]')].map((one) => one.href),
+      document.getElementById('words'),
+    ];
+    const own = [[`https://snowlightmap.com${PAGE}`], null];
+    expect(names()).toEqual(own);
+    // And whatever of the map still runs changes them no more.
+    placeShown(true);
+    placeShown(false);
+    expect(names()).toEqual(own);
   });
 
   it('does nothing on an address that is no school’s or district’s page', () => {
-    open(GL, '/schools/ks/');
+    open('/schools/ks/');
     expect(scripts()).toEqual([]);
   });
 
   it('holds the pages’ own styles to the page’s text', () => {
-    expect(textOnly('h1')).toBe(':root body>h1,body>:not([data-front]) h1');
+    expect(textOnly('h1')).toBe(':root body>h1,body>:not([data-app]) h1');
     expect(textOnly('body')).toBe('body');
   });
 });

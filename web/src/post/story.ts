@@ -14,6 +14,7 @@ import { KIND_FLAGS } from '../data/details-format';
 import type { Directory } from '../data/directory';
 import { clockToday, mapDay, nextDay, schoolZone, zonesFor, zonesOf } from '../data/map-day';
 import { PREDICTIONS_FRESH_MS, rowOn } from '../data/school-day';
+import { oneAddress } from '../one-address';
 import { districtPath } from '../pages/slug';
 import { parseInstant } from '../state/instant';
 import { stateOfId } from '../text/school-names';
@@ -34,13 +35,14 @@ export interface Place extends Spot {
 export const SITE = 'snowlightmap.com';
 
 /**
- * The link to a district, by its position: its own page's address, as its panel on the map gives
- * it (app/district.ts); by its id where that names no state (the Bureau of Indian Education's).
+ * The link to a district, by its position: its own page's address where that is its one address
+ * (one-address.ts), as its panel on the map gives it (app/district.ts); by its id elsewhere, and
+ * where that names no state (the Bureau of Indian Education's).
  */
 export function districtLink(directory: Directory, district: number): string {
   const id = directory.meta.districts.ids[district] ?? '';
   const state = stateOfId(id);
-  if (state === null) return `${SITE}/?district=${id}`;
+  if (state === null || !oneAddress(state)) return `${SITE}/?district=${id}`;
   return `${SITE}${districtPath(state, districtShown(id, directory.meta.districts.names[district] ?? ''), id)}`;
 }
 

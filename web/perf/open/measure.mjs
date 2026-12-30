@@ -87,7 +87,7 @@ function watch(/** @type {{ now: number }} */ { now }) {
   const look = () => {
     // A school's own page shows as text first, the map's page unseen behind it until it can show
     // (src/pages/takeover.ts): nothing of that counts as shown before then.
-    const unseen = document.querySelector('#app[data-front]') !== null;
+    const unseen = document.querySelector('#app[data-app]') !== null;
     if (
       document.querySelector('body > main h1') !== null &&
       performance.getEntriesByName('first-contentful-paint').length > 0

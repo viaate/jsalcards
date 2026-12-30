@@ -37,6 +37,8 @@ import path from 'node:path';
 import { build } from 'vite';
 import type { Plugin, ResolvedConfig, UserConfig } from 'vite';
 
+import { ONE_ADDRESS_STATES, addressWord } from '../src/one-address.ts';
+import type { AddressStates } from '../src/one-address.ts';
 import { plainPath } from '../src/data/paths.ts';
 import { checkedLiveFallback, checkedLiveRoot } from '../src/pwa/config.ts';
 import type { DirectoryStamp } from '../src/types/generated/index.ts';
@@ -207,6 +209,8 @@ export interface SchoolPagesOptions {
   readonly mostBytes?: number;
   /** Whether /about/ and the sitemap name the page for developers; default: when the API is on. */
   readonly developers?: boolean;
+  /** The states whose schools and districts have one address; default src/one-address.ts's list. */
+  readonly addresses?: AddressStates;
   /** Takes the front page's answer, for tools/front-answer.ts to put in once the worker is made. */
   readonly front?: FrontWords;
 }
@@ -224,18 +228,23 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
       ship: options.ship,
       staged,
     });
+  const addresses = options.addresses ?? ONE_ADDRESS_STATES;
   return {
     name: 'snowlight:school-pages',
     apply: 'build',
-    // The map's own code is told whether there are pages, whose addresses it then shows and gives
-    // (src/state/url-store.ts).
+    // The map's own code is told in which states a page is the one address, which it then shows and
+    // gives (src/state/url-store.ts): none in a build without pages.
     config(user: UserConfig) {
       const publicDir = user.publicDir === false ? null : (user.publicDir ?? 'public');
       const staged =
         publicDir !== null &&
         stagedFiles(path.resolve(user.root ?? options.root, publicDir, 'data')) !== null;
       return {
-        define: { __SCHOOL_PAGES__: JSON.stringify(isOpen(user.base ?? '/', staged)) },
+        define: {
+          __ONE_ADDRESS__: JSON.stringify(
+            isOpen(user.base ?? '/', staged) ? addressWord(addresses) : '',
+          ),
+        },
       };
     },
     configResolved(resolved) {
@@ -256,6 +265,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           liveDir: options.liveDir ?? path.join(options.root, '.live'),
           builtAt: new Date().toISOString(),
           developers: options.developers ?? openApiOn(),
+          addresses,
           outDir,
           seenDir: options.seenDir ?? path.join(options.root, '.pages'),
           ...(options.mostBytes === undefined ? {} : { mostBytes: options.mostBytes }),
@@ -275,10 +285,11 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
           roots.length > 0 && stamp !== null
             ? put(await liveScript(options.root, { roots, stamp }))
             : null;
-        // The live map, in a build that has the front page (a test may build a part of the site).
+        // The live map, where a page is the one address, in a build that has the front page (a
+        // test may build a part of the site).
         const page = path.join(outDir, 'index.html');
         let map: string | null = null;
-        if (existsSync(page)) {
+        if (addresses.length > 0 && existsSync(page)) {
           const { first, rest } = await takeoverScripts({
             root: options.root,
             html: readFileSync(page, 'utf8'),

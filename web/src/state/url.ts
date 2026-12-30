@@ -6,7 +6,7 @@
  *   ?zip=<ZIP code>            a ZIP code (5 digits)
  *   ?at=<lat>,<lon>,<zoom>     the map view
  *
- * On the open site a school and a district have a page of their own, and that page's address is
+ * In the states of one-address.ts a school's and a district's own page is its one address,
  * the one the address bar shows and a share gives (url-store.ts): /schools/<st>/<name>-<id>/ and
  * /districts/<st>/<name>-<id>/ (page-path.ts). The two parameters are the way in by id alone, for
  * every link sent before that and for what knows no name; they work for ever.
