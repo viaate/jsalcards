@@ -21,6 +21,7 @@ import { districtBucket, openFolder, schoolBucket } from '../src/data/open-addre
 import { OPEN_FORMAT, packDistrict, packSchools } from '../src/data/open-format.ts';
 import type { DistrictsFile, OpenDistrict } from '../src/data/open-format.ts';
 import { plainPath } from '../src/data/paths.ts';
+import { stateOfId } from '../src/text/school-names.ts';
 import { listDataFiles, stampOf } from './data-files.ts';
 
 export const OPEN_FILES_MODULE = 'virtual:snowlight/open-files';
@@ -118,10 +119,13 @@ export function writeOpenFiles(
   const buckets = new Map<number, Record<string, OpenDistrict>>();
   meta.districts.ids.forEach((id, n) => {
     const name = meta.districts.names[n] ?? '';
-    const packed = packDistrict(id, n, name, districts.get(n) ?? [], placeOf);
+    const rows = districts.get(n) ?? [];
+    const packed = packDistrict(id, n, name, rows, placeOf);
     if (packed === null) return;
     const bucket = districtBucket(id);
-    buckets.set(bucket, { ...buckets.get(bucket), [id]: packed });
+    const state = stateOfId(id) === null ? rows[0]?.row[8] : undefined;
+    const own = state === undefined ? packed : { ...packed, state };
+    buckets.set(bucket, { ...buckets.get(bucket), [id]: own });
   });
   for (const [bucket, d] of buckets) {
     put(`d${String(bucket)}.bin`, { v: OPEN_FORMAT, directory, d } satisfies DistrictsFile);

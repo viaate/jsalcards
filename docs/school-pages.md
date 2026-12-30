@@ -77,7 +77,7 @@ certain, not that it is right until then: a closing can be posted ten minutes af
 So `/llms.txt` (`LLMS_OLD`) goes by the times first: a page whose build or `Updated` time is more than an
 hour ago is an old copy.
 
-Under the map link, a school's page and its district's page have a section headed "Past winters"
+Under the map link, or "Near here", a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
 words the school panel's why gives it (`app/steps.ts`): for each kind of alert (winter advisory,
 storm warning, cold warning), how often it comes here and the snow usual on its days (the place
@@ -175,8 +175,8 @@ A state's lists by name can be over 300 links, and some readers are given only a
 all that is posted its page has a row with its lists by one letter (`letterLists`), 36 at most: the first 60 links of any
 state's page lead to every one of its districts, in two steps or three, and schools, in five at most, a storm day too.
 
-People stay on these pages and on `/schools/`; only a school's and a district's page sends them on
-to the map.
+People stay on these pages and on `/schools/`; only on a school's and a district's page does the map
+open ("The map on the page", below).
 
 A district's page has a line for each day and status of the district, under "Latest status", and the
 same beside each of its schools where not all have it.
@@ -339,10 +339,10 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   one has too few words.
 - **The way in for a person.** The front page's HTML holds three links for the menu (`index.html` `#links`, words
   in `src/copy-front-links.ts`): `/schools/`, `/?how` and `/about/`. The menu shows those same
-  elements as its last rows. A person who opens a school's or a district's page goes on into the map. The
-  lists (`/schools/`, a state's, its private schools) keep everyone, wherever they came from: they
-  say what is closed across a state, which the map says of no one place, and hold the button to
-  `/?near`. Crawlers stay on every page (`CRAWLERS`).
+  elements as its last rows. A person who opens a school's or a district's page goes on into the
+  map, or has it on the page itself ("The map on the page", below). The lists (`/schools/`, a state's, its private schools) stay the pages they
+  are: they say what is closed across a state, which the map says of no one place, and hold the
+  button to `/?near`. Crawlers stay on every page (`CRAWLERS`).
 - **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
   person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
   count of schools; the hours the closings are read are held to `pipeline/snowlight/live/cadence.py`
@@ -385,18 +385,25 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
 - **The picture of a link.** `/about/`, `/snow-day-chance/` and the lists (`/schools/`, a state's, its private schools')
   name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
   picture of a link") under their own title, so a phone shows it when their link is texted. The
-  136,000 school and district pages do not, for the bytes. It counts as no change of a page
-  (`changes.ts`), so no lastmod moved for it.
-- **One address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
-  `index.html`, which names the front page as its canonical address; a script right under it takes
-  that out where the address has a query, so a school's link never says it is the front page. (A
-  reader that runs no script finds it at every address: a static host serves one file for them all.)
+  school and district pages do not, for the bytes, but in the states where the page is the place's one
+  address ("The map on the page", below): there people are sent that address, so each page names the
+  picture alone (78 B), and an app that makes a preview takes the page's own title and description. It
+  counts as no change of a page (`changes.ts`), so no lastmod moved for it.
+- **One canonical address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
+  `index.html`, a static host's one file for them all, so as served it names no canonical address: a
+  script in its head adds the front page's where the address is the front page's own, or the front page
+  at a view of the map (`?at=`) or a ZIP code (`?zip=`). A school's
+  link so never says it is the front page, to a reader with scripts or without. (Google's advice for
+  a page that cannot name the right one in its HTML: leave it out and set it by script, never set one
+  and change it; developers.google.com/search/docs, "Understand the JavaScript SEO basics".)
   Once the app's services start, the page has exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
   made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
-  shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
-  the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
-  schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
-  finds at each kind of address of a finished build: title, canonical address and links.
+  shown (at a school's or a district's own address, `…/?privacy`, it stays that page's own), and
+  `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day, an id that is no
+  school's and no district's, once the directory has said so). Over the directory of Dec 27 the
+  address the panels give is a page the build writes for all 118,211 schools and all 18,227
+  districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler finds at each kind of
+  address of a finished build: title, canonical address and links.
 - **`/404.html`** (`site-files.ts` `notFoundPage`, some 1,900 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: first, for a person, the live map
   and then the states (`/schools/`), each a link; under "For apps and other tools:", by name
@@ -628,9 +635,10 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 ## The live refresh
 
-On the open site built with a live root (as deployed), each school page also names
-`/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 64 kB, 22 kB gzipped, and `web/tests/pages-live-size.test.ts`
+Each school page outside the states of "The map on the page" (below), in an open site built with a
+live root (as deployed), also names `/pages/<hash>.js`; a page in those states adds it only where the
+map does not come. It is `web/src/pages/live.ts`, bundled on its own by the plugin with the live
+roots and the directory's stamp (about 64 kB, 22 kB gzipped, and `web/tests/pages-live-size.test.ts`
 keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
@@ -647,19 +655,112 @@ live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and
 of it). Where the newer file has no school day ahead, the section says when the next chance shows,
 as the build does, and without that sentence. A line that cannot be said then (a file more than 90
 minutes old) gives way to the words pointing to the live map, as at the build. The `<main>` of a
-school page carries `data-live` (the school's and its district's positions in the directory) for it. District pages carry no script.
+school page carries `data-live` (the school's and its district's positions in the directory) for it. District
+pages have no live refresh.
 Each refresh asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed
 chances file is about 673 kB gzipped, as the map's own read of it.
 
-## From a page to the map
+**The page's own newer copy** (`web/src/pages/renew.ts`, a script of its own, 1 kB gzipped) is for a
+page that stays up in the states of "The map on the page". The live refresh says nothing of a
+district, nor of what is posted for the schools and districts in a page's lists: only a build works
+that out, and the site is built every few minutes. So a page 5 minutes old is read again from its own
+address, while it is seen, and where that is a newer build of the same page its lines take the place
+of the ones that changed; the links and the reader's place stay. A school's day stays where the live
+refresh said it from a newer file than that build had. It helps where a network blocks the live
+files too, since the page's own address is one its visitor has reached. A page says itself when it was
+built, or, a district's, its file's `Last-Modified` does.
 
-A person who opens a school's page is sent on to `/?school=<id>` (a district's: `/?district=<id>`).
-On a slow phone that link used to say nothing for 11 seconds (a district's 18): the panel waited
-for the map's code, the directory and the whole chances file. It now opens in this order:
+## The map on the page
+
+**Every state.** `ONE_ADDRESS_STATES` in `web/src/one-address.ts` is the one switch, and it says
+`'all'`: everything below holds for each school and district with a page. That line is also the way
+back: a list of states in its place (`['nc', 'oh']`) keeps it to them, an empty one turns it off.
+In a state left out a page is as it was before: a script in its head sends a person on to
+`/?school=<id>` (a district's: `/?district=<id>`), crawlers stay, and the address bar, Share and
+`/post` give the address by id. The build says how many pages it made of each kind
+(`oneAddress` and `sentOn` in its last line). `SNOWLIGHT_ONE_ADDRESS=ks` (or `all`, or empty) builds
+with another list, for tests alone; no workflow sets it.
+
+A page is one page for everybody: the same bytes and the same script, which asks nothing of who is
+there (no user agent, no referrer, no `navigator.webdriver`) and sends nobody to another address.
+
+1. **The page's text shows first**, as it was served.
+2. **Can the map draw here?** The page names one small script, `/assets/p/<hash>.js`
+   (`web/src/pages/takeover-start.ts`, 7 kB, 3 kB gzipped). It tries WebGL 2 first. Where there is
+   none, as in a search engine's renderer, it asks for nothing of the map, and the page is its
+   own files, 7 kB in all; what keeps its text up comes after a first sign of a person there, or 8
+   seconds: the live refresh on a school's page, and the page's own newer copy on both kinds.
+   For whoever has the map's service worker (`beenHere`) the map's files are asked for first, and
+   the test is made while they come.
+3. **The live map comes in the text's place.** The script holds the opener, so it asks at once for
+   the answer ("How the map opens", below) and for the app's first files, and for a second script
+   beside them (`takeover.ts`, 46 kB, 15 kB gzipped), which puts the map's page together out of sight
+   and starts the app. Once the panel says its answer, the two change places in one step. A page that
+   says its day, with its time, waits for that answer as long as it takes: a map that knows nothing of
+   the day yet never takes the place of a page that says the school is closed. Where no live file ever
+   answers that is about a minute, until the panel gives them up (`EARLY_WAIT_MS`, then
+   `PREDICTIONS_READ_TIMEOUT_MS`), with the page's text up and kept up as in 2 all the while. A page
+   that could say nothing of its day changes after 3 seconds.
+   Both scripts are made at the end of the build by `web/tools/page-takeover.ts` from the built
+   `index.html`: its head, its shell, its small scripts and its opener, so none of that is in the
+   pages. A piece of `index.html` the tool does not know stops the build, so nothing goes missing on
+   the pages without a word.
+   It is the same for whoever has been here before, with the map's service worker: their worker may
+   have only the files of the build before, and the text stays if a file of a newer one does not
+   come. The keyboard's place, if it was at a link of the text, goes on in the panel; how far
+   somebody had scrolled does not.
+4. **The page's words stay in sight.** The panel says itself what the place is called, what it is and
+   where, its facts, the schools near a school and a district's own schools. All else the page says
+   stands at the panel's foot as plain text and links (`lasting` in `takeover.ts`): the way up to its
+   state, the districts near by, the past winters, the way to all the district's schools and to the
+   lists. The link to the live map is not among them: the reader is there, and on an iPhone the front
+   page may lead to getsnowlight.com. What the page says of a day
+   gives way to the panel's own, which says it from the live files: whether it is closed, the latest
+   status, the chance, and what is posted for the districts in its list. Where nothing is posted the
+   panel says so in the page's own sentence with the file's `Updated` time (`quietOf`: from a file of
+   this directory no more than 90 minutes old, as on the page), under the chance where there is one,
+   so that on a small phone the number is seen first. Another school's panel has none of it. The
+   front page's words (`#words`) stay out of the page until its panel closes.
+   Where the panel cannot say it, since the live files do not come, the page's own dated lines are not
+   lost (`web/src/app/page-day.ts`): they stand in the panel's day, each with its `Updated` time, and
+   what is posted stays in the lists (a district's list of its schools too, then), until the first
+   file is read or they are 90 minutes old. The chance is so kept alone where only the chances do not
+   come.
+5. **Where the map cannot come** (no scripts, no WebGL 2, a file that does not load), the text stays
+   as it was served, and with scripts it is kept up as in 2. It is so too while the map
+   takes more than 20 seconds. If a script of the map is gone because the site is a newer build now,
+   the page is loaded again, once.
+
+**One address** (`web/src/state/url-store.ts`). There the address bar shows the page's address while
+the school is open, however it was opened, and so do the share button and a link on `/post`. The
+map's view is not in it: it is kept with the browser's history entry, so back, forward and a reload
+find it. Closing the school goes to the front page's address. A link by id works for ever, and
+becomes the page's address in place as soon as the panel knows it. A place with no page of its own (a
+district with no school listed) keeps its address by id. A district of the Bureau of Indian
+Education, whose id names no state, has its page under its schools' state: its small file (below)
+says which, and `/post` links to it by its id.
+
+The way not taken: fetching the front page's document and writing it over the page. It is less code,
+but it throws the text away, costs a trip to the server before the app starts, and a search engine's
+renderer may not follow it.
+
+**The service worker** (`web/src/pwa/config.ts` `isPageVisit`) keeps no copy of these pages, in any
+state. A visit gets the site's own page, and with no network the app's `index.html`, which reads the
+address and opens the map on that school. It keeps the two scripts and the pages' style sheet with the
+site's other files, so a link opens as fast for someone who has been here before.
+
+The lock, a base path other than `/` and a build without data have no pages, and there the map keeps
+the addresses by id (`__ONE_ADDRESS__`, set by `web/tools/school-pages.ts`).
+
+## How the map opens on a school
+
+On a slow phone a link to a school used to say nothing for 11 seconds (a district's 18): the panel
+waited for the map's code, the directory and the whole chances file. It now opens in this order, on the
+school's page and at a link by its id alike:
 
 1. **The answer.** One line in the head of `index.html` (`web/tools/opener.ts`), run only for an
    address with a school or a district, or on a device with a school pinned, loads
-   `web/src/app/opener.ts`. That asks at once for the panel's code, the school's own small file,
+   `web/src/app/opener.ts`; a page's own script carries it. That asks at once for the panel's code, the school's own small file,
    `live/closings.json` and the school's part of the chances (`docs/predict.md`, "The parts").
    It only asks: the panel's own code reads each answer by the rules it always had, and says it is
    loading until it holds both live files. Where a small file does not come within 6 seconds, is
@@ -715,7 +816,7 @@ build fails a locked build that wrote any of them, and an open one with no `404.
 ## Checking a page
 
 `curl -s https://snowlightmap.com/schools/ks/shawnee-mission-east-high-201164001574/` shows the
-name, district, town, the dated status and chance with their `Updated` times, and the link to the
-school on the live map, with no script run. `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
+name, district, town, and the dated status and chance with their `Updated` times, with no script
+run (and, in a state outside `ONE_ADDRESS_STATES`, the link to the school on the live map). `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
 shows the same lines for each school of that district, by id. After the first deploy with pages, submit
 `https://snowlightmap.com/sitemap.xml` in Google Search Console (Sitemaps).

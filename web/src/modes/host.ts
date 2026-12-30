@@ -51,6 +51,26 @@ function storage(): Storage | null {
 const SCHOOLS_OPEN = '.menu,.search-input:focus,.has-query';
 
 /**
+ * The id a school's or a district's own page is at (state/page-path.ts, which would be a file more
+ * for every visit here).
+ */
+function pageId(pathname: string): string | undefined {
+  return /^\/(?:school|district)s\/.*-(\w+)\/?$/u.exec(pathname)?.[1];
+}
+
+/**
+ * What the page opened on: its query (index.html keeps it before Schools' code can change it), and
+ * the id of the school or the district whose own page it is, which is always Schools'.
+ */
+function openedOn(): string {
+  const kept = (window as { snowlightOpening?: unknown }).snowlightOpening;
+  const query = typeof kept === 'string' ? kept : location.search;
+  const [visit] = performance.getEntriesByType('navigation');
+  const page = pageId(new URL(visit?.name ?? location.href, location.href).pathname);
+  return page === undefined ? query : `${query === '' ? '?' : query}&page=${page}`;
+}
+
+/**
  * Whether someone is using Schools on a page that opened on another mode: a file of the map was
  * lost a while, the page's head took that mode's mark off (index.html) so Schools showed whole,
  * and they opened a school, a district, a ZIP code or a past day there (the address names what it
@@ -64,7 +84,9 @@ function schoolsInUse(search: string): boolean {
   if (userActivation?.hasBeenActive === false) return false;
   const before = new URLSearchParams(search);
   const now = new URLSearchParams(location.search);
+  const page = pageId(location.pathname);
   return (
+    (page !== undefined && !search.includes(page)) ||
     // `at` is the map's own: it writes the view it opens on.
     [...now].some(([name, value]) => name !== 'at' && value !== before.get(name)) ||
     document.querySelector(SCHOOLS_OPEN) !== null
@@ -156,9 +178,7 @@ export function startModes(options: ModeHostOptions): void {
     show(mode);
   };
 
-  // The address the page opened on (index.html keeps it before Schools' code can change it).
-  const opened = (window as { snowlightOpening?: unknown }).snowlightOpening;
-  const search = typeof opened === 'string' ? opened : location.search;
+  const search = openedOn();
   const asked = openingMode(search, keptMode(storage()), modes);
   // The map came late, and someone uses Schools by now: it stays, with what they have open, and
   // the other mode is one press of the switch away.

@@ -145,6 +145,25 @@ describe('schoolView', () => {
     expect(view?.nearby.map((near) => near.tone)).toEqual([null, 'remote']);
   });
 
+  it('says that nothing is posted, with its file’s time, only as its page would: this directory’s, and fresh', () => {
+    const meta = testMeta([{ id: 'ZZ000001', name: 'A', lon: 0, lat: 0, district: -1 }]);
+    const quiet = (madeAt: string, own = true): unknown => {
+      const closings = testClosings(madeAt, meta, []);
+      const directory = own ? closings.directory : { ...closings.directory, schools: 9 };
+      return schoolView(
+        input({ record: { ...PRIVATE, directory }, closings, zone: 'America/Chicago' }),
+      )?.quiet;
+    };
+    expect(quiet('2026-01-12T17:40:00Z')).toEqual({
+      day: '2026-01-12',
+      updated: `Updated 11:40${NBSP}AM`,
+    });
+    // Another directory's rows are other schools': the file says nothing of this one.
+    expect(quiet('2026-01-12T17:40:00Z', false)).toBeUndefined();
+    expect(quiet('2026-01-12T16:29:00Z')).toBeUndefined();
+    expect(schoolView(input({ zone: 'America/Chicago' }))?.quiet).toBeUndefined();
+  });
+
   it('says a nearby school at the very same place is at the same place, with its own status', () => {
     // School 0 closed, at the very place of the school open (2), which the live file leaves dark.
     const meta = testMeta([
@@ -613,14 +632,17 @@ describe('watchSchool', () => {
     });
     onTestFinished(stop);
     await vi.advanceTimersByTimeAsync(10);
-    // The school shows, without its day: nothing is said of a file that did not come.
-    expect(views.at(-1)).toMatchObject({ loading: false, status: [] });
+    // The school shows, without its day: nothing is said of a file that did not come, but that it
+    // did not, for what the school's own page was served with (page-day.ts).
+    expect(views.at(-1)).toMatchObject({ loading: false, status: [], unread: 'closings' });
+    expect(views.find((view) => view?.loading === true)).not.toHaveProperty('unread');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     // A second later, well before the next poll, it is read again and the day shows.
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(views.at(-1)).toMatchObject({
       status: [{ tone: 'closed', headline: copy.statusLine.closed.today }],
+      unread: 'chance',
     });
     // Once it has come, no read more till the poll.
     await vi.advanceTimersByTimeAsync(LIVE_POLL_MS - 2_000);

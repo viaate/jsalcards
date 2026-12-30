@@ -72,7 +72,7 @@ function risen(was: string | null | undefined, is: string): string {
  * (tests/page-words.test.ts says when), and never for anything else: the first build that has it
  * dates every one of these pages by itself, once, for the new words are first on them then.
  */
-export const REWRITTEN = '2026-12-31T00:00:00Z';
+export const REWRITTEN = '2026-12-31T06:00:00Z';
 
 /**
  * What a page is of, for one with the words REWRITTEN is about; the lists have others. A district's

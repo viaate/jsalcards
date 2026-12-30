@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { DistrictSchoolView, DistrictView } from '../app/district';
-  import { panelPageShown } from '../app/page-link';
+  import { pageDay } from '../app/page-day';
+  import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
   import ChanceSection from './ChanceSection.svelte';
@@ -11,6 +12,7 @@
     no chunk more for them (e2e/shell.spec.ts, its gzip budget).
   */
   import './DetailPanel.svelte';
+  import PageDay from './PageDay.svelte';
   import PanelShell from './PanelShell.svelte';
 
   interface Props {
@@ -48,6 +50,17 @@
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
 
+  // Its own page's lines on the day, while the live files cannot be read.
+  const day = $derived(pageDay(view));
+
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted,
+  // with the time of the file that says so.
+  const quiet = $derived(
+    view.quiet === undefined || servedPage(view.page) === null
+      ? null
+      : `${pagesFormat.answer(view.name, [{ day: view.quiet.day, status: null }])} ${view.quiet.updated}`,
+  );
+
   // The district's own page is the address search engines keep for this one (app/page-link.ts).
   const ownPage = $derived(view.page);
   $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
@@ -57,15 +70,11 @@
   $effect(() => {
     const { name, state, stateName, count } = view;
     if (name === '' || state === null || stateName === null) return;
-    const meta = document.querySelector('meta[name="description"]');
-    const title = document.title;
-    const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.districtTitle(name, state);
-    meta?.setAttribute('content', pagesFormat.districtDescription(name, stateName, count));
-    return () => {
-      document.title = title;
-      if (described !== null) meta?.setAttribute('content', described);
-    };
+    return nameTab(
+      view.page,
+      pagesFormat.districtTitle(name, state),
+      pagesFormat.districtDescription(name, stateName, count),
+    );
   });
 </script>
 
@@ -84,6 +93,8 @@
   busy={view.loading}
   loading={view.loading && view.name === ''}
   shows={view.id}
+  page={view.page}
+  lists={day.lists}
   {onclose}
   {onsettle}
   bind:element
@@ -130,10 +141,19 @@
     </section>
   {/if}
 
+  <PageDay parts={day.parts} />
+
   {#if view.chance !== null}
     <!-- The district's chance, as a school of it shows it (ChanceSection.svelte). -->
     <ChanceSection chance={view.chance} />
-  {:else if view.waitLine !== null}
+  {/if}
+
+  {#if quiet !== null}
+    <!-- Under the chance: it is the first thing a small phone's sheet has room for. -->
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
+  {/if}
+
+  {#if view.chance === null && view.waitLine !== null}
     <!-- No chance only because the file holds no school day ahead yet: when the next one shows. -->
     <p class="block next-chance" data-testid="next-chance">{view.waitLine}</p>
   {/if}

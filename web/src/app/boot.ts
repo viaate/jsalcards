@@ -57,8 +57,8 @@ import { SHOW_ALL, showsSchool } from '../state/filter';
 import type { MapFilter } from '../state/filter';
 import { createPinStore } from '../state/pin-store';
 import type { PinStore } from '../state/pin-store';
-import { EMPTY_STATE, sameState } from '../state/url';
-import type { Selection, SelectionKind } from '../state/url';
+import { EMPTY_STATE, sameSelection, sameState } from '../state/url';
+import type { Selection, SelectionKind, UrlState } from '../state/url';
 import type { UrlStore } from '../state/url-store';
 import { PUBLISHED_PATHS } from '../types/generated';
 import type { DistrictId, LocalDate, SchoolId, UtcInstant } from '../types/generated';
@@ -91,7 +91,7 @@ import type { EarlyDistrict, WatchDistrictOptions } from './district';
 import type { Active, Controller, ReplayBar } from './replay';
 import { startDiagnostics } from './diagnostics';
 import { startLegal } from './legal';
-import { startPageLink } from './page-link';
+import { frontWords, placeShown, startPageLink } from './page-link';
 import type { Aim, Opening } from './opening';
 import { startServiceWorker } from './service-worker';
 import { ZOOM, selectionForHit, startupSelection, viewForHit, zipHit } from './startup';
@@ -647,7 +647,7 @@ export function boot(options: BootOptions): Services {
           onReplay: (active, shown) => {
             replayOn = active;
             // The map in words says today: it steps aside while the map shows a past day.
-            document.getElementById('words')?.toggleAttribute('hidden', active !== null);
+            frontWords()?.toggleAttribute('hidden', active !== null);
             options.onReplay?.(shown);
             // An open district's panel opens again for the day shown, as a school's does.
             followDistrict();
@@ -744,6 +744,20 @@ export function boot(options: BootOptions): Services {
   signal.addEventListener('abort', startLegal(), { once: true });
   // The page's canonical address: the open school's or district's own page, else the front page.
   signal.addEventListener('abort', startPageLink(), { once: true });
+  /** The school or district last looked for that there is none of here: a link to a made-up id. */
+  let notHere: Selection | null = null;
+  const showPlace = ({ selection }: UrlState): void => {
+    placeShown(
+      selection !== null && selection.kind !== 'zip' && !sameSelection(selection, notHere),
+    );
+  };
+  /** Hears from its panel's reader whether there is one: with none, the page is the front page. */
+  const heardOf = (selection: Selection, found: boolean): void => {
+    if (sameSelection(selection, notHere) !== found) return;
+    notHere = found ? null : selection;
+    showPlace(links.state);
+  };
+  signal.addEventListener('abort', links.subscribe(showPlace), { once: true });
   // The theme engine (theme/engine.ts), where index.html put on a theme the device keeps, or
   // could not load its style sheet and showed Midnight (THEME_RETRY: the engine tries again), or
   // once another tab keeps one: from then on it follows every change. With Midnight, the page's
@@ -951,6 +965,7 @@ export function boot(options: BootOptions): Services {
           id,
           onView: (view) => {
             if (stopped) return;
+            heardOf({ kind: 'district', id }, view !== null);
             code.host.show(view, focus);
             focus = false;
           },
@@ -1118,7 +1133,10 @@ export function boot(options: BootOptions): Services {
             details: source,
             id,
             hint,
-            onView,
+            onView: (view) => {
+              heardOf({ kind: 'school', id }, view !== null);
+              onView(view);
+            },
             // The day shown as it opens, if any: the page opens it again as that changes.
             replay: replayOn,
             // The districts next door, for the chance section: the directory the glow reads,

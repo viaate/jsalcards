@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
 
+  import { servedPage } from '../app/page-link';
   import { copy } from '../copy';
   import { attachSheet } from './sheet';
   import type { Detent, Sheet } from './sheet';
@@ -17,6 +18,14 @@
     loading?: boolean;
     /** What it shows: a new one opens the sheet afresh, at its opening height. */
     shows: string;
+    /**
+     * The address of its own page, where it has one: on the page itself, which the map opened over
+     * (pages/takeover.ts), what the page says besides the panel's own lines is at the panel's
+     * foot, as plain text.
+     */
+    page?: string | undefined;
+    /** Whether what that page's lists say is posted stands there too (app/page-day.ts). */
+    lists?: boolean;
     onclose: () => void;
     /** On a phone, the sheet came to rest at another height: the map's labels make room for it. */
     onsettle?: () => void;
@@ -33,6 +42,8 @@
     busy = false,
     loading = false,
     shows,
+    page,
+    lists = false,
     onclose,
     onsettle = () => undefined,
     element = $bindable(),
@@ -132,6 +143,12 @@
     sheet?.reset();
   });
 
+  const served = $derived(servedPage(page));
+  /** Puts the page's own text in its place here: the elements it was served with. */
+  const holdText: Attachment<HTMLElement> = (node) => {
+    if (served !== null) node.replaceChildren(lists ? served.asServed : served.text);
+  };
+
   /** Closes the panel: a sheet glides away first. */
   function close(): void {
     if (sheet === null) onclose();
@@ -175,6 +192,9 @@
       </button>
     </header>
     {@render children()}
+    {#if served !== null}
+      <div class="page-text" {@attach holdText}></div>
+    {/if}
   </div>
 </aside>
 
@@ -272,6 +292,66 @@
   .head {
     position: relative;
     padding-right: 40px;
+  }
+
+  /* What the page the map opened over says of the place, as it was served, at the panel's foot. */
+  .page-text {
+    /* Last, on a phone too, where a school's panel sets its parts in an order of its own. */
+    order: 9;
+    margin-top: var(--section);
+    padding-top: 8px;
+    font: var(--type-small);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+    border-top: 1px solid var(--border-1);
+  }
+
+  .page-text :global(:is(h1, h2, h3)) {
+    margin: 20px 0 4px;
+    font: var(--type-strong);
+    color: var(--text-1);
+  }
+
+  .page-text :global(h3) {
+    margin-top: 12px;
+    color: inherit;
+  }
+
+  .page-text :global(:is(p, ul, ol, dl, dd)) {
+    margin: 4px 0;
+  }
+
+  .page-text :global(:is(ul, ol)) {
+    padding: 0;
+    list-style: none;
+  }
+
+  .page-text :global(ul > li) {
+    margin: 8px 0;
+  }
+
+  /* The way down to this page, in one line. */
+  .page-text :global(ol) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .page-text :global(ol > li + li)::before {
+    content: '/ ';
+  }
+
+  .page-text :global(dt) {
+    margin-top: 8px;
+    color: var(--text-1);
+  }
+
+  .page-text :global(footer) {
+    margin-top: 20px;
+  }
+
+  .page-text :global(a) {
+    color: inherit;
   }
 
   .close {

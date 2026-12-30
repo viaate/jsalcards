@@ -50,6 +50,7 @@ import sharp from 'sharp';
 import { build, preview } from 'vite';
 import type { PreviewServer } from 'vite';
 
+import { addressOf, viewAt } from './address';
 import { STATUS_KEYS, copy } from '../src/copy';
 import { answerCopy } from '../src/copy-answer';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
@@ -71,6 +72,9 @@ const WEB = fileURLToPath(new URL('..', import.meta.url));
 const GLOW_LAYER = 'snowlight-glow';
 const FIRST_LABEL_LAYER = 'ofm-label-neighbourhood';
 const WRENWOOD_HILL = 'A1900000';
+/** The address of its own page, and of Border Star Montessori's (src/pages/slug.ts). */
+const WRENWOOD_PAGE = `schools/mo/the-wrenwood-hill-school-foxmere-campus-${WRENWOOD_HILL}/`;
+const BORDER_STAR_PAGE = 'schools/mo/border-star-montessori-291640000557/';
 const BORDER_STAR_ID = '291640000557';
 const BORDER_STAR = { lon: -94.592692, lat: 39.013304 };
 /** Where Wrenwood Hill, the made-up private school, is in the test's directory. */
@@ -759,20 +763,20 @@ test.describe('with no data shipped', () => {
     const page = await context.newPage();
     await page.goto('/');
     const before = await page.evaluate(() => history.length);
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
     expect(await page.evaluate(() => history.length)).toBe(before);
 
     // A shared view is what the sender saw: the pin does not replace it.
     await page.goto('/?at=39.045,-94.595,13.2');
     await waitForMap(page);
     await page.waitForTimeout(500);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
 
     // A shared school opens that school, whatever is pinned.
     await page.goto('/?school=291640000557');
     await waitForMap(page);
     await page.waitForTimeout(500);
-    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    expect(addressOf(page.url()).get('school')).toBe('291640000557');
     await context.close();
   });
 
@@ -2884,6 +2888,10 @@ function realPredictions(scene: SceneFile): string {
 async function showSchool(page: Page, id: string | null): Promise<void> {
   await page.evaluate((school) => {
     const url = new URL(location.href);
+    // Open on its own page's address, the view is with the entry (src/state/url-store.ts).
+    const kept = history.state as { snowlightAt?: string } | null;
+    if (kept?.snowlightAt !== undefined) url.searchParams.set('at', kept.snowlightAt);
+    if (/^\/(?:schools|districts)\//u.test(url.pathname)) url.pathname = '/';
     if (school === null) url.searchParams.delete('school');
     else url.searchParams.set('school', school);
     history.pushState(null, '', url);
@@ -3290,14 +3298,21 @@ test.describe('with data staged', () => {
     writeFileSync(path.join(data, '.gitkeep'), '');
 
     const outDir = path.join(root, 'site');
-    await build({
-      root: WEB,
-      publicDir,
-      // A cache of its own, so this build never races another spec's.
-      cacheDir: path.join(root, 'vite-cache'),
-      logLevel: 'warn',
-      build: { outDir, emptyOutDir: true },
-    });
+    // A school's page is its one address here in Missouri (src/one-address.ts); in Kansas, and in
+    // every other state of the test's directory, a school is at its link by id.
+    process.env.SNOWLIGHT_ONE_ADDRESS = 'mo';
+    try {
+      await build({
+        root: WEB,
+        publicDir,
+        // A cache of its own, so this build never races another spec's.
+        cacheDir: path.join(root, 'vite-cache'),
+        logLevel: 'warn',
+        build: { outDir, emptyOutDir: true },
+      });
+    } finally {
+      delete process.env.SNOWLIGHT_ONE_ADDRESS;
+    }
     const port = await freePort();
     server = await preview({
       root: WEB,
@@ -4197,7 +4212,7 @@ test.describe('with data staged', () => {
     await expect(groups.nth(0)).toHaveAccessibleName(copy.search.sections.school);
     await options.nth(0).click();
     await expect(input).toHaveValue('The Wrenwood Hill School - Foxmere Campus');
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
     await expectMapNear(page, 39.033929, -94.580311, 15);
 
     // Text that matches nothing says so, plainly.
@@ -4302,7 +4317,7 @@ test.describe('with data staged', () => {
     await waitForMap(page);
     const start = await mapView(page);
     const entries = await page.evaluate(() => history.length);
-    const search = (): URLSearchParams => new URL(page.url()).searchParams;
+    const search = (): URLSearchParams => addressOf(page.url());
 
     const input = page.locator('input.search-input');
     const options = page.locator('[role="option"]');
@@ -4353,7 +4368,7 @@ test.describe('with data staged', () => {
     await page.goto(`${site}?school=291640000557`);
     await waitForMap(page);
     await expectMapNear(page, 39.013304, -94.592692, 15);
-    await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
+    await expect.poll(() => viewAt(page)).not.toBeNull();
 
     await page.addInitScript(
       ([key, school]) => {
@@ -4364,7 +4379,7 @@ test.describe('with data staged', () => {
     await page.goto(site);
     await waitForMap(page);
     await expectMapNear(page, 39.033929, -94.580311, 15);
-    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    expect(addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
     expect(problems).toEqual([]);
     await context.close();
   });
@@ -4419,7 +4434,7 @@ test.describe('with data staged', () => {
       await page.goto(`${site}?school=291640000557`);
       await waitForMap(page);
       await expectMapNear(page, 39.013304, -94.592692, 15);
-      await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
+      await expect.poll(() => viewAt(page)).not.toBeNull();
       await opensStraight(15);
 
       await page.addInitScript(
@@ -4518,13 +4533,15 @@ test.describe('with data staged', () => {
     expect(shown.late).toBe(false);
     expect(shown.stayed).toBeGreaterThan(READABLE_MS);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      `${site}?school=${WRENWOOD_HILL}`,
+      `${site}${WRENWOOD_PAGE}`,
     );
+    // The address bar has it too, the school picked from the search.
+    expect(page.url()).toBe(`${site}${WRENWOOD_PAGE}`);
 
     // Escape closes it: the school leaves the address.
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
 
     // A link to a public school opens its panel too: closed today, with its district.
     await page.goto(`${site}?school=291640000557`);
@@ -4540,7 +4557,7 @@ test.describe('with data staged', () => {
     // Its nearest school opens from the list: the map goes there, and its panel takes this one's place.
     await panel.locator('.near').first().click();
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
     // The new panel takes the focus, as after a pick in search.
     await expect(panel).toBeFocused();
     await expectMapNear(page, 39.033929, -94.580311, 15);
@@ -4591,7 +4608,7 @@ test.describe('with data staged', () => {
       // only once the link is copied.
       await expect.poll(async () => (await saved()).said).toContain(shareCopy.saved);
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-        `${site}?school=${BORDER_STAR_ID}`,
+        `${site}${BORDER_STAR_PAGE}`,
       );
       expect(download.suggestedFilename()).toBe(`snowlight-291640000557-${kind}.png`);
       const png = readFileSync(await download.path());
@@ -4889,7 +4906,7 @@ test.describe('with data staged', () => {
       url: string;
       files: { name: string; type: string; width: number; height: number }[];
     }[];
-    expect(sheet?.url).toBe(`${site}?school=${WRENWOOD_HILL}`);
+    expect(sheet?.url).toBe(`${site}${WRENWOOD_PAGE}`);
     expect(sheet?.title).toBe('The Wrenwood Hill School');
     expect(sheet?.files).toEqual([
       {
@@ -4922,7 +4939,7 @@ test.describe('with data staged', () => {
     )) as { title: string; url: string; files: unknown[] }[];
     expect(linkSheet).toMatchObject({
       title: 'The Wrenwood Hill School',
-      url: `${site}?school=${WRENWOOD_HILL}`,
+      url: `${site}${WRENWOOD_PAGE}`,
       files: [],
     });
     expect(problems).toEqual([]);
@@ -7048,9 +7065,7 @@ test.describe('with data staged', () => {
       .locator('.bar')
       .evaluate((bar) => bar.getBoundingClientRect().bottom);
     await expect.poll(sheetTop).toBeCloseTo(opensAt, 0);
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: FIRST_FLIGHT_MS })
-      .not.toBeNull();
+    await expect.poll(() => viewAt(page), { timeout: FIRST_FLIGHT_MS }).not.toBeNull();
     const school = await page.evaluate(() => {
       const map = window.snowlightMap;
       if (map === undefined) throw new Error('no map');
@@ -7096,7 +7111,7 @@ test.describe('with data staged', () => {
     // Pulled down past the name, it goes, and the school leaves the address.
     await drag(width / 2, opensAt + 12, height - 8, 300);
     await expect(sheet).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
 
     // On the made-up storm day: the answer (today's status and the chance of a closure) is above
     // the fold as the sheet opens, and the buttons come after it.
@@ -7127,7 +7142,7 @@ test.describe('with data staged', () => {
     // Its close button: the sheet glides away, and the school leaves the address.
     await panel.locator('.close').tap();
     await expect(panel).toHaveCount(0);
-    expect(new URL(stormy.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(stormy.url()).get('school')).toBeNull();
     expect(problems).toEqual([]);
     expect(stormProblems).toEqual([]);
     await context.close();
@@ -7544,7 +7559,7 @@ test.describe('with data staged', () => {
       // At the school's address each time, and marked only if it loaded again.
       expect(reloads).toContain(documents.length - 1);
       for (const url of documents) {
-        expect(new URL(url).searchParams.get('school')).toBe(WRENWOOD_HILL);
+        expect(addressOf(url).get('school')).toBe(WRENWOOD_HILL);
       }
       expect(await lastLost(page)).toBe(
         documents.length === 1 ? null : String(SYNTHETIC_NOW.getTime()),
@@ -7601,7 +7616,7 @@ test.describe('with data staged', () => {
       expect(requests.filter((url) => refused.test(url)).length).toBeGreaterThanOrEqual(2);
       expect(reloads).toContain(documents.length - 1);
       for (const url of documents) {
-        expect(new URL(url).searchParams.get('school')).toBe(WRENWOOD_HILL);
+        expect(addressOf(url).get('school')).toBe(WRENWOOD_HILL);
       }
       const unmarked = last === null ? null : String(last);
       expect(await lastLost(page)).toBe(
@@ -7648,7 +7663,7 @@ test.describe('with data staged', () => {
       await page.goto(`${site}?school=${WRENWOOD_HILL}&at=39.0313,-94.5803,15`);
       await expectSchoolAndMap(page, failed, problems);
       expect(ran).toHaveLength(1);
-      expect(documents.map((url) => new URL(url).searchParams.get('school'))).toEqual([
+      expect(documents.map((url) => addressOf(url).get('school'))).toEqual([
         WRENWOOD_HILL,
         WRENWOOD_HILL,
       ]);
@@ -7800,7 +7815,7 @@ test.describe('with data staged', () => {
       await expect(page.locator('.mode-switch')).toBeVisible();
       const mode = (): Promise<string | undefined> =>
         page.evaluate(() => document.documentElement.dataset.mode);
-      const address = new URL(page.url()).searchParams;
+      const address = addressOf(page.url());
       if (uses) {
         expect(await mode()).toBeUndefined();
         expect(address.get('mode')).toBeNull();
@@ -7931,9 +7946,7 @@ test.describe('with data staged', () => {
     expect(documents).toHaveLength(2);
     // Closed, as Escape closes a school whose panel has yet to show.
     await page.keyboard.press('Escape');
-    await expect
-      .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: 10_000 })
-      .toBeNull();
+    await expect.poll(() => addressOf(page.url()).get('school'), { timeout: 10_000 }).toBeNull();
     // Eleven minutes on, past the ten that keep the page from loading again, and more than the
     // longest wait between two tries (app/tries.ts TRY_TIMES.longest) with no panel open.
     await page.clock.setFixedTime(new Date(SYNTHETIC_NOW.getTime() + 11 * 60_000));
@@ -7947,7 +7960,7 @@ test.describe('with data staged', () => {
     await input.pressSequentially('wrenwood', { delay: 20 });
     await page.locator('[role="option"]').first().click();
     await expect.poll(() => documents.length, { timeout: FIRST_FLIGHT_MS }).toBe(3);
-    expect(new URL(documents[2] ?? '').searchParams.get('school')).toBe(WRENWOOD_HILL);
+    expect(addressOf(documents[2] ?? '').get('school')).toBe(WRENWOOD_HILL);
     await expect.poll(() => ran.length, { timeout: FIRST_FLIGHT_MS }).toBe(3);
     await page.waitForTimeout(3_000);
     expect(documents).toHaveLength(3);
@@ -8500,7 +8513,7 @@ test.describe('with data staged', () => {
     answered = true;
     await Promise.all(held.map((route) => route.continue()));
     await expect
-      .poll(() => new URL(page.url()).searchParams.get('school'), { timeout: FIRST_FLIGHT_MS })
+      .poll(() => addressOf(page.url()).get('school'), { timeout: FIRST_FLIGHT_MS })
       .toBe(WRENWOOD_HILL);
     await expect(panel.locator('.action')).toHaveText([copy.actions.pin, copy.actions.share], {
       timeout: FIRST_FLIGHT_MS,
@@ -8509,7 +8522,8 @@ test.describe('with data staged', () => {
 
     await page.goBack();
     await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
-    expect(page.url()).toBe(link);
+    // The link again, now by the address of the school's page.
+    await expect(page).toHaveURL(`${site}${BORDER_STAR_PAGE}`);
     await context.close();
   });
 
@@ -8538,8 +8552,8 @@ test.describe('with data staged', () => {
       timeout: FIRST_FLIGHT_MS,
     });
     await expectMapNear(page, 39.013304, -94.592692, 15);
-    await expect.poll(() => new URL(page.url()).searchParams.get('at')).not.toBeNull();
-    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    await expect.poll(() => viewAt(page)).not.toBeNull();
+    expect(addressOf(page.url()).get('school')).toBe('291640000557');
     expect(tries).toHaveLength(2);
     await context.close();
   });
@@ -8586,7 +8600,7 @@ test.describe('with data staged', () => {
         )
         .toBe(true);
       await settleMap(page);
-      const at = (new URL(page.url()).searchParams.get('at') ?? '').split(',').map(Number);
+      const at = ((await viewAt(page)) ?? '').split(',').map(Number);
       const school = await onScreen(page, BORDER_STAR);
       return [...at, school.x, school.y];
     };
@@ -8622,7 +8636,7 @@ test.describe('with data staged', () => {
     const strip = await page.locator('.bar').evaluate((bar) => bar.getBoundingClientRect().bottom);
     await zoomedInto(page, { left: 0, top: strip, right: 1440, bottom: 900 });
     await expect(panel).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
+    expect(addressOf(page.url()).get('school')).toBeNull();
     const star = await onScreen(page, BORDER_STAR);
 
     // There, a click on Border Star's light means it: the same panel, the same address and the
@@ -8634,7 +8648,7 @@ test.describe('with data staged', () => {
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today], {
       timeout: FIRST_FLIGHT_MS,
     });
-    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    expect(addressOf(page.url()).get('school')).toBe('291640000557');
     await expect(input).toHaveValue('Border Star Montessori');
     await expect(panel).toBeFocused();
     // The search index keeps places to 4 decimals (search/format.ts), about 10 m, and the glow
@@ -8649,15 +8663,12 @@ test.describe('with data staged', () => {
     await page.mouse.click(1300, 200);
     await page.waitForTimeout(1000);
     await expect(panel.locator('h2')).toHaveText('Border Star Montessori');
-    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    expect(addressOf(page.url()).get('school')).toBe('291640000557');
     // The click was a step of its own: Back returns to where the zoom toward the two had come.
     await page.goBack();
     await expect(panel).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('school')).toBeNull();
-    expect(Number((new URL(page.url()).searchParams.get('at') ?? '').split(',')[2])).toBeCloseTo(
-      11,
-      1,
-    );
+    expect(addressOf(page.url()).get('school')).toBeNull();
+    expect(Number(((await viewAt(page)) ?? '').split(',')[2])).toBeCloseTo(11, 1);
     expect(problems).toEqual([]);
     await context.close();
   });
@@ -8783,7 +8794,7 @@ test.describe('with data staged', () => {
     const light = await onScreen(page, open);
     await page.mouse.click(Math.round(light.x), Math.round(light.y));
     await expect(panel.locator('h2')).toHaveText('The Lighthouse Schools', { timeout: 30_000 });
-    expect(new URL(page.url()).searchParams.get('school')).toBe(open.id);
+    expect(addressOf(page.url()).get('school')).toBe(open.id);
     await expect(panel.locator('.status .headline')).toHaveText([copy.statusLine.closed.today]);
     // The other first under Nearby, at the same place, with no status of its own to key.
     const first = panel.locator('.near').first();
@@ -8796,7 +8807,7 @@ test.describe('with data staged', () => {
     // Opened from there, the other school's panel says nothing of the closed one's day.
     await first.click();
     await expect(panel.locator('h2')).toHaveText('Diamond Star Academy');
-    await expect.poll(() => new URL(page.url()).searchParams.get('school')).toBe(other.id);
+    await expect.poll(() => addressOf(page.url()).get('school')).toBe(other.id);
     await expect(panel.locator('.status .headline')).toHaveCount(0);
     await expect(panel.locator('.status .glyph')).toHaveCount(0);
     const back = panel.locator('.near').first();
@@ -8868,7 +8879,7 @@ test.describe('with data staged', () => {
     await clickLights();
     await zoomedInto(page, besidePanel);
     await expect(panel.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    expect(addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
 
     // The menu open in the school's place, ending tens of pixels from where the panel ends: the
     // press on the map closes it (MenuPanel.svelte), so the two zoom into the map right of the
@@ -8980,7 +8991,7 @@ test.describe('with data staged', () => {
     await expect(input).not.toBeFocused();
     await zoomedInto(page, { left: 0, top: strip, right: width, bottom: await sheetTop() });
     await expect(sheet.locator('h2')).toHaveText('The Wrenwood Hill SchoolFoxmere Campus');
-    expect(new URL(page.url()).searchParams.get('school')).toBe(WRENWOOD_HILL);
+    expect(addressOf(page.url()).get('school')).toBe(WRENWOOD_HILL);
 
     // Down to its name alone, the sheet leaves more of the map: the two zoom into that.
     await drag(width / 2, opensAt + 12, height - 200, 400);
@@ -9655,7 +9666,9 @@ test.describe('with data staged', () => {
                 else localStorage.setItem('snowlight:theme', JSON.stringify({ id: next }));
               }, id);
             await keep('snowball');
-            await page.reload();
+            // By its id again, not a reload: the night's own name for the school is not the one
+            // this build has a page for.
+            await page.goto(`${site}?school=${SHAWNEE_MISSION_EAST}`);
             await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
             await expect
               .poll(() => page.evaluate(() => document.documentElement.dataset.theme))
@@ -9669,7 +9682,7 @@ test.describe('with data staged', () => {
             await expectKeyWithWords(chart, `${label} snowball 320`);
             await page.setViewportSize({ width: 390, height: 844 });
             await keep(null);
-            await page.reload();
+            await page.goto(`${site}?school=${SHAWNEE_MISSION_EAST}`);
             await expect(section.locator('.number')).toHaveText('64%', { timeout: 60_000 });
           }
         }

@@ -17,6 +17,17 @@
  * moving to the school. Parameters other modules add to the query are left as
  * they are.
  *
+ * In the states where a school and a district have one address, their own page's
+ * (one-address.ts, page-path.ts), it is what the bar shows while they are open and what a share
+ * gives, with nothing added to it. An entry says the address by id until the
+ * page's own is known (`named`: the panel names it, a moment after it opens),
+ * then becomes it in place, a link sent by id among them. The view such an
+ * entry is left with is kept in its history state (VIEW_STATE), so Back,
+ * Forward and a reload find it as they do with ?at=. With nothing open, the
+ * address is the front page's again. Everywhere else, and in a build with no
+ * pages, the address stays the one by id, and a page's own address, which the
+ * map is only at with no network (pwa/config.ts), becomes it.
+ *
  * A map view no link can open, its center outside the bounds every view link
  * is held to (as over Hawaii in Flights), is recorded as no view: a link would
  * open at the nearest coast instead, so a reload or a shared copy opens the
@@ -27,8 +38,11 @@ import { wrapLongitude } from '../map/basemap/bounds';
 import {
   EMPTY_STATE,
   mergeHref,
+  formatView,
   normalizeView,
+  pageSelection,
   parseUrlState,
+  parseView,
   roundView,
   sameSelection,
   sameState,
@@ -49,6 +63,20 @@ export type StateOrigin =
   /** A call to select or setView. */
   | 'app';
 
+/** Where an entry whose address is a page keeps its map view, in its history state, as ?at= writes it. */
+export const VIEW_STATE = 'snowlightAt';
+
+/**
+ * The states where a page is the one address (one-address.ts), as tools/school-pages.ts writes them
+ * into the build: none in one with no pages, so under another path, behind the waitlist or without
+ * a directory.
+ */
+declare const __ONE_ADDRESS__: string | undefined;
+const ONE_ADDRESS = typeof __ONE_ADDRESS__ === 'string' ? __ONE_ADDRESS__ : '';
+
+/** Said on the window as an open panel names its page, kept beside it (app/page-link.ts PANEL_PAGE). */
+const PANEL_PAGE = 'snowlight:page';
+
 export type UrlStateListener = (state: UrlState, origin: StateOrigin) => void;
 
 /** The parts of `window` the store uses, so tests can hand it a fake. */
@@ -68,6 +96,8 @@ export interface UrlStoreOptions {
   host?: UrlStoreHost;
   /** How long the view must be still before it is written. Default 300 ms. */
   debounceMs?: number;
+  /** The states where a page is the one address ("nc,tn", "all", ""). Defaults to this build's. */
+  pages?: string;
 }
 
 export interface SelectOptions {
@@ -115,6 +145,16 @@ export interface UrlStore {
   destroy(): void;
 }
 
+/** The store itself, which also hears of pages. */
+export interface PagedUrlStore extends UrlStore {
+  /**
+   * The page of a school or a district ("/schools/nc/…/"), once it is known: where a page is the
+   * one address, the address becomes it, in place, while what it is about is open, now and whenever
+   * it is opened again.
+   */
+  named(path: string): void;
+}
+
 const DEFAULT_DEBOUNCE_MS = 300;
 /** After the browser refuses a write: wait this long, this many times, then leave it to the next change. */
 const RETRY_MS = 2_000;
@@ -138,9 +178,15 @@ function checkSelection(selection: Selection | null): void {
   if (selection !== null) stateQuery({ selection, view: null });
 }
 
-export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
+export function createUrlStore(options: UrlStoreOptions = {}): PagedUrlStore {
   const host: UrlStoreHost = options.host ?? window;
   const debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+  const pages = options.pages ?? ONE_ADDRESS;
+  /** Whether the page at `path` is the one address of what it is about: by its state's folder. */
+  const isAddress = (path: string): boolean =>
+    pages === 'all' || pages.split(',').includes(path.split('/')[2] ?? '');
+  /** The pages known so far, by what each is about. */
+  const known = new Map<string, string>();
   const listeners = new Set<UrlStateListener>();
 
   let state: UrlState = EMPTY_STATE;
@@ -152,13 +198,35 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
     for (const listener of [...listeners]) listener(state, origin);
   };
 
+  const keyOf = (selection: Selection): string => `${selection.kind} ${selection.id}`;
+  /** The page of what is open, or null: none open, none known, or none in this build. */
+  const pageOf = ({ selection }: UrlState): string | null =>
+    selection === null ? null : (known.get(keyOf(selection)) ?? null);
+
+  /** An entry's history state with the view of `state` in it, where its address has no room for one. */
+  const stateWith = (entry: unknown, page: string | null): unknown => {
+    const kept = typeof entry === 'object' && entry !== null ? { ...entry } : {};
+    const at = page === null || state.view === null ? null : formatView(state.view);
+    if (at === ((kept as Record<string, unknown>)[VIEW_STATE] ?? null)) return entry;
+    if (at !== null) return { ...kept, [VIEW_STATE]: at };
+    const others = Object.entries(kept).filter(([key]) => key !== VIEW_STATE);
+    return others.length === 0 ? null : Object.fromEntries(others);
+  };
+  const viewIn = (entry: unknown): View | null => {
+    const at = (entry as Record<string, unknown> | null)?.[VIEW_STATE];
+    return typeof at === 'string' ? parseView(at) : null;
+  };
+
   /** Writes `state` to the current entry, or to a new one. False if the browser refused. */
   const write = (mode: 'push' | 'replace'): boolean => {
-    const target = mergeHref(host.location.href, state);
-    if (mode === 'replace' && target === host.location.href) return true;
+    const page = pageOf(state);
+    const target = mergeHref(host.location.href, state, page);
+    const entry: unknown = mode === 'push' ? null : host.history.state;
+    const next = stateWith(entry, page);
+    if (mode === 'replace' && target === host.location.href && next === entry) return true;
     try {
-      if (mode === 'push') host.history.pushState(null, '', target);
-      else host.history.replaceState(host.history.state, '', target);
+      if (mode === 'push') host.history.pushState(next, '', target);
+      else host.history.replaceState(next, '', target);
       return true;
     } catch (error) {
       // Safari throws once a page rewrites its URL too often; the next write catches up.
@@ -189,7 +257,14 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
 
   /** Reads the address and drops what does not parse from it. */
   const load = (): void => {
-    state = parseUrlState(new URL(host.location.href).search);
+    const url = new URL(host.location.href);
+    state = parseUrlState(url.search);
+    const own = pageSelection(url.pathname);
+    if (own !== null) {
+      // The page's address says what is open, whatever its query says besides.
+      if (isAddress(url.pathname) && !known.has(keyOf(own))) known.set(keyOf(own), url.pathname);
+      state = { selection: own, view: state.view ?? viewIn(host.history.state) };
+    }
     write('replace');
   };
 
@@ -205,7 +280,21 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
     if (host.document?.visibilityState !== 'visible') flush();
   };
 
+  const named = (path: string): void => {
+    const about = destroyed || !isAddress(path) ? null : pageSelection(path);
+    if (about === null || known.get(keyOf(about)) === path) return;
+    known.set(keyOf(about), path);
+    if (sameSelection(about, state.selection) && !write('replace')) schedule(RETRY_MS);
+  };
+  const onPanel = (): void => {
+    const { snowlightPanel } = host as { snowlightPanel?: string };
+    if (snowlightPanel !== undefined) named(snowlightPanel);
+  };
+
   load();
+  // One named before this code was in (late-url-store.ts), then each as it is.
+  onPanel();
+  host.addEventListener(PANEL_PAGE, onPanel);
   host.addEventListener('popstate', onPopState);
   host.addEventListener('pagehide', flush);
   host.document?.addEventListener('visibilitychange', onHidden);
@@ -257,14 +346,17 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
       notify('app');
     },
 
+    named,
+
     flush,
 
     shareUrl(shareOptions = {}) {
       const withView = shareOptions.view ?? state.selection === null;
-      return shareHref(host.location.href, {
-        selection: state.selection,
-        view: withView ? state.view : null,
-      });
+      return shareHref(
+        host.location.href,
+        { selection: state.selection, view: withView ? state.view : null },
+        pageOf(state),
+      );
     },
 
     destroy() {
@@ -273,6 +365,7 @@ export function createUrlStore(options: UrlStoreOptions = {}): UrlStore {
       destroyed = true;
       listeners.clear();
       host.removeEventListener('popstate', onPopState);
+      host.removeEventListener(PANEL_PAGE, onPanel);
       host.removeEventListener('pagehide', flush);
       host.document?.removeEventListener('visibilitychange', onHidden);
     },

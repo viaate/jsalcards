@@ -2,7 +2,9 @@
  * Puts the opener (src/app/opener.ts) into the build: a chunk of its own, and in
  * index.html's head the one line that asks for it, only for an address that names a school or a
  * district, or, for a bare one, on a device that keeps a pinned school. Any other visit asks for nothing more than
- * it did.
+ * it did. The line reads a school's or a district's own page as such an address too: the worker
+ * answers one with this page where there is no network (src/pwa/config.ts), and the page itself
+ * runs the very same line, with the opener's code beside it (tools/page-takeover.ts).
  *
  * The line hands the opener the panels' style sheets, which the bundler names only once the chunks
  * are written, too late for a list inside one. A build with the waitlist gets none of this.
@@ -55,7 +57,7 @@ export function openerLine(
 ): string {
   // A browser that keeps no storage (reading it throws) opens a bare address as it did.
   return (
-    `<script>try{(/[?&](school|district)=/.test(location)||!location.search[1]&&localStorage['snowlight:pin'])` +
+    `<script>try{(/[?&/](school|district)s?[=/]/.test(location)||!location.search[1]&&localStorage['snowlight:pin'])` +
     `&&(snowlightOpener=Promise.race([import(${JSON.stringify(opener)})` +
     `.then(o=>o.start(${JSON.stringify(school)},${JSON.stringify(district)})),new Promise(r=>setTimeout(r,1e3))])` +
     `.catch(()=>0))}catch{}</script>`

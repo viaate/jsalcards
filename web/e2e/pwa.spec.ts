@@ -442,8 +442,8 @@ function precacheList(siteRoot: string): string[] {
 /**
  * Whether a file the build wrote belongs to the app shell, judged by what it
  * is: the page, its tab icons and manifest, every script and style (the MapLibre
- * chunks and its worker among them), the Latin font subsets and the bundled
- * US lines. Source maps, app icons, other font subsets and data are not.
+ * chunks and its worker among them), what a school's own page is made with, the
+ * Latin font subsets and the bundled US lines. Source maps, app icons, other font subsets and data are not.
  */
 function isShellFile(file: string): boolean {
   if (file === 'index.html' || FAVICONS.includes(file) || file === MANIFEST_FILE) return true;
@@ -451,6 +451,9 @@ function isShellFile(file: string): boolean {
   // worker, which a new version of it then updates.
   if (file === PUSH_FILE) return true;
   if (/^assets\/[^/]+\.(?:js|css)$/.test(file)) return true;
+  // The two scripts that bring the map onto a school's own page, and that page's style sheet
+  // (src/pages/takeover.ts), so a link to a school opens as fast for whoever has been here before.
+  if (/^(?:assets\/p\/[\da-f]{6}\.js|pages\/[\da-f]{6}\.css)$/.test(file)) return true;
   // Geist's Latin faces; a theme's own face (Snowball's Fredoka) loads with its theme, cached then.
   if (/^assets\/[^/]+\.woff2$/.test(file))
     return /^assets\/geist-(?:[^/]*-)?latin(?:-ext)?-/.test(file);

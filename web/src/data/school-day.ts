@@ -281,6 +281,23 @@ export function schoolStatus(input: StatusInput): SchoolStatus {
   return { today: open ? 'open' : null, tomorrow, ...after };
 }
 
+/**
+ * The day a panel over its own page (app/page-link.ts servedPage) can say nothing is posted for, as
+ * the page's first sentence has it (pages/posted.ts saidDays): the school's today, or Monday on a
+ * weekend. Null where the closings file is not from the school's today, so it cannot say.
+ */
+export function quietDay(
+  closings: ClosingsFile | null,
+  now: Date,
+  timeZone: string | null,
+): LocalDate | null {
+  const made = closings === null ? null : parseInstant(closings.generated_at);
+  const today = schoolToday(now, timeZone);
+  if (made === null || today === null || schoolToday(made, timeZone) !== today) return null;
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return weekday === 6 ? nextDay(nextDay(today)) : weekday === 0 ? nextDay(today) : today;
+}
+
 /** One day's outlook for a school's district. */
 export type DayOutlook =
   | {
@@ -423,4 +440,16 @@ export function schoolOutlook(input: OutlookInput): Outlook {
     ...(generated === null ? {} : { generatedAt: generated }),
     fileDay: at,
   };
+}
+
+/** Which of a panel's live files are not read: the closings, and the chance with them, or that alone. */
+export type Unread = 'closings' | 'chance';
+
+/** What of the day a panel waits for once it has settled, or null where it has read all it asked for. */
+export function unreadOf(live: {
+  readonly closings: object | null;
+  readonly predictions: object | null;
+}): Unread | null {
+  if (live.closings === null) return 'closings';
+  return live.predictions === null ? 'chance' : null;
 }

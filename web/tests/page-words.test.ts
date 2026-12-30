@@ -20,7 +20,7 @@ import {
 import type { FixtureRow } from './fixtures/school-pages';
 
 /** What these pages said when REWRITTEN was last moved. */
-const WORDS = { rewritten: '2026-12-31T00:00:00Z', key: '13v170fxkpu' };
+const WORDS = { rewritten: '2026-12-31T06:00:00Z', key: '13v170fxkpu' };
 
 /**
  * A page's words, whatever its markup, its scripts and its links are. The link to its answer at /ask

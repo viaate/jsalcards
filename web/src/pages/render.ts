@@ -297,6 +297,11 @@ interface Frame {
    * map shows of no one place.
    */
   readonly app?: string;
+  /**
+   * In place of `app`, where a school's or a district's page is its one address (one-address.ts):
+   * the script that opens the live map on the page itself, for every visitor alike (takeover.ts).
+   */
+  readonly map?: string;
   /** Whether it has rows that unfold: it then remembers which are open (KEEP_FOLDS). */
   readonly folds?: true;
   /** Rules of this page's own, so the one style sheet stays as it is for every other page. */
@@ -367,6 +372,10 @@ export const PREVIEW_PICTURE = '/share-card.v2.png';
 export function page(frame: Frame, css: string): string {
   const url = escapeHtml(`${SITE}${frame.path}`);
   const title = escapeHtml(frame.title);
+  /** A page that lists others, and is no school's or district's own. */
+  const list = frame.app === undefined && frame.map === undefined;
+  /** Its script: the map's, which asks for the live refresh itself where the map cannot come. */
+  const script = frame.map ?? frame.live?.script;
   const crumbs = [
     ...frame.crumbs.map((crumb) => `<li>${link(crumb.path, crumb.name)}</li>`),
     `<li aria-current="page">${escapeHtml(frame.here)}</li>`,
@@ -385,15 +394,18 @@ export function page(frame: Frame, css: string): string {
     `<meta name=description content="${escapeHtml(frame.description)}">`,
     `<link rel=canonical href="${url}">`,
     // What a phone shows when a list's link, or /about/'s, is texted. The 136,000 school and
-    // district pages go without, for the bytes. It is no change of a page (changes.ts), and the
-    // quotes stay: not every app that makes a preview reads a page as a browser does.
-    frame.app === undefined
+    // district pages go without, for the bytes; those that are their one address name the picture
+    // alone, and an app that finds no title or description for a preview takes the page's own. It
+    // is no change of a page (changes.ts), and the quotes stay: not every app that makes a preview
+    // reads a page as a browser does.
+    frame.map === undefined ? '' : `<meta property="og:image" content="${SITE}${PREVIEW_PICTURE}">`,
+    list
       ? `<meta property="og:title" content="${title}"><meta property="og:image" content="${SITE}${PREVIEW_PICTURE}"><meta name="twitter:card" content="summary_large_image">`
       : '',
     '<link rel=icon href=/favicon-32.v2.png>',
     `<link rel=stylesheet href=${escapeHtml(css)}>`,
     frame.style === undefined ? '' : `<style>${frame.style}</style>`,
-    frame.live === undefined ? '' : `<script src=${escapeHtml(frame.live.script)} defer></script>`,
+    script === undefined ? '' : `<script src=${escapeHtml(script)} defer></script>`,
     jsonLdScript(frame.jsonLd),
     tight(
       [
@@ -405,16 +417,16 @@ export function page(frame: Frame, css: string): string {
         frame.crumbs.length === 0
           ? ''
           : `<nav aria-label="${escapeHtml(pagesCopy.breadcrumb)}"><ol>${crumbs}</ol></nav>`,
-        `<main${frame.app === undefined ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
+        `<main${list ? ' class="list"' : ''}${frame.live?.attributes ?? ''}>${frame.body}</main>`,
         // The style sheet sets a list's footer apart; a school's and a district's page has dots.
         // A list's leads to /about/ too; the 136,000 other pages leave it out, for the bytes.
-        `<footer${frame.app === undefined ? ` style="gap:${LIST_GAP}"` : ''}>${[
+        `<footer${list ? ` style="gap:${LIST_GAP}"` : ''}>${[
           link(INDEX_PATH, pagesCopy.schoolsByState),
           link('/', pagesCopy.liveMap),
-          ...(frame.app === undefined ? [link(ABOUT_PATH, copy.nav.about)] : []),
+          ...(list ? [link(ABOUT_PATH, copy.nav.about)] : []),
           link('/?privacy', pagesCopy.privacy),
           link('/?terms', pagesCopy.terms),
-        ].join(frame.app === undefined ? ' ' : DOT)}</footer>`,
+        ].join(list ? ' ' : DOT)}</footer>`,
       ].join(''),
     ),
     frame.folds === true ? `<script>${KEEP_FOLDS}</script>` : '',
@@ -661,6 +673,8 @@ export interface SchoolPaths {
   readonly css: string;
   /** The live refresh's script (live.ts) and the school's district position (-1 for none). */
   readonly live?: { readonly script: string; readonly district: number };
+  /** The script that opens the live map on the page (takeover.ts), where it is the one address. */
+  readonly map?: string;
   /** When the build ran, for the page's "Page built" line. */
   readonly builtAt?: Date;
 }
@@ -706,7 +720,9 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
         address.length === 0 ? null : address.join(', '),
       ),
     ),
-    `<p>${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`,
+    paths.map === undefined
+      ? `<p>${link(`/?school=${school.id}`, pagesFormat.openOnMap(school.name))}</p>`
+      : '',
     nearSection(school.near),
     pastSection(school.past),
     factsSection(pagesCopy.about, facts),
@@ -725,7 +741,7 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
   return page(
     {
       ...frame,
-      app: `/?school=${school.id}`,
+      ...(paths.map === undefined ? { app: `/?school=${school.id}` } : { map: paths.map }),
       ...(paths.builtAt === undefined
         ? {}
         : {
@@ -765,7 +781,12 @@ function memberItems(
   return `<ul>${items.join('')}</ul>`;
 }
 
-export function districtPage(district: DistrictEntry, statePath: string, css: string): string {
+export function districtPage(
+  district: DistrictEntry,
+  statePath: string,
+  css: string,
+  map?: string,
+): string {
   const frame = {
     path: district.path,
     title: districtTitle(district),
@@ -795,7 +816,9 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     plainAnswer(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
-    `<p>${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`,
+    map === undefined
+      ? `<p>${link(`/?district=${district.id}`, pagesFormat.openOnMap(district.name))}</p>`
+      : '',
     nearSection(district.near),
     pastSection(district.past),
     factsSection(pagesCopy.aboutDistrict, facts),
@@ -807,7 +830,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
   return page(
     {
       ...frame,
-      app: districtApp(district),
+      ...(map === undefined ? { app: districtApp(district) } : { map }),
       jsonLd: pageLd('CollectionPage', null, district.modified, null),
       body,
     },

@@ -26,8 +26,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import { chromium, devices, expect, test } from '@playwright/test';
+import type { BrowserContextOptions, Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import type { Plugin, PreviewServer } from 'vite';
 
@@ -39,6 +39,7 @@ import { nearCopy, pagesCopy } from '../src/copy-pages';
 import { snowDayCopy } from '../src/copy-snow-day';
 import { chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
+import { PIN_KEY } from '../src/state/pin';
 import {
   detailsIndex,
   kansasMoment,
@@ -53,6 +54,7 @@ const WEB = fileURLToPath(new URL('..', import.meta.url));
 const EAST = '/schools/ks/shawnee-mission-east-high-201164001574/';
 /** The live root this build names: never a real host, every read answered by page.route. */
 const LIVE = 'https://live.snow.test/v1/';
+const DISTRICT = '/districts/ks/shawnee-mission-public-schools-2011640/';
 const STAR = '/schools/mo/border-star-montessori-291640000557/';
 
 test.beforeEach(() => {
@@ -109,9 +111,8 @@ function pagesNotFound(outDir: string): Plugin {
 }
 
 /**
- * Every address the page is at from here on, in turn. The map adds its view to an address as soon
- * as it has taken the place in, which on a busy machine can be before a test first looks: the
- * address the page was sent to is read from these.
+ * Every address the page is at from here on, in turn. The map changes an address in place, which
+ * on a busy machine can be before a test first looks: what the page was at is read from these.
  */
 function addressesOf(page: Page): string[] {
   const been: string[] = [];
@@ -121,11 +122,66 @@ function addressesOf(page: Page): string[] {
   return been;
 }
 
+/**
+ * Notes, frame by frame, when the page of a closed school does not say so: neither its own text nor,
+ * once that has gone, its panel above the text at its foot. Read with `silent`.
+ */
+async function noteSilence(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const noted: string[] = [];
+    Object.assign(window, { noted });
+    let begun = false;
+    const look = (): void => {
+      const text = document.querySelector<HTMLElement>('body > main');
+      const panel = document.querySelector<HTMLElement>('aside.detail');
+      const foot = panel?.querySelector<HTMLElement>('.page-text')?.innerText ?? '';
+      const says = text?.innerText ?? panel?.innerText.replace(foot, '') ?? '';
+      begun ||= text !== null && document.readyState !== 'loading';
+      if (begun && !/\bclosed\b/iu.test(says))
+        noted.push(`${String(Math.round(performance.now()))} ms: ${says.slice(0, 80)}`);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+const silent = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as unknown as { noted: string[] }).noted);
+
 test.describe('the open site', () => {
   test.describe.configure({ mode: 'default' });
   let root = '';
   let server: PreviewServer | undefined;
   let site = '';
+  let outDir = '';
+  /** The built site, answered as GitHub Pages answers, at a port of its own; without what `gone` names. */
+  const serve = async (
+    gone: () => RegExp | null = () => null,
+  ): Promise<{ server: PreviewServer; url: string }> => {
+    const port = await freePort();
+    const one = await preview({
+      root: WEB,
+      logLevel: 'warn',
+      plugins: [
+        {
+          name: 'e2e:gone',
+          configurePreviewServer({ middlewares }) {
+            middlewares.use((request, response, next) => {
+              if (gone()?.test(request.url ?? '') !== true) {
+                next();
+                return;
+              }
+              response.statusCode = 404;
+              response.end();
+            });
+          },
+        },
+        pagesNotFound(outDir),
+      ],
+      build: { outDir },
+      preview: { host: '127.0.0.1', port, strictPort: true },
+    });
+    return { server: one, url: `http://127.0.0.1:${String(port)}` };
+  };
   let today = '';
   let next = '';
   /** When the live files were made: each block's Updated time. */
@@ -157,10 +213,14 @@ test.describe('the open site', () => {
     mkdirSync(path.join(live, 'predictions'), { recursive: true });
     writeFileSync(path.join(live, 'live', 'closings.json'), JSON.stringify(files.closings));
     writeFileSync(path.join(live, 'predictions', 'latest.json'), JSON.stringify(files.predictions));
-    const outDir = path.join(root, 'site');
+    outDir = path.join(root, 'site');
     process.env.SNOWLIGHT_PAGES_LIVE = live;
+    // One address per place in Kansas (src/one-address.ts); Missouri's pages send people on.
+    process.env.SNOWLIGHT_ONE_ADDRESS = 'ks';
     const before = process.env.VITE_SNOWLIGHT_LIVE_ROOT;
     process.env.VITE_SNOWLIGHT_LIVE_ROOT = LIVE;
+    const flights = process.env.VITE_FLIGHTS;
+    process.env.VITE_FLIGHTS = 'on';
     try {
       await build({
         root: WEB,
@@ -171,18 +231,13 @@ test.describe('the open site', () => {
       });
     } finally {
       delete process.env.SNOWLIGHT_PAGES_LIVE;
+      delete process.env.SNOWLIGHT_ONE_ADDRESS;
       if (before === undefined) delete process.env.VITE_SNOWLIGHT_LIVE_ROOT;
       else process.env.VITE_SNOWLIGHT_LIVE_ROOT = before;
+      if (flights === undefined) delete process.env.VITE_FLIGHTS;
+      else process.env.VITE_FLIGHTS = flights;
     }
-    const port = await freePort();
-    server = await preview({
-      root: WEB,
-      logLevel: 'warn',
-      plugins: [pagesNotFound(outDir)],
-      build: { outDir },
-      preview: { host: '127.0.0.1', port, strictPort: true },
-    });
-    site = `http://127.0.0.1:${String(port)}`;
+    ({ server, url: site } = await serve());
   });
 
   test.afterAll(async () => {
@@ -190,7 +245,7 @@ test.describe('the open site', () => {
     if (root !== '') rmSync(root, { recursive: true, force: true });
   });
 
-  test('a school page reads whole with no script: name, district, place, dated status and chance, map link', async ({
+  test('a school page reads whole with no script: name, district, place, dated status and chance', async ({
     browser,
     request,
   }) => {
@@ -211,7 +266,6 @@ test.describe('the open site', () => {
       `<p class=reason>${chanceFormat.plain.headline.calm(30)}</p>`,
       // Which school the chance is for: its name, grades and address.
       '<p class=for>This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.</p>',
-      'href="/?school=201164001574"',
     ]) {
       expect(html).toContain(text);
     }
@@ -232,9 +286,6 @@ test.describe('the open site', () => {
     await expect(page.locator('main')).toContainText(
       /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
     );
-    await expect(
-      page.getByRole('link', { name: 'Open Shawnee Mission East High on the live map' }),
-    ).toHaveAttribute('href', '/?school=201164001574');
     // A school in a district with no school day in the file: when a chance shows, whatever the day.
     await page.goto(`${site}${STAR}`);
     await expect(page.locator('main')).toContainText(
@@ -541,7 +592,8 @@ test.describe('the open site', () => {
     const page = await context.newPage();
     const been = addressesOf(page);
     await page.goto(`${site}${guess}`);
-    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}${EAST}`);
+    await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High');
     // An address that names no school stays on the 404 page.
     await page.goto(`${site}/schools/ks/no-such-school/`);
     await expect(page.locator('h1')).toHaveText('Page not found');
@@ -558,15 +610,18 @@ test.describe('the open site', () => {
     });
     const page = await context.newPage();
     const been = addressesOf(page);
-    await page.goto(`${site}/districts/ks/shawnee-mission-public-schools-2011640/`);
-    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
-    // The district's own panel, named in the tab's title as its page names it.
-    await expect(page.locator('aside.detail h2')).toHaveText('Shawnee Mission Public Schools', {
-      timeout: 90_000,
-    });
-    await expect(page).toHaveTitle(
-      /^Shawnee Mission Public Schools, KS: closings today and tomorrow, snow day chance \| Snowlight$/u,
+    await page.goto(`${site}${DISTRICT}`);
+    // The district's own panel, named in the tab's title by the very words of its page.
+    await expect(page.locator('aside.detail h2.name')).toHaveText(
+      'Shawnee Mission Public Schools',
+      {
+        timeout: 90_000,
+      },
     );
+    await expect(page).toHaveTitle(
+      /^Shawnee Mission Public Schools, Prairie Village, KS: closings today and tomorrow, snow day chance \| Snowlight$/u,
+    );
+    expect(page.url()).toBe(`${site}${DISTRICT}`);
     // And the map says whose page it is on: the district's own, once.
     const canonical = page.locator('link[rel="canonical"]');
     await expect(canonical).toHaveAttribute(
@@ -602,9 +657,13 @@ test.describe('the open site', () => {
       .locator('section.all')
       .getByRole('link', { name: /^Shawnee Mission Public Schools\b/u })
       .click();
-    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?district=2011640`);
+    await expect(page.locator('aside.detail h2.name')).toHaveText(
+      'Shawnee Mission Public Schools',
+      {
+        timeout: 90_000,
+      },
+    );
     await page.goto(`${site}${EAST}`);
-    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
     // The map names the open school in the tab's title, as the school's own page does.
     await expect(page).toHaveTitle(
       /^Shawnee Mission East High, Prairie Village, KS: closings and snow day chance \| Snowlight$/u,
@@ -614,21 +673,424 @@ test.describe('the open site', () => {
       timeout: 90_000,
     });
     await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${EAST}`);
+    // Each at its own page's address from first to last, never by way of another. (The list keeps
+    // which of its folds are open with its own address, src/pages/render.ts.)
+    const list = `${site}/schools/ks/`;
+    expect(new Set([...been, list])).toEqual(
+      new Set([list, `${site}${DISTRICT}`, `${site}${EAST}`]),
+    );
     await page.goto(`${site}/?school=201164001574&privacy`);
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/?privacy');
     await context.close();
   });
 
-  test('a crawler that names itself stays on the school page and reads it', async ({ browser }) => {
-    const context = await browser.newContext({
+  test('outside the listed states a page is as it was: a person is sent on by id, a crawler stays', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const been = addressesOf(page);
+    await page.goto(`${site}${STAR}`);
+    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=291640000557`);
+    await expect(page.locator('aside.detail h2.name')).toHaveText('Border Star Montessori', {
+      timeout: 60_000,
+    });
+    // By its page's name for a search engine, by its id in the address bar.
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${STAR}`,
+    );
+    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    await context.close();
+
+    const crawler = await browser.newContext({
       serviceWorkers: 'block',
       userAgent: 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
     });
+    const read = await crawler.newPage();
+    await read.goto(`${site}${STAR}`);
+    await expect(read.locator('h1')).toHaveText('Border Star Montessori');
+    await expect(
+      read.getByRole('link', { name: 'Open Border Star Montessori on the live map' }),
+    ).toHaveAttribute('href', '/?school=291640000557');
+    expect(read.url()).toBe(`${site}${STAR}`);
+    await crawler.close();
+  });
+
+  test('in a listed state, one page for every visitor: the same bytes, the same words, whoever asks and whatever their browser can do', async ({
+    request,
+  }) => {
+    test.setTimeout(300_000);
+    const GOOGLEBOT =
+      'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
+    // Playwright's browser says it is one a program drives (navigator.webdriver); a person's says no.
+    const person = ['--disable-blink-features=AutomationControlled'];
+    const visitors: readonly {
+      name: string;
+      args: string[];
+      as?: BrowserContextOptions;
+      map: boolean;
+      driven?: true;
+    }[] = [
+      { name: 'a person at a computer', args: person, map: true },
+      { name: 'a person on a phone', args: person, as: devices['Pixel 7'], map: true },
+      {
+        name: 'Googlebot smartphone',
+        args: person,
+        as: { ...devices['Pixel 7'], userAgent: GOOGLEBOT },
+        map: true,
+      },
+      { name: 'a browser a program drives', args: [], map: true, driven: true },
+      { name: 'no WebGL', args: [...person, '--disable-3d-apis'], map: false },
+      { name: 'no scripts', args: person, as: { javaScriptEnabled: false }, map: false },
+    ];
+    const plain = await (await request.get(`${site}${EAST}`)).text();
+    let said: string | undefined;
+    /** What the page says for good and its panel does not, in the page's order. */
+    const lasting = ['Kansas', 'Shawnee Mission Public Schools', 'Schools by state', 'Privacy'];
+    /** And what the panel says itself: not a second time at its foot. */
+    const inPanel = ['Shawnee Mission East High', 'Public school', '7500 Mission Rd'];
+    for (const { name, args, as, map, driven } of visitors) {
+      const own = await chromium.launch({ args });
+      const context = await own.newContext({ serviceWorkers: 'block', ...as });
+      const page = await context.newPage();
+      const asked: string[] = [];
+      page.on('request', (one) => asked.push(one.url()));
+      const answer = await page.goto(`${site}${EAST}`);
+      expect(await answer?.text(), name).toBe(plain);
+      if (as?.javaScriptEnabled !== false)
+        expect(await page.evaluate(() => navigator.webdriver), name).toBe(driven === true);
+      const panel = page.locator('aside.detail');
+      if (map) {
+        await expect(panel.locator('h2.name'), name).toHaveText('Shawnee Mission East High', {
+          timeout: 60_000,
+        });
+        await expect(page.locator('#app[data-app]'), name).toHaveCount(0, { timeout: 60_000 });
+        await expect(page.locator('body > main'), name).toHaveCount(0);
+      } else {
+        // The page as it was served, in good order, and nothing of the map's half built.
+        await page.waitForTimeout(1500);
+        await expect(page.locator('#app'), name).toHaveCount(0);
+        await expect(page.locator('body > main h1'), name).toBeVisible();
+        await expect(page.locator('h1'), name).toHaveCSS('font-weight', '700');
+      }
+      if (map) {
+        // What the page said is in the panel, for anybody to read: nothing folded, nothing hidden.
+        // What is not the panel's own is at its foot, in the page's own order.
+        const text = panel.locator('.page-text');
+        await expect(text.locator('details'), name).toHaveCount(0);
+        const words = (await text.innerText()).replace(/\s+/gu, ' ');
+        expect(await text.evaluate((one) => one.checkVisibility()), name).toBe(true);
+        let from = 0;
+        for (const fact of lasting) {
+          const at = words.indexOf(fact, from);
+          expect(at, `${name}: ${fact} in ${words}`).toBeGreaterThanOrEqual(from);
+          from = at;
+        }
+        expect(words, name).not.toContain(`Closed ${format.day(today)}`);
+        const all = (await panel.innerText()).replace(/\s+/gu, ' ');
+        for (const fact of inPanel) {
+          expect(all, `${name}: ${fact}`).toContain(fact);
+          expect(await text.locator('h1, h2, p, dl').allInnerTexts(), name).not.toContainEqual(
+            expect.stringContaining(fact),
+          );
+        }
+        // The reader is on the live map: no way to it, which on an iPhone may leave the site.
+        await expect(text.locator('a[href="/"]'), name).toHaveCount(0);
+      } else {
+        const words = await page.locator('body > main').evaluate((element) => element.textContent);
+        said ??= words;
+        // With no WebGL the page's status is worked out again from the live files, unreachable here.
+        expect(words, name).toBe(said);
+        for (const fact of [
+          'Shawnee Mission East High',
+          `Closed ${format.day(today)}`,
+          'Chance of',
+        ])
+          expect(words, name).toContain(fact);
+      }
+      // The map and the page name one address between them.
+      await expect(page.locator('link[rel="canonical"]'), name).toHaveCount(1);
+      if (name === 'no WebGL') {
+        // None of the map is asked for where it cannot draw.
+        expect(
+          asked
+            .map((url) => new URL(url).pathname)
+            .filter((at) => /^\/(?:assets\/(?!p\/)|data\/|geo\/)/u.test(at)),
+        ).toEqual([]);
+      }
+      expect(page.url(), name).toBe(`${site}${EAST}`);
+      expect(asked.filter((url) => /[?&](?:school|district)=/u.test(url), name)).toEqual([]);
+      await own.close();
+    }
+  });
+
+  test('the page’s words show first and stay up until the map can take their place, and for good where it cannot come', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
     const page = await context.newPage();
+    // The map's own code is held back.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await context.route(/\/assets\/index-[^/]+\.js$/u, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${site}${EAST}`, { waitUntil: 'commit' });
+    const heading = page.locator('body > main h1');
+    await expect(heading).toBeVisible();
+    await expect(page.locator('#app')).toHaveAttribute('data-app');
+    // The page looks as it is served, the map's page unseen behind it and out of the way.
+    const look = (): Promise<unknown> =>
+      page.evaluate(() => ({
+        height: document.documentElement.scrollHeight,
+        body: getComputedStyle(document.body).font,
+        h1: document.querySelector('h1')?.getBoundingClientRect().toJSON() as unknown,
+        last: document.querySelector('footer')?.getBoundingClientRect().toJSON() as unknown,
+      }));
+    const beside = await look();
+    const still = await browser.newContext({ ...devices['Pixel 7'], javaScriptEnabled: false });
+    const alone = await still.newPage();
+    await alone.goto(`${site}${EAST}`);
+    const [h1, last, font] = await Promise.all([
+      alone.locator('h1').boundingBox(),
+      alone.locator('body > footer').boundingBox(),
+      alone.locator('body').evaluate((body) => getComputedStyle(body).font),
+    ]);
+    expect(beside).toMatchObject({ body: font, h1: { y: h1?.y }, last: { y: last?.y } });
+    await still.close();
+    release();
+    await expect(heading).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.locator('aside.detail h2.name')).toHaveText('Shawnee Mission East High');
+    await context.close();
+
+    // The map's code never comes: the page stays, whole, and is not loaded again.
+    const lost = await browser.newContext({ serviceWorkers: 'block' });
+    const broken = await lost.newPage();
+    const been = addressesOf(broken);
+    await lost.route(/\/assets\/index-[^/]+\.js$/u, (route) => route.abort());
+    await broken.goto(`${site}${EAST}`);
+    await expect(broken.locator('#app')).toHaveCount(0);
+    await broken.waitForTimeout(1500);
+    await expect(broken.locator('body > main h1')).toHaveText('Shawnee Mission East High');
+    await expect(broken.locator('body > footer')).toBeVisible();
+    expect(been).toEqual([`${site}${EAST}`]);
+    await lost.close();
+
+    // The address store's code never comes: the map starts without it and knows of nothing open. The
+    // page never says it is the front page meanwhile, by its address or in the front page's words.
+    const blind = await browser.newContext({ serviceWorkers: 'block' });
+    const unread = await blind.newPage();
+    let asked = 0;
+    await blind.route(/\/assets\/url-store-[^/]+\.js/u, (route) => {
+      asked++;
+      return route.abort();
+    });
+    await unread.goto(`${site}${EAST}`);
+    await expect(unread.locator('#app main:not([data-static-shell])')).toHaveCount(1);
+    // The app's services have started by the time it is asked for again.
+    await expect.poll(() => asked).toBeGreaterThan(1);
+    await unread.waitForTimeout(1000);
+    await expect(unread.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${EAST}`,
+    );
+    await expect(unread.locator('#words')).toHaveCount(0);
+    await expect(unread.locator('body > main h1')).toHaveText('Shawnee Mission East High');
+    await blind.close();
+  });
+
+  test('with the live files out of reach a page’s own dated lines stand in its panel, and give way to the first that answers', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const files = liveFiles(Date.now());
+    let lost = true;
+    await page.route(`${LIVE}**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const json = pathname.endsWith('live/closings.json')
+        ? files.closings
+        : pathname.endsWith('predictions/latest.json')
+          ? files.predictions
+          : null;
+      if (lost || json === null) return route.abort();
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json });
+    });
+    for (const [address, name] of [
+      [EAST, 'Shawnee Mission East High'],
+      [DISTRICT, 'Shawnee Mission Public Schools'],
+    ] as const) {
+      lost = true;
+      await page.goto(`${site}${address}`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('h2.name')).toHaveText(name, { timeout: 60_000 });
+      const own = panel.getByTestId('page-day');
+      await expect(own).toContainText(`Closed ${format.day(today)}`, { timeout: 60_000 });
+      await expect(own.locator('time')).toHaveCount(2);
+      // In the answer's place, right under the name, before what the page says for good.
+      const [day, text] = await Promise.all([
+        own.boundingBox(),
+        panel.locator('.page-text').boundingBox(),
+      ]);
+      expect(day?.y).toBeLessThan(text?.y ?? 0);
+      lost = false;
+      // Read again a few times soon after the first that got no answer (app/school.ts readAgain).
+      await expect(own).toHaveCount(0, { timeout: 40_000 });
+      await expect(panel.getByText(/^Closed/u).first()).toBeVisible();
+    }
+    await context.close();
+  });
+
+  test('a page that says a school is closed never stops saying so: not while the live files are late, nor where they never answer', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const files = liveFiles(Date.now());
+    for (const late of [6000, null]) {
+      const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+      const page = await context.newPage();
+      await page.route(`${LIVE}**`, async (route) => {
+        const { pathname } = new URL(route.request().url());
+        const closings = pathname.endsWith('live/closings.json');
+        if (closings && late === null) return;
+        if (closings) await new Promise((resolve) => setTimeout(resolve, late ?? 0));
+        await (
+          closings
+            ? route.fulfill({
+                headers: { 'access-control-allow-origin': '*' },
+                json: files.closings,
+              })
+            : route.abort()
+        ).catch(() => undefined);
+      });
+      await noteSilence(page);
+      await page.goto(`${site}${EAST}`);
+      const panel = page.locator('aside.detail');
+      await expect(page.locator('body > main')).toHaveCount(0, { timeout: 60_000 });
+      // By the live files once they are in; else by the page's own lines, once they are given up.
+      await expect(panel.getByTestId('page-day')).toHaveCount(late === null ? 1 : 0);
+      await expect(panel.getByText(/^Closed/u).first()).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(await silent(page), String(late)).toEqual([]);
+      await context.close();
+    }
+  });
+
+  test('without WebGL a page is read again from its own address, a district’s with its lists', async () => {
+    const own = await chromium.launch({ args: ['--disable-3d-apis'] });
+    const context = await own.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${site}${DISTRICT}`);
+    const main = page.locator('body > main');
+    const link = await main.locator('ul a').first().getAttribute('href');
+    // The site is built anew: the page as it is a while later, with other words in it.
+    await page.route(`${site}${DISTRICT}`, async (route) => {
+      const html = await (await route.fetch()).text();
+      await route.fulfill({
+        contentType: 'text/html',
+        headers: { 'last-modified': new Date(Date.now() + 240_000).toUTCString() },
+        body: html.replaceAll('Closed ', 'Dismissing early '),
+      });
+    });
+    await expect(main).toContainText('Closed ');
+    await page.mouse.wheel(0, 200);
+    await expect
+      .poll(() => page.locator('script[src^="/pages/"]').count(), { timeout: 30_000 })
+      .toBe(1);
+    await page.clock.runFor(610_000);
+    await expect(main).toContainText('Dismissing early ');
+    await expect(main).not.toContainText('Closed ');
+    await expect(main.locator('ul a').first()).toHaveAttribute('href', link ?? '');
+    await expect(page.locator('#app')).toHaveCount(0);
+    await own.close();
+  });
+
+  test('from a school’s page a person goes on as from the map: search, back, forward, reload, share, close, Flights', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      serviceWorkers: 'block',
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    const page = await context.newPage();
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    const panel = page.locator('aside.detail');
+    const canonical = page.locator('link[rel="canonical"]');
+    const open = async (address: string, name: string): Promise<void> => {
+      await expect(panel.locator('h2.name')).toHaveText(name, { timeout: 60_000 });
+      // In Missouri, outside the listed states, the address bar has the school by its id.
+      if (address === STAR) {
+        await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+        expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+      } else await expect(page).toHaveURL(`${site}${address}`);
+      await expect(canonical).toHaveAttribute('href', `https://snowlightmap.com${address}`);
+      await expect(page).toHaveTitle(new RegExp(`^${name}, `, 'u'));
+    };
+    const EAST_NAME = 'Shawnee Mission East High';
     await page.goto(`${site}${EAST}`);
-    await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
-    expect(page.url()).toBe(`${site}${EAST}`);
+    await open(EAST, EAST_NAME);
+    await expect(panel.locator('.page-text')).toHaveCount(1);
+    await expect(panel.locator('.page-text')).toBeVisible();
+
+    // Another school, opened on the map: this small site has no list to search (e2e/app.spec.ts
+    // picks one from the search), so its address by id stands in for the pick.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/?school=291640000557');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await open(STAR, 'Border Star Montessori');
+    await expect(panel.locator('div.page-text')).toHaveCount(0);
+    await page.goBack();
+    await open(EAST, EAST_NAME);
+    await expect(panel.locator('div.page-text')).toHaveCount(1);
+    await page.goForward();
+    await open(STAR, 'Border Star Montessori');
+    // The district it is in, from its panel.
+    await page.reload();
+    await open(STAR, 'Border Star Montessori');
+
+    // The link a person shares is the page's plain address, in a listed state.
+    const shared = async (address: string): Promise<void> => {
+      await panel.getByRole('button', { name: copy.actions.share, exact: true }).first().click();
+      const link = panel.locator('.option[data-link]');
+      if (await link.isVisible()) await link.click();
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(`${site}${address}`);
+    };
+    await shared('/?school=291640000557');
+    await page.goBack();
+    await open(EAST, EAST_NAME);
+    await shared(EAST);
+
+    // Closed, it is the front page, by its own names too.
+    await page.keyboard.press('Escape');
+    if (await panel.isVisible())
+      await panel.getByRole('button', { name: copy.detail.close }).first().click();
+    await expect(panel).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+    await expect(canonical).toHaveAttribute('href', 'https://snowlightmap.com/');
+    await expect(page).toHaveTitle(copy.meta.title);
+
+    // Flights has its own address, and Schools comes back.
+    await page.goto(`${site}${EAST}`);
+    await open(EAST, EAST_NAME);
+    await page.locator('.mode-switch [data-mode="flights"], .mode-switch .mode').last().click();
+    await expect(page).toHaveURL(/\/\?(?:.*&)?mode=flights/u);
+    expect(new URL(page.url()).pathname).toBe('/');
+    await page.goBack();
+    await open(EAST, EAST_NAME);
+    expect(problems).toEqual([]);
     await context.close();
   });
 
@@ -638,10 +1100,9 @@ test.describe('the open site', () => {
   }) => {
     test.setTimeout(180_000);
     const html = await (await request.get(`${site}/`)).text();
-    // As a reader with no script gets it: the day's words with their time, and its own address.
-    expect(html).toMatch(
-      /<link rel="?canonical"? href="?https:\/\/snowlightmap\.com\/"? data-front/u,
-    );
+    // As a reader with no script gets it: the day's words with their time. It is what every link to
+    // a school by id is served too, so it names no address until its script has read its own.
+    expect(html).not.toMatch(/<link[^>]*canonical/u);
     const words = /<p data-at=([^>]+)>(.+?)<\/p>/u.exec(html);
     expect(Date.parse(words?.[1] ?? '')).toBeGreaterThan(Date.parse(made) - 60_000);
     const served = (words?.[2] ?? '').replace(/<[^>]+>/gu, '').replace(/\u00a0/gu, ' ');
@@ -728,22 +1189,179 @@ test.describe('the open site', () => {
     await context.close();
   });
 
-  test("with the map's service worker in control, a school's address still opens the school in the map", async ({
+  test('a link by id opens as ever and becomes the page’s plain address; a pinned school and a ZIP code open as they did', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    // Every main address the document names from its first moment on, but the front page's own, which
+    // index.html is served with and takes out again at once where the address has a query.
+    await page.addInitScript(() => {
+      const named: string[] = [];
+      Object.assign(window, { named });
+      new MutationObserver(() => {
+        const href = document.querySelector<HTMLLinkElement>(
+          'link[rel=canonical]:not([data-front])',
+        )?.href;
+        if (href !== undefined && named.at(-1) !== href) named.push(href);
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    for (const [link, address] of [
+      ['/?school=201164001574', EAST],
+      ['/?school=201164001574&at=38.99,-94.63,13', EAST],
+      ['/?district=2011640', DISTRICT],
+    ] as const) {
+      await page.goto(`${site}${link}`);
+      await expect(page).toHaveURL(`${site}${address}`, { timeout: 60_000 });
+      expect(await page.evaluate(() => (window as unknown as { named: string[] }).named)).toEqual([
+        `https://snowlightmap.com${address}`,
+      ]);
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+    }
+    // A made-up id is no school's and no district's: once that is known, what shows is the front page.
+    for (const none of ['/?school=209999909999', '/?at=38.99,-94.63,9&district=2099990']) {
+      await page.goto(`${site}${none}`);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://snowlightmap.com/',
+        { timeout: 60_000 },
+      );
+      await expect(page.locator('aside.detail')).toHaveCount(0);
+    }
+    // How Snowlight guesses, at a link by id: it becomes a part of that place's page.
+    await page.goto(`${site}/?district=2011640&how`);
+    await expect(page).toHaveURL(`${site}${DISTRICT}?how`, { timeout: 60_000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${DISTRICT}`,
+    );
+    // A view of the map and a ZIP code's are the front page's, from the first moment on.
+    for (const view of ['/?at=38.991234,-94.631234,13', '/?zip=66208']) {
+      await page.goto(`${site}${view}`, { waitUntil: 'commit' });
+      const main = page.locator('link[rel="canonical"]');
+      await expect(main).toHaveAttribute('href', 'https://snowlightmap.com/');
+      await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 60_000 });
+      await expect(main).toHaveAttribute('href', 'https://snowlightmap.com/');
+      expect(new URL(page.url()).search).toMatch(/^\?(?:at|zip)=/u);
+    }
+    await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('66208');
+    // A page of the site's own opened over a school's is a part of it, and the school's page still.
+    await page.goto(`${site}${EAST}?privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${EAST}`,
+    );
+    await page.evaluate(
+      ([key, school]) => {
+        localStorage.setItem(key, JSON.stringify({ v: 1, school }));
+      },
+      [PIN_KEY, '201164001574'] as const,
+    );
+    await page.goto(`${site}/`);
+    await expect(page.locator('aside.detail h2.name')).toHaveText('Shawnee Mission East High', {
+      timeout: 60_000,
+    });
+    await expect(page).toHaveURL(`${site}${EAST}`);
+    // Another school's page is that school's, whatever is pinned: in Missouri, by its id.
+    await page.goto(`${site}${STAR}`);
+    await expect(page.locator('aside.detail h2.name')).toHaveText('Border Star Montessori', {
+      timeout: 60_000,
+    });
+    expect(new URL(page.url()).searchParams.get('school')).toBe('291640000557');
+    await context.close();
+  });
+
+  test("with the map's service worker in control, a school's page comes from the site, and with no network the map opens at its address", async ({
     browser,
   }) => {
     test.setTimeout(180_000);
+    // A server of its own, to be gone.
+    const own = await serve();
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    // Every canonical address a page has had, however short.
+    await context.addInitScript(() => {
+      const named: string[] = [];
+      Object.assign(window, { named });
+      new MutationObserver(() => {
+        for (const { href } of document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]'))
+          if (named.at(-1) !== href) named.push(href);
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
     const page = await context.newPage();
     const been = addressesOf(page);
-    await page.goto(`${site}/`);
+    const panel = page.locator('aside.detail h2.name');
+    await page.goto(`${own.url}/`);
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
       timeout: 120_000,
     });
-    await page.goto(`${site}${EAST}`);
-    await expect.poll(() => been, { timeout: 60_000 }).toContain(`${site}/?school=201164001574`);
-    await expect(page.locator('aside.detail')).toContainText('Shawnee Mission East High', {
-      timeout: 90_000,
+    been.length = 0;
+    await page.goto(`${own.url}${EAST}`);
+    await expect(panel).toHaveText('Shawnee Mission East High', { timeout: 90_000 });
+    // The site's own page, with its text.
+    await expect(page.locator('div.page-text')).toHaveCount(1);
+    expect(new Set(been)).toEqual(new Set([`${own.url}${EAST}`]));
+    await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 60_000 });
+    await own.server.close();
+    await context.setOffline(true);
+    await page.reload();
+    await expect(panel).toHaveText('Shawnee Mission East High', { timeout: 90_000 });
+    await expect(page).toHaveURL(`${own.url}${EAST}`);
+    await expect(page.locator('div.page-text')).toHaveCount(0);
+    // The worker's copy of the front page never names itself there.
+    expect(await page.evaluate(() => (window as unknown as { named: string[] }).named)).toEqual([
+      `https://snowlightmap.com${EAST}`,
+    ]);
+    await context.close();
+  });
+
+  test('someone who has been here before reads the day all the while, and keeps the page where a file of a newer build is lost', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    let gone: RegExp | null = null;
+    const own = await serve(() => gone);
+    const context = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await context.newPage();
+    const panel = page.locator('aside.detail');
+    await page.goto(`${own.url}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
+      timeout: 120_000,
     });
+    await noteSilence(page);
+    await page.goto(`${own.url}${EAST}`);
+    await expect(page.locator('body > main')).toHaveCount(0, { timeout: 60_000 });
+    await expect(panel.locator('h2.name')).toHaveText('Shawnee Mission East High');
+    expect(await silent(page)).toEqual([]);
+    for (const name of ['index', 'DetailPanel', 'boot']) {
+      // The worker is that of the build before, so it has none of this build's own: the file comes
+      // from the site, or not at all.
+      gone = new RegExp(`/assets/${name}-[\\w-]+\\.js`, 'u');
+      const left = await page.evaluate(async (file) => {
+        let count = 0;
+        for (const key of await caches.keys()) {
+          const cache = await caches.open(key);
+          for (const { url } of await cache.keys())
+            if (new RegExp(file, 'u').test(url)) {
+              await cache.delete(url, { ignoreVary: true, ignoreSearch: true });
+              count++;
+            }
+        }
+        return count;
+      }, gone.source);
+      expect(left, name).toBeGreaterThan(0);
+      await page.goto('about:blank');
+      await page.goto(`${own.url}${EAST}`);
+      await expect(page.locator('#app'), name).toHaveCount(0, { timeout: 60_000 });
+      await page.waitForTimeout(1000);
+      await expect(page.locator('body > main h1'), name).toHaveText('Shawnee Mission East High');
+      expect(await silent(page), name).toEqual([]);
+    }
+    await own.server.close();
     await context.close();
   });
 

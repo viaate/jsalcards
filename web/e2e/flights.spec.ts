@@ -18,6 +18,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 
+import { viewAt } from './address';
 import { flightsCopy } from '../src/copy-flights';
 import { BASEMAP_IDS } from '../src/map/basemap/ids';
 import { OFFSHORE_OPEN_ZOOM } from '../src/modes/flights/us-offshore';
@@ -4857,7 +4858,7 @@ test.describe('airports off the continent', () => {
     expect(new URL(page.url()).searchParams.has('at')).toBe(false);
     await dragFrom([-98, 38.5], 6);
     await expect
-      .poll(() => new URL(page.url()).searchParams.get('at'), { timeout: 30_000 })
+      .poll(() => viewAt(page), { timeout: 30_000 })
       .toMatch(/^3[78]\.\d+,-9[78]\.\d+,6$/);
   });
 

@@ -23,6 +23,7 @@ import { closingsReader, LIVE_POLL_MS, pollWhileVisible } from '../data/live';
 import { stateOfId } from '../text/school-names';
 import type { ClosingsFile } from '../types/generated';
 import type { AppData } from './data';
+import { frontWords } from './page-link';
 
 /** How often the build's facts are asked for again: a new build comes every few minutes in a storm. */
 const FACTS_MS = 10 * 60_000;
@@ -79,7 +80,7 @@ function nodesOf(pieces: readonly Piece[]): (string | HTMLAnchorElement)[] {
 
 /** Starts it; does nothing in a page that has no words. */
 export function startWords({ data, signal, now = () => new Date() }: WordsOptions): void {
-  const words = document.getElementById('words');
+  const words = frontWords();
   const answer = words?.querySelector<HTMLElement>('[data-at]') ?? null;
   if (answer === null) return;
 

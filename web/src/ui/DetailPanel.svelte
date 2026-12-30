@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
-  import { panelPageShown } from '../app/page-link';
+  import { pageDay } from '../app/page-day';
+  import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
   import type { CardKind } from '../copy-share';
   import ChanceSection from './ChanceSection.svelte';
+  import PageDay from './PageDay.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
   import type * as ShareCards from './share-cards';
@@ -19,8 +21,8 @@
     onclose: () => void;
     onpin: () => void;
     /**
-     * The link to the school (`?school=ID`), for Copy link and the share cards; none while the
-     * page cannot write a link yet: the panel has no Share then.
+     * The link to the school, its own page's address, for Copy link and the share cards; none
+     * while the page cannot write a link yet: the panel has no Share then.
      */
     link?: (() => string | null) | undefined;
     /** Loads the share cards' code (ui/share-cards.ts), on the first press of Share. */
@@ -165,6 +167,17 @@
     clearTimeout(copiedTimer);
   });
 
+  // Its own page's lines on the day, while the live files cannot be read.
+  const day = $derived(pageDay(view));
+
+  // Opened over its own page, the panel says what that page says first, even when nothing is posted,
+  // with the time of the file that says so.
+  const quiet = $derived(
+    view.quiet === undefined || servedPage(view.page) === null
+      ? null
+      : `${pagesFormat.answer(view.name, [{ day: view.quiet.day, status: null }])} ${view.quiet.updated}`,
+  );
+
   // The school's own page is the address search engines keep for this one (app/page-link.ts).
   const ownPage = $derived(view.page);
   $effect(() => (ownPage === undefined ? undefined : panelPageShown(ownPage)));
@@ -174,15 +187,11 @@
   $effect(() => {
     const place = view.place?.split(' · ')[0] ?? null;
     if (place === null) return;
-    const meta = document.querySelector('meta[name="description"]');
-    const title = document.title;
-    const described = meta?.getAttribute('content') ?? null;
-    document.title = pagesFormat.schoolTitle(view.name, place);
-    meta?.setAttribute('content', pagesFormat.schoolDescription(view.name, place));
-    return () => {
-      document.title = title;
-      if (described !== null) meta?.setAttribute('content', described);
-    };
+    return nameTab(
+      view.page,
+      pagesFormat.schoolTitle(view.name, place),
+      pagesFormat.schoolDescription(view.name, place),
+    );
   });
 
   async function shareCard(kind: CardKind): Promise<void> {
@@ -248,6 +257,8 @@
   busy={view.loading}
   loading={view.loading && view.name === ''}
   shows={view.id}
+  page={view.page}
+  lists={day.lists}
   {onclose}
   {onsettle}
   bind:element
@@ -372,6 +383,8 @@
     </div>
   {/if}
 
+  <PageDay parts={day.parts} />
+
   {#if view.chance !== null}
     <!-- A chance to give: the section says the status, then the chance (ChanceSection.svelte). -->
     <ChanceSection chance={view.chance} />
@@ -398,6 +411,11 @@
         </div>
       {/each}
     </section>
+  {/if}
+
+  {#if quiet !== null}
+    <!-- Under the chance: it is the first thing a small phone's sheet has room for. -->
+    <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>
   {/if}
 
   {#if view.chance === null && view.waitLine !== undefined && view.waitLine !== null}

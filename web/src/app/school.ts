@@ -70,12 +70,14 @@ import {
   nextDay,
   parseCovered,
   postedAny,
+  quietDay,
   sameStamp,
   schoolOutlook,
   schoolStatus,
   schoolToday,
+  unreadOf,
 } from '../data/school-day';
-import type { Outlook, SchoolStatus, StatusRow } from '../data/school-day';
+import type { Outlook, SchoolStatus, StatusRow, Unread } from '../data/school-day';
 import type { Directory } from '../data/directory';
 import type { PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
@@ -199,6 +201,10 @@ export interface SchoolView {
   readonly nearby: readonly NearbyView[];
   /** True until the school's record is read. */
   readonly loading: boolean;
+  /** What says that nothing is posted, where the panel has no status line; absent otherwise. */
+  readonly quiet?: Quiet;
+  /** The live files it says its day from that could not be read, where it lacks any (page-day.ts). */
+  readonly unread?: Unread;
   /** The school's own page ("/schools/ks/…/", src/pages/slug.ts); absent until its record is read. */
   readonly page?: string;
   /**
@@ -841,6 +847,10 @@ export function schoolView(input: ViewInput): SchoolView | null {
     chance === null &&
     !postedAny(input.status) &&
     waitsForNextDay(input.outlook, decided, now);
+  const quiet =
+    replay === null && status.length === 0
+      ? quietOf(input.closings ?? null, record.directory, now, zone, input.timeZone)
+      : null;
   return {
     id,
     name,
@@ -865,6 +875,7 @@ export function schoolView(input: ViewInput): SchoolView | null {
             chanceAt: chance === null ? null : (input.outlook?.generatedAt ?? null),
           }
         : null,
+    ...(quiet === null ? {} : { quiet }),
   };
 }
 
@@ -891,6 +902,32 @@ export function stormDay(outlook: Outlook): boolean {
       day?.state === 'forecast' &&
       ['class', 'cold_start'].includes(day.detail?.why?.base.kind ?? ''),
   );
+}
+
+/** The day nothing is posted for (quietDay), and when the file that says so was made: "Updated 6:42 AM". */
+export interface Quiet {
+  readonly day: LocalDate;
+  readonly updated: string;
+}
+
+/**
+ * What a school's or a district's panel over its own page says where nothing is posted, or null
+ * where the page would not say it either (pages/lines.ts): from a file for another directory, whose
+ * rows are other schools', or one so old that much may have been posted since.
+ */
+export function quietOf(
+  closings: ClosingsFile | null,
+  directory: DirectoryStamp,
+  now: Date,
+  zone: string | null,
+  timeZone: string,
+): Quiet | null {
+  const day = quietDay(closings, now, zone);
+  const made = closingsAt(closings);
+  if (closings === null || day === null || made === null) return null;
+  if (!sameStamp(closings.directory, directory)) return null;
+  if (now.getTime() - made.getTime() > PREDICTIONS_FRESH_MS) return null;
+  return { day, updated: format.updatedAt(made, timeZone, now) };
 }
 
 /** When a live closings file was made, or null without one or a time it can be read by. */
@@ -1269,7 +1306,8 @@ export function watchSchool(options: WatchOptions): () => void {
       replay,
       season,
     });
-    onView(view);
+    const unread = settled && replay === null ? unreadOf({ ...live, predictions }) : null;
+    onView(view === null || unread === null ? view : { ...view, unread });
     // A day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     if (

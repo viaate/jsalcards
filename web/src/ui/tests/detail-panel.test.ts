@@ -2,6 +2,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SchoolView } from '../../app/school';
+import type { ServedPage } from '../../app/page-link';
 import { copy } from '../../copy';
 import { shareCopy } from '../../copy-share';
 import DetailPanel from '../DetailPanel.svelte';
@@ -70,6 +71,53 @@ describe('DetailPanel', () => {
     if (!(panel instanceof HTMLElement)) throw new Error('no panel');
     return { panel, props };
   }
+
+  it('over its own page, says that nothing is posted, and holds the page’s own words in sight', () => {
+    const page = '/schools/nc/the-test-hill-school-ZZ000001/';
+    const text = document.createElement('div');
+    text.innerHTML = '<h1>The Test Hill School</h1><p>Built in brick</p>';
+    const asServed = document.createElement('div');
+    asServed.innerHTML = '<p>Built in brick</p><p>Next door: Closed Tue, Jan 12</p>';
+    const status = document.createElement('div');
+    status.innerHTML = '<h2>Latest status</h2><p>Closed Tue, Jan 12</p><time></time>';
+    const time = status.querySelector('time');
+    if (time !== null) time.dateTime = new Date().toISOString();
+    window.snowlightPage = {
+      path: page,
+      title: 'Its page',
+      description: 'Its words',
+      front: { title: 'The map', description: '' },
+      text,
+      asServed,
+      day: { status, chance: null },
+      words: document.createElement('section'),
+    } satisfies ServedPage;
+    const quiet = { ...VIEW, page, quiet: { day: '2027-01-12', updated: 'Updated 6:42 AM' } };
+    try {
+      const { panel } = show(quiet);
+      expect(panel.querySelector('[data-testid="nothing-posted"]')?.textContent).toBe(
+        'The Test Hill School has no closing, delay or remote day posted for Tue, Jan 12. Updated 6:42 AM',
+      );
+      const held = panel.querySelector('.page-text');
+      expect(held?.textContent).toContain('Built in brick');
+      expect(held?.closest('details,[hidden],[aria-hidden],.sr-only')).toBeNull();
+      expect(panel.querySelector('[data-testid="page-day"]')).toBeNull();
+      expect(held?.textContent).not.toContain('Next door');
+      if (component !== undefined) void unmount(component);
+      // With the live files lost, what the page said of the day stands, its lists' lines too.
+      const lost = show({ ...VIEW, page, unread: 'closings' }).panel;
+      expect(lost.querySelector('[data-testid="page-day"]')?.textContent).toContain(
+        'Closed Tue, Jan 12',
+      );
+      expect(lost.querySelector('.page-text')?.textContent).toContain('Next door: Closed');
+      if (component !== undefined) void unmount(component);
+      // Another school's panel over the same page has none of it, and a map with no page neither.
+      const other = show({ ...quiet, page: '/schools/nc/another-ZZ000002/' }).panel;
+      expect(other.querySelector('.page-text,[data-testid="nothing-posted"]')).toBeNull();
+    } finally {
+      delete window.snowlightPage;
+    }
+  });
 
   it('shows the shape of the day under the name while it is on its way, and none once it is read', () => {
     const { panel } = show({ ...VIEW, kind: null, facts: [], loading: true });

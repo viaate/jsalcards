@@ -112,6 +112,7 @@ function visit(given: Visit = {}): Result {
     },
   };
   const location = {
+    href: url.href,
     hostname: url.hostname,
     pathname: url.pathname,
     search: url.search,

@@ -326,7 +326,8 @@ export function freshPageScript(): string {
     if (Date.now() - lastSwitch < ${String(FRESH_SWITCH_GAP_MS)}) {
       const scope = new URL(self.registration.scope);
       const url = new URL(event.request.url);
-      const shell = url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html';
+      const shell = url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html' ||
+        ${String(PAGE_VISIT)}.test(url.pathname);
       event.respondWith(
         fetch(event.request)
           .catch(() =>
@@ -360,16 +361,20 @@ export const LIVE_TIMEOUT_SECONDS = 4;
 
 /**
  * Precached files, as globs in the build output. Scripts and styles are
- * content-hashed; only the Latin font subsets are taken, the rest load on
- * demand. The tab icons are in; source maps, the app icons under icons/, the
+ * content-hashed, the two that bring the map onto a school's own page
+ * (tools/page-takeover.ts) among them, and those pages' style sheet, 21 kB in
+ * all, so a link to a school opens as fast for whoever has been here before; only the Latin font subsets are
+ * taken, the rest load on demand. The tab icons are in; source maps, the app icons under icons/, the
  * picture of a link's preview (share-card.v2.png, which only other apps show),
  * robots.txt and data/ stay out.
  */
-export const PRECACHE_GLOBS: readonly string[] = Object.freeze([
+export const PRECACHE_GLOBS: readonly string[] = /* @__PURE__ */ Object.freeze([
   'index.html',
   'favicon-*.png',
   MANIFEST_FILE,
   'assets/*.{js,css}',
+  'assets/p/*.js',
+  'pages/*.css',
   'assets/geist-*latin*.woff2',
   'geo/*.json',
   PUSH_FILE,
@@ -431,6 +436,31 @@ export interface RoutePatterns {
   readonly tiles: RegExp;
   /** Navigations answered with the precached index.html (tested against path and query). */
   readonly navigation: RegExp;
+}
+
+/** A school's or a district's own page, by its path (state/page-path.ts). */
+const PAGE_VISIT = /^\/(?:schools|districts)\/[a-z]{2}\/[^/]+-(?:\d{12}|\d{7}|[0-9A-Z]{8})\/?$/;
+
+/**
+ * A visit to a school's or a district's own page (state/page-path.ts): the site's own answer, the
+ * same page for every visitor, whenever there is one. With no network, the precached index.html,
+ * which opens the map on the same address, so a school opened once opens offline too. Workbox writes
+ * this function into sw.js as source text, so it must stay self-contained.
+ */
+export function isPageVisit({
+  url,
+  request,
+  sameOrigin,
+}: {
+  url: URL;
+  request: Request;
+  sameOrigin: boolean;
+}): boolean {
+  return (
+    sameOrigin &&
+    request.mode === 'navigate' &&
+    /^\/(?:schools|districts)\/[a-z]{2}\/[^/]+-(?:\d{12}|\d{7}|[0-9A-Z]{8})\/?$/.test(url.pathname)
+  );
 }
 
 /**
@@ -742,6 +772,11 @@ export function workboxOptions(
         handler: 'NetworkOnly',
       },
       ...live,
+      {
+        urlPattern: isPageVisit,
+        handler: 'NetworkOnly',
+        options: { precacheFallback: { fallbackURL: 'index.html' } },
+      },
       {
         urlPattern: patterns.staticData,
         handler: 'CacheFirst',

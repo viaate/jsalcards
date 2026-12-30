@@ -55,8 +55,15 @@ import { nextTurnOf, schoolZone, unreadZoneOf, zoneOf } from '../data/map-day';
 import type { ToldZones } from '../data/map-day';
 import type { OpenedDistrict, PredictionsPart } from '../data/open';
 import type { ReplayOn } from '../data/replay';
-import { NO_STATUS, postedAny, sameStamp, schoolOutlook, schoolStatus } from '../data/school-day';
-import type { Outlook } from '../data/school-day';
+import {
+  NO_STATUS,
+  postedAny,
+  sameStamp,
+  schoolOutlook,
+  schoolStatus,
+  unreadOf,
+} from '../data/school-day';
+import type { Outlook, Unread } from '../data/school-day';
 import { awaitStanding, heldStanding, readStanding } from '../data/standing';
 import { STATES } from '../search/states';
 import { parseInstant } from '../state/instant';
@@ -84,6 +91,7 @@ import {
   ownDistrict,
   partInUse,
   partStands,
+  quietOf,
   readLiveFiles,
   schoolLines,
   shownName,
@@ -92,7 +100,7 @@ import {
   unheard,
   viewerTimeZone,
 } from './school';
-import type { LiveFiles, LiveRead, LiveSides, StatusLineView } from './school';
+import type { LiveFiles, LiveRead, LiveSides, Quiet, StatusLineView } from './school';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
@@ -159,6 +167,10 @@ export interface DistrictView {
    * of its own).
    */
   readonly page?: string;
+  /** What says that nothing is posted, where no school of it has a status line (school.ts `quiet`). */
+  readonly quiet?: Quiet;
+  /** The live files it says its day from that could not be read, as a school's (school.ts `unread`). */
+  readonly unread?: Unread;
 }
 
 export interface DistrictInput {
@@ -342,7 +354,8 @@ export function districtView(input: DistrictInput): DistrictView | null {
   const members = membersWithClocks(directory, district, told, state ?? '');
   // A district whose id names no state (the Bureau of Indian Education's) has its page under its
   // first school's, as the build files it (src/pages/build.ts).
-  const folder = state ?? input.records?.get(members[0]?.id ?? '')?.state ?? null;
+  const filed = input.records?.get(members[0]?.id ?? '')?.state ?? '';
+  const folder = state ?? (filed === '' ? null : filed);
   const stamp = stampOf(directory);
   const names = input.names === undefined ? namesOf(directory) : input.names;
   const outlook = outlookOf(district, directory, input);
@@ -448,6 +461,10 @@ export function districtView(input: DistrictInput): DistrictView | null {
     const n = rows.filter((row) => row.tone === status).length;
     if (n > 0) counts.push({ status, text: areaFormat.statusCount(status, n) });
   }
+  const quiet =
+    replay === null && !anyLines && rows[0] !== undefined
+      ? quietOf(live.closings, stamp, now, rows[0].member.zone, timeZone)
+      : null;
   const count = members.length;
   return {
     id,
@@ -473,6 +490,7 @@ export function districtView(input: DistrictInput): DistrictView | null {
     schools,
     loading: false,
     ...(folder === null || members.length === 0 ? {} : { page: districtPath(folder, name, id) }),
+    ...(quiet === null ? {} : { quiet }),
   };
 }
 
@@ -600,7 +618,9 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     const input = inputOf(directory, at);
     const steps = input.steps ?? null;
     const predictions = part ?? live.predictions;
-    onView(districtView(input));
+    const view = districtView(input);
+    const unread = settled && replay === null ? unreadOf({ ...live, predictions }) : null;
+    onView(view === null || unread === null ? view : { ...view, unread });
     if (replay !== null || directory === null) return;
     // A day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;

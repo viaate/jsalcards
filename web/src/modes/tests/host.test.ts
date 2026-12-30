@@ -215,6 +215,23 @@ describe('the switch with a mode this build does not have', () => {
     }
   });
 
+  it('opens on Schools at a school’s own page, whatever mode is kept on the device', async () => {
+    const opened = window as { snowlightOpening?: string };
+    localStorage.setItem('snowlight:mode', 'boats');
+    opened.snowlightOpening = '';
+    history.replaceState(null, '', '/schools/ks/wrenwood-hill-school-201164001574/');
+    try {
+      startModes({ map: stubMap(), signal: stop.signal, closeSchools, modes: [...MODES, boats] });
+      await settle();
+      expect(radio('schools').getAttribute('aria-checked')).toBe('true');
+      expect(location.pathname).toBe('/schools/ks/wrenwood-hill-school-201164001574/');
+    } finally {
+      delete opened.snowlightOpening;
+      localStorage.removeItem('snowlight:mode');
+      history.replaceState(null, '', '/');
+    }
+  });
+
   describe('once a file of the map was lost a while, and the head showed Schools meanwhile', () => {
     // The head's mark is off by then (index.html snowlightUnmark), and the address without the mode.
     const opened = window as { snowlightOpening?: string };

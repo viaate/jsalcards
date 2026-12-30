@@ -13,12 +13,20 @@
     <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
     <!--
-      The front page's own address, for the front page alone: a school's link (?school=) is served
-      this same page, and says none until the app names the school's page (src/app/page-link.ts).
+      The front page's own address, by script, since every link into the map is served this same
+      page. A view of the map (?at=, ?zip=) is the front page's too. A school's or a district's link
+      (?school=, ?district=) and a page over the map (?privacy) must not name the front page even as
+      served: each has none until the app names its own (src/app/page-link.ts). Nor has a school's
+      own page where the worker answers it with this one, with no network (src/pwa/config.ts).
     -->
-    <link rel="canonical" href="https://snowlightmap.com/" data-front />
     <script>
-      if (location.search) document.querySelector('[data-front]').remove();
+      if (!/[?&/](school|district)s?[=/]|[?&](privacy|terms|how)/.test(location))
+        (function (link) {
+          link.rel = 'canonical';
+          link.href = 'https://snowlightmap.com/';
+          link.setAttribute('data-front', '');
+          document.head.appendChild(link);
+        })(document.createElement('link'));
     </script>
     <!--
       What a phone shows when the link is texted. The picture before this one, share-card.v1.png,
@@ -2130,14 +2138,15 @@
           var id = kept && kept.id;
           if (typeof id !== 'string') return;
           var themes = JSON.parse(document.getElementById('sl-themes').textContent);
-          var theme = Object.prototype.hasOwnProperty.call(themes, id) ? themes[id] : null;
+          var theme = themes.hasOwnProperty(id) ? themes[id] : null;
           // A theme this build does not carry stays kept: a newer build's tab may have put it on.
           if (!theme) return;
           if (theme.sheet) {
             // A theme with a style sheet of its own (Snowball): written in where this script
             // stands, so the page waits for it as for any style sheet in its head. Where it
             // cannot load, the page is Midnight's, bar and all, and the mark below has the page
-            // start the engine (src/app/boot.ts), which tries it again.
+            // start the engine (src/app/boot.ts), which tries it again. (On a school's own page,
+            // long read by then, the build has it added instead: tools/page-takeover.ts.)
             document.write(
               '<link rel="stylesheet" id="sl-theme" href="#">'.replace('#', function () {
                 // The build's own address for it (tools/themes.ts sheetPath): no quote in it.
@@ -2184,7 +2193,8 @@
       // the bare address (src/modes/registry.ts): the root says so before the first paint, so
       // Schools' own controls never show first. The mode's code marks it again, or takes it off,
       // from the same address: the one the page opened on, kept here before Schools' own code can
-      // change it (a link to a school it does not know), so the two never disagree.
+      // change it (a link to a school it does not know), so the two never disagree. A school's or
+      // a district's own page is always Schools', which its address says (the opener's line below).
       (function () {
         window.snowlightOpening = location.search;
         // Takes the mark off when a script cannot load before the modes' code has started
@@ -2254,7 +2264,7 @@
         });
         try {
           var mode = new URLSearchParams(location.search).get('mode');
-          if (mode === null && location.search.length < 2)
+          if (!mode && !location.search[1] && !/[?&/](school|district)s?[=/]/.test(location))
             mode = localStorage.getItem('snowlight:mode');
           if (mode && mode !== 'schools' && /^[a-z]{1,20}$/.test(mode)) {
             document.documentElement.setAttribute('data-mode', mode);

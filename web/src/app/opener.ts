@@ -1,7 +1,9 @@
 /**
  * What a link to one school or one district asks for first: run from the
  * page's head (tools/opener.ts), beside the app's first script, for an
- * address that names one, or the bare address with a school pinned.
+ * address that names one, or the bare address with a school pinned; and from
+ * a school's or a district's own page, which carries it with the script that
+ * brings the map in (pages/takeover.ts).
  *
  * Without it such a visit learns what it needs a step at a time: the first
  * script, then the app's code, then the panel's, then the school's files, and
@@ -44,6 +46,20 @@ const LIVE_ROOT = import.meta.env.VITE_SNOWLIGHT_LIVE_ROOT;
 const LIVE_NOTES = ['snowlight-live-root', 'snowlight-live-root-off'];
 /** Where OpenFreeMap says what today's street tiles are (near-tiles.ts). */
 const TILE_JSON = 'https://tiles.openfreemap.org/planet';
+
+/**
+ * A school's or a district's own page, by its address (state/page-path.ts PAGE_PATH, which this
+ * file cannot import: it shares no code with any other, tools/opener.ts).
+ */
+const PAGE_PATH = /^\/(school|district)s\/[a-z]{2}\/[^/]+-(\d{12}|\d{7}|[0-9A-Z]{8})\/?$/u;
+
+/** The address's query, a page's own school or district first, as a link by id has it. */
+export function searchOf(at: { readonly pathname: string; readonly search: string }): string {
+  const [, kind, id] = PAGE_PATH.exec(at.pathname) ?? [];
+  return kind === undefined || id === undefined
+    ? at.search
+    : `?${kind}=${id}${at.search.replace('?', '&')}`;
+}
 
 /** The school or district the address opens on (state/url.ts), or the pinned school. */
 export function linkOf(
@@ -116,7 +132,7 @@ export function start(styles: readonly string[], districtStyles: readonly string
   if (document.querySelector('main.stage:not([data-static-shell])') !== null) return;
   const link = document.documentElement.hasAttribute('data-mode')
     ? null
-    : linkOf(location.search, pinned, keptMode);
+    : linkOf(searchOf(location), pinned, keptMode);
   if (link === null) return;
   const { kind, id } = link;
   // By both clocks: one may stand still while the device sleeps (data/live.ts).

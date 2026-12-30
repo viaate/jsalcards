@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CENTER_BOUNDS } from '../../map/basemap/bounds';
-import { createUrlStore } from '../url-store';
-import type { StateOrigin, UrlStore, UrlStoreHost } from '../url-store';
+import { PANEL_PAGE } from '../../app/page-link';
+import { VIEW_STATE, createUrlStore } from '../url-store';
+import type { PagedUrlStore, StateOrigin, UrlStore, UrlStoreHost } from '../url-store';
 import { formatView, roundView } from '../url';
 import type { UrlState } from '../url';
 
@@ -455,5 +456,134 @@ describe('in a real document', () => {
     store.flush();
     expect(window.location.search).toBe(`?school=${SCHOOL}&at=40,-90,6&keep=1`);
     store.destroy();
+  });
+});
+
+describe('a site with a page for each school and district', () => {
+  const PAGE = `/schools/al/wrenwood-hill-school-${SCHOOL}/`;
+  const NEXT = '/schools/al/wrenwood-park-school-010000500871/';
+  const AREA = '/districts/al/wrenwood-public-schools-0100005/';
+
+  function onPages(url: string): { tab: FakeTab; store: PagedUrlStore; seen: StateOrigin[] } {
+    const tab = new FakeTab(url);
+    const store = createUrlStore({ host: tab, debounceMs: 300, pages: 'nc,al' });
+    const seen: StateOrigin[] = [];
+    store.subscribe((_state, origin) => seen.push(origin));
+    return { tab, store, seen };
+  }
+  const paths = (tab: FakeTab): string[] =>
+    tab.entries.map(({ url }) => url.replace('https://snow.test', ''));
+
+  it('opens on the page’s own address and leaves it as it is, whatever moves', () => {
+    const { tab, store } = onPages(`https://snow.test${PAGE}?utm_source=x`);
+    expect(store.state).toEqual({ selection: { kind: 'school', id: SCHOOL }, view: null });
+    store.setView({ lat: 40, lon: -90, zoom: 12 });
+    vi.advanceTimersByTime(300);
+    expect(paths(tab)).toEqual([`${PAGE}?utm_source=x`]);
+    // The view is kept with the entry, so a reload finds it.
+    expect(tab.entries[0]?.state).toEqual({ [VIEW_STATE]: '40,-90,12' });
+    expect(createUrlStore({ host: tab, pages: 'nc,al' }).state.view).toEqual({
+      lat: 40,
+      lon: -90,
+      zoom: 12,
+    });
+    expect(store.shareUrl()).toBe(`https://snow.test${PAGE}`);
+    expect(store.shareUrl({ view: true })).toBe(`https://snow.test${PAGE}?at=40,-90,12`);
+  });
+
+  it('turns a link by id into the page’s address in place, once the page is known', () => {
+    const { tab, store, seen } = onPages(`https://snow.test/?school=${SCHOOL}&at=40,-90,6`);
+    expect(paths(tab)).toEqual([`/?school=${SCHOOL}&at=40,-90,6`]);
+    store.named(PAGE);
+    expect(paths(tab)).toEqual([PAGE]);
+    expect(tab.pushes).toBe(0);
+    expect(seen).toEqual(['initial']);
+    expect(store.state.view).toEqual({ lat: 40, lon: -90, zoom: 6 });
+    // Said again, it writes nothing.
+    const { replaces } = tab;
+    store.named(PAGE);
+    expect(tab.replaces).toBe(replaces);
+  });
+
+  it('goes to each page’s address, and to the front page’s when what is open closes', () => {
+    const { tab, store } = onPages('https://snow.test/');
+    store.select({ kind: 'school', id: SCHOOL });
+    store.named(PAGE);
+    store.navigate({
+      selection: { kind: 'school', id: '010000500871' },
+      view: { lat: 41, lon: -91, zoom: 12 },
+    });
+    store.named(NEXT);
+    store.select({ kind: 'district', id: '0100005' });
+    store.named(AREA);
+    expect(paths(tab)).toEqual(['/', PAGE, NEXT, AREA]);
+    store.select(null);
+    expect(paths(tab)).toEqual(['/', PAGE, NEXT, '/?at=41,-91,12']);
+    expect(tab.entries[3]?.state).toBeNull();
+    tab.back();
+    expect(store.state).toEqual({
+      selection: { kind: 'school', id: '010000500871' },
+      view: { lat: 41, lon: -91, zoom: 12 },
+    });
+    // A page known once is its place's address from the start.
+    store.select({ kind: 'school', id: SCHOOL });
+    expect(paths(tab)).toEqual(['/', PAGE, NEXT, PAGE]);
+    // A ZIP code has no page.
+    store.select({ kind: 'zip', id: '66206' });
+    expect(paths(tab).at(-1)).toBe('/?zip=66206&at=41,-91,12');
+  });
+
+  it('never names a page that is not what is open', () => {
+    const { tab, store } = onPages(`https://snow.test/?school=${SCHOOL}`);
+    store.named(NEXT);
+    store.named('/schools/al/');
+    expect(paths(tab)).toEqual([`/?school=${SCHOOL}`]);
+  });
+
+  it('keeps an address by id in a state that is not listed, and where the site has no pages', () => {
+    for (const pages of ['nc,oh', '']) {
+      const t = new FakeTab(`https://snow.test/?school=${SCHOOL}`);
+      const store = createUrlStore({ host: t, pages });
+      store.named(PAGE);
+      expect(t.location.href).toBe(`https://snow.test/?school=${SCHOOL}`);
+      expect(store.shareUrl()).toBe(`https://snow.test/?school=${SCHOOL}`);
+      store.destroy();
+    }
+  });
+
+  it('reads a page’s address in every state, as with no network, and gives it by id where it is not listed', () => {
+    const t = new FakeTab(`https://snow.test${PAGE}`);
+    const store = createUrlStore({ host: t, pages: 'nc' });
+    expect(store.state.selection).toEqual({ kind: 'school', id: SCHOOL });
+    expect(t.location.href).toBe(`https://snow.test/?school=${SCHOOL}`);
+  });
+
+  it('takes every state by “all”', () => {
+    const t = new FakeTab(`https://snow.test/?school=${SCHOOL}`);
+    createUrlStore({ host: t, pages: 'all' }).named(PAGE);
+    expect(t.location.href).toBe(`https://snow.test${PAGE}`);
+  });
+
+  it('hears a panel name its page on the window, and one that named it before the store was there', () => {
+    const t = Object.assign(new FakeTab(`https://snow.test/?school=${SCHOOL}`), {
+      snowlightPanel: PAGE,
+    });
+    const early = createUrlStore({ host: t, pages: 'al' });
+    expect(t.location.href).toBe(`https://snow.test${PAGE}`);
+    early.select({ kind: 'district', id: '0100005' });
+    t.snowlightPanel = AREA;
+    t.dispatchEvent(new Event(PANEL_PAGE));
+    expect(t.location.href).toBe(`https://snow.test${AREA}`);
+  });
+
+  it('writes the page’s address later where the browser refuses it now', () => {
+    const { tab, store } = onPages(`https://snow.test/?school=${SCHOOL}`);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    tab.refuseReplaces = 1;
+    store.named(PAGE);
+    expect(paths(tab)).toEqual([`/?school=${SCHOOL}`]);
+    vi.advanceTimersByTime(2_000);
+    expect(paths(tab)).toEqual([PAGE]);
+    warn.mockRestore();
   });
 });

@@ -8,6 +8,7 @@
  * connection by serve.mjs: 150 ms round trip, 1.6 Mbps down, 750 kbps up; the page's processor
  * slowed 4 times), and as a desktop on cable does (40 ms, 10 Mbps both ways, not slowed), and
  * notes when
+ *   text:   a school's own page shows what it says, before the map comes;
  *   answer: the panel shows the school's name and its day (a status, a chance, or the sentence
  *           that stands in the chance's place), for a visit that opens a panel;
  *   near:   the map shows, at rest at the view it was sent to, with every tile of it drawn;
@@ -16,7 +17,7 @@
  * Medians and worsts are printed, and every run is written to perf/raw/open/<label>.json.
  *
  *   node perf/open/measure.mjs --dist <dir> --label before [--runs 3] [--scene break,whole,calm,storm]
- *     [--visit search,school,district,map,again] [--device phone,desktop] [--frames <dir>]
+ *     [--visit search,school,district,map,again,back] [--device phone,desktop] [--frames <dir>]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -55,6 +56,8 @@ const VISITS = {
   map: { path: '/', panel: false, twice: false },
   /** The bare map, then a school's link, by someone whose browser keeps the site. */
   again: { path: `/?school=${SCHOOL}`, panel: true, twice: true },
+  /** The same person, on the school's own page. */
+  back: { path: `/schools/ks/shawnee-mission-east-high-${SCHOOL}/`, panel: true, twice: true },
 };
 
 /** Runs in the page before its own scripts: the scene's clock, and when each thing first shows. */
@@ -82,7 +85,15 @@ function watch(/** @type {{ now: number }} */ { now }) {
   let still = 0;
   let layers = 0;
   const look = () => {
-    const panel = document.querySelector('.detail');
+    // A school's own page shows as text first, the map's page unseen behind it until it can show
+    // (src/pages/takeover.ts): nothing of that counts as shown before then.
+    const unseen = document.querySelector('#app[data-app]') !== null;
+    if (
+      document.querySelector('body > main h1') !== null &&
+      performance.getEntriesByName('first-contentful-paint').length > 0
+    )
+      first('text');
+    const panel = unseen ? null : document.querySelector('.detail');
     if (panel !== null) {
       first('panel');
       if ((panel.querySelector('.name')?.textContent ?? '').trim() !== '') first('name');
@@ -93,15 +104,15 @@ function watch(/** @type {{ now: number }} */ { now }) {
         .join(' | ');
       if (said.at(-1)?.[1] !== words) said.push([at(), words]);
     }
-    if (document.querySelector('.legend .count, .map-day, .legend .is-none') !== null)
+    if (!unseen && document.querySelector('.legend .count, .map-day, .legend .is-none') !== null)
       first('counts');
     const map = /** @type {{ snowlightMap?: any }} */ (window).snowlightMap;
     if (map !== undefined && seen.near === undefined) {
-      const shown = document.querySelector('.map.is-live') !== null;
+      const shown = !unseen && document.querySelector('.map.is-live') !== null;
       if (shown) first('shown');
       let drawn = false;
       try {
-        const wants = location.search.includes('school=') || location.search.includes('district=');
+        const wants = /[?&/](school|district)s?[=/]/.test(location.href);
         // Closer in than the lines of the whole country are drawn, those may still be coming.
         const loaded = wants
           ? ['openfreemap', 'schools'].every((source) => map.isSourceLoaded(source))
@@ -271,7 +282,7 @@ for (const deviceName of /** @type {(keyof typeof DEVICES)[]} */ (wantedDevices)
       const kb = median(own.map((r) => r.kilobytes));
       const count = median(own.map((r) => r.requests.length));
       process.stdout.write(
-        `${label} ${deviceName} ${sceneName} ${visitName}: ${['name', 'answer', 'shown', 'near', 'counts', 'quiet'].map(cell).join(', ')}, ${String(kb)} kB, ${String(count)} requests` +
+        `${label} ${deviceName} ${sceneName} ${visitName}: ${['text', 'name', 'answer', 'shown', 'near', 'counts', 'quiet'].map(cell).join(', ')}, ${String(kb)} kB, ${String(count)} requests` +
           `${own.some((r) => r.errors.length > 0) ? `, errors: ${own.flatMap((r) => r.errors).join('; ')}` : ''}\n`,
       );
     }
