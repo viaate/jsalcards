@@ -24,6 +24,8 @@
      * foot, as plain text.
      */
     page?: string | undefined;
+    /** Whether what that page's lists say is posted stands there too (app/page-day.ts). */
+    lists?: boolean;
     onclose: () => void;
     /** On a phone, the sheet came to rest at another height: the map's labels make room for it. */
     onsettle?: () => void;
@@ -41,6 +43,7 @@
     loading = false,
     shows,
     page,
+    lists = false,
     onclose,
     onsettle = () => undefined,
     element = $bindable(),
@@ -143,7 +146,7 @@
   const served = $derived(servedPage(page));
   /** Puts the page's own text in its place here: the elements it was served with. */
   const holdText: Attachment<HTMLElement> = (node) => {
-    if (served !== null) node.append(served.text);
+    if (served !== null) node.replaceChildren(lists ? served.asServed : served.text);
   };
 
   /** Closes the panel: a sheet glides away first. */

@@ -107,6 +107,8 @@ import {
   waitsForNextDay,
 } from './chance';
 import type { ChanceView, DistrictNaming, Names } from './chance';
+import { unreadOf } from './page-day';
+import type { Unread } from './page-day';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
@@ -202,6 +204,8 @@ export interface SchoolView {
   readonly loading: boolean;
   /** What says that nothing is posted, where the panel has no status line; absent otherwise. */
   readonly quiet?: Quiet;
+  /** The live files it says its day from that could not be read, where it lacks any (page-day.ts). */
+  readonly unread?: Unread;
   /** The school's own page ("/schools/ks/…/", src/pages/slug.ts); absent until its record is read. */
   readonly page?: string;
   /**
@@ -1303,7 +1307,8 @@ export function watchSchool(options: WatchOptions): () => void {
       replay,
       season,
     });
-    onView(view);
+    const unread = settled && replay === null ? unreadOf({ ...live, predictions }) : null;
+    onView(view === null || unread === null ? view : { ...view, unread });
     // A day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;
     if (

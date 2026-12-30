@@ -585,6 +585,10 @@ map's view is not in it: it is kept with the browser's history entry, so back, f
 find it. Closing the school goes to the front page's address. A link by id works for ever, and
 becomes the page's address in place as soon as the panel knows it. A place with no page of its own (a
 district with no school listed, one of the Bureau of Indian Education) keeps its address by id.
+   Where the panel cannot say it, since the live files do not come, the page's own dated lines are not
+   lost (`web/src/app/page-day.ts`): they stand in the panel's day, each with its `Updated` time, and
+   what is posted stays in the lists, until the first file is read or they are 90 minutes old. The
+   chance is so kept alone where only the chances do not come.
 
 The way not taken: fetching the front page's document and writing it over the page. It is less code,
 but it throws the text away, costs a trip to the server before the app starts, and a search engine's

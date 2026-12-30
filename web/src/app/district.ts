@@ -94,6 +94,8 @@ import {
   viewerTimeZone,
 } from './school';
 import type { LiveFiles, LiveRead, LiveSides, Quiet, StatusLineView } from './school';
+import { unreadOf } from './page-day';
+import type { Unread } from './page-day';
 import type { StepsSource } from './steps';
 import { readAgain, tries } from './tries';
 import type { Tries } from './tries';
@@ -162,6 +164,8 @@ export interface DistrictView {
   readonly page?: string;
   /** What says that nothing is posted, where no school of it has a status line (school.ts `quiet`). */
   readonly quiet?: Quiet;
+  /** The live files it says its day from that could not be read, as a school's (school.ts `unread`). */
+  readonly unread?: Unread;
 }
 
 export interface DistrictInput {
@@ -608,7 +612,9 @@ export function watchDistrict(options: WatchDistrictOptions): () => void {
     const input = inputOf(directory, at);
     const steps = input.steps ?? null;
     const predictions = part ?? live.predictions;
-    onView(districtView(input));
+    const view = districtView(input);
+    const unread = settled && replay === null ? unreadOf({ ...live, predictions }) : null;
+    onView(view === null || unread === null ? view : { ...view, unread });
     if (replay !== null || directory === null) return;
     // A day's why: the standing file its predictions file names, read once.
     const named = predictions?.standing ?? null;

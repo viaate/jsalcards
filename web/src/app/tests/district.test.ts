@@ -626,6 +626,37 @@ describe('watching a district', () => {
     expect(directoryOf).toHaveBeenCalledTimes(2);
     expect(views.at(-1)?.name).toBe('Kansas City 33');
     expect(views).not.toContain(null);
+    expect(views.at(-1)).not.toHaveProperty('unread');
+    stop();
+  });
+
+  it('says which of its live files did not come, for what its own page was served with, until they do', async () => {
+    vi.useFakeTimers();
+    let lost = true;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (lost) return Promise.reject(new TypeError('Failed to fetch'));
+      const chances = (url instanceof Request ? url.url : url.toString()).includes('predictions');
+      return Promise.resolve(new Response(JSON.stringify(chances ? PREDICTIONS : CLOSINGS)));
+    });
+    const views: (DistrictView | null)[] = [];
+    const stop = watchDistrict({
+      files: createDataFiles(
+        ['predictions/latest.json', 'live/closings.json'],
+        'https://lost.snow.test/data/',
+      ),
+      directory: () => Promise.resolve(DIRECTORY),
+      details: { get: (id) => Promise.resolve(RECORDS.get(id) ?? null) },
+      id: KC33,
+      onView: (next) => views.push(next),
+      now: () => NOW,
+      timeZone: () => ZONE,
+    });
+    onTestFinished(stop);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(views.at(-1)).toMatchObject({ loading: false, status: [], unread: 'closings' });
+    lost = false;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(views.at(-1)?.unread).toBeUndefined();
     stop();
   });
 

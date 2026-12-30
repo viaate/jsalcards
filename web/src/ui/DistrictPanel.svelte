@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { DistrictSchoolView, DistrictView } from '../app/district';
+  import { pageDay } from '../app/page-day';
   import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { copy } from '../copy';
   import { pagesFormat } from '../copy-pages';
@@ -11,6 +12,7 @@
     no chunk more for them (e2e/shell.spec.ts, its gzip budget).
   */
   import './DetailPanel.svelte';
+  import PageDay from './PageDay.svelte';
   import PanelShell from './PanelShell.svelte';
 
   interface Props {
@@ -47,6 +49,9 @@
       ? view.size
       : `${pagesFormat.districtIn(view.stateName)} · ${view.size}`,
   );
+
+  // Its own page's lines on the day, while the live files cannot be read.
+  const day = $derived(pageDay(view));
 
   // Opened over its own page, the panel says what that page says first, even when nothing is posted,
   // with the time of the file that says so.
@@ -89,6 +94,7 @@
   loading={view.loading && view.name === ''}
   shows={view.id}
   page={view.page}
+  lists={day.lists}
   {onclose}
   {onsettle}
   bind:element
@@ -134,6 +140,8 @@
       {/if}
     </section>
   {/if}
+
+  <PageDay parts={day.parts} />
 
   {#if quiet !== null}
     <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>

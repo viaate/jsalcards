@@ -13,7 +13,7 @@ import { placeShown, servedPage, startPageLink } from '../src/app/page-link';
 import { STATUS_KEYS } from '../src/copy';
 import type { StatusKey } from '../src/copy';
 import { postLine } from '../src/pages/posted';
-import { lasting, takeOver, textOnly } from '../src/pages/takeover';
+import { lasting, ownDay, takeOver, textOnly } from '../src/pages/takeover';
 import type { Front } from '../src/pages/takeover';
 import { startPage } from '../src/pages/takeover-start';
 import { ANSWER_MARK } from '../tools/front-answer';
@@ -245,6 +245,8 @@ describe('the map’s takeover of a page', () => {
       'Wrenwood Hill SchoolPublic schoolPast wintersSnowRare hereAbout the schoolCountyAlderLive map',
     );
     expect(served?.text.querySelector('main,details,[hidden]')).toBeNull();
+    // This page has no time for its day's lines, so they are not kept for a day with no live files.
+    expect(served?.day).toEqual({ status: null, chance: null });
     // The front page's own words wait outside the page.
     expect(served?.words.id).toBe('words');
     expect(document.getElementById('words')).toBeNull();
@@ -379,6 +381,38 @@ describe('the map’s takeover of a page', () => {
     // The address store's code is late, or lost: the map starts without it (late-url-store.ts).
     startPageLink();
     placeShown(false);
+  it('sets apart what the page says of its own day, for a panel that cannot read the live files', () => {
+    const at = '<p class=at>Updated <time datetime=2026-12-01T11:42:00Z>5:42 AM</time></p>';
+    const lines = `<p>It is closed.</p><h2>Latest status</h2><ul><li>Closed Tue, Dec 1</li></ul>${at}<h2>Snow day chance</h2><ul><li>60%</li></ul>${at}<p class=for>For this school</p>`;
+    const near =
+      '<h2>Near here</h2><ul><li><a href=/a/>Birch</a> · 5.5 mi · Closed Tue, Dec 1</li></ul><p>Nothing else posted.</p>';
+    const page = (day: string): Element => {
+      const main = document.createElement('main');
+      main.innerHTML = `<h1>Wrenwood Hill School</h1><p>Public school</p>${day}${near}`;
+      return main;
+    };
+    const main = page(lines);
+    const kept = document.createElement('div');
+    kept.append(...lasting(main, true));
+    expect(kept.innerHTML).toBe(page('').innerHTML);
+    const day = ownDay([...main.children]);
+    const says = (part: HTMLElement | null): string | null => part?.textContent ?? null;
+    expect([says(day.status), says(day.chance)]).toEqual([
+      'It is closed.Latest statusClosed Tue, Dec 1Updated 5:42 AM',
+      'Snow day chance60%Updated 5:42 AMFor this school',
+    ]);
+    // The words that send a reader to the live map say nothing on it.
+    const bare = page(
+      `<h2>Latest status</h2><p>On the live map</p><h2>Snow day chance</h2><ul><li>60%</li></ul>${at}`,
+    );
+    document.createElement('div').append(...lasting(bare, true));
+    const some = ownDay([...bare.children]);
+    expect([says(some.status), says(some.chance)]).toEqual([
+      null,
+      'Snow day chance60%Updated 5:42 AM',
+    ]);
+  });
+
     const names = (): unknown => [
       [...document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]')].map((one) => one.href),
       document.getElementById('words'),

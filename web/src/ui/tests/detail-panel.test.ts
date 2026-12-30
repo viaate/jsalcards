@@ -76,12 +76,20 @@ describe('DetailPanel', () => {
     const page = '/schools/nc/the-test-hill-school-ZZ000001/';
     const text = document.createElement('div');
     text.innerHTML = '<h1>The Test Hill School</h1><p>Built in brick</p>';
+    const asServed = document.createElement('div');
+    asServed.innerHTML = '<p>Built in brick</p><p>Next door: Closed Tue, Jan 12</p>';
+    const status = document.createElement('div');
+    status.innerHTML = '<h2>Latest status</h2><p>Closed Tue, Jan 12</p><time></time>';
+    const time = status.querySelector('time');
+    if (time !== null) time.dateTime = new Date().toISOString();
     window.snowlightPage = {
       path: page,
       title: 'Its page',
       description: 'Its words',
       front: { title: 'The map', description: '' },
       text,
+      asServed,
+      day: { status, chance: null },
       words: document.createElement('section'),
     } satisfies ServedPage;
     const quiet = { ...VIEW, page, quiet: { day: '2027-01-12', updated: 'Updated 6:42 AM' } };
@@ -93,6 +101,15 @@ describe('DetailPanel', () => {
       const held = panel.querySelector('.page-text');
       expect(held?.textContent).toContain('Built in brick');
       expect(held?.closest('details,[hidden],[aria-hidden],.sr-only')).toBeNull();
+      expect(panel.querySelector('[data-testid="page-day"]')).toBeNull();
+      expect(held?.textContent).not.toContain('Next door');
+      if (component !== undefined) void unmount(component);
+      // With the live files lost, what the page said of the day stands, its lists' lines too.
+      const lost = show({ ...VIEW, page, unread: 'closings' }).panel;
+      expect(lost.querySelector('[data-testid="page-day"]')?.textContent).toContain(
+        'Closed Tue, Jan 12',
+      );
+      expect(lost.querySelector('.page-text')?.textContent).toContain('Next door: Closed');
       if (component !== undefined) void unmount(component);
       // Another school's panel over the same page has none of it, and a map with no page neither.
       const other = show({ ...quiet, page: '/schools/nc/another-ZZ000002/' }).panel;

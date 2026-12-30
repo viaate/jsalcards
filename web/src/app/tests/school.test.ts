@@ -632,14 +632,17 @@ describe('watchSchool', () => {
     });
     onTestFinished(stop);
     await vi.advanceTimersByTimeAsync(10);
-    // The school shows, without its day: nothing is said of a file that did not come.
-    expect(views.at(-1)).toMatchObject({ loading: false, status: [] });
+    // The school shows, without its day: nothing is said of a file that did not come, but that it
+    // did not, for what the school's own page was served with (page-day.ts).
+    expect(views.at(-1)).toMatchObject({ loading: false, status: [], unread: 'closings' });
+    expect(views.find((view) => view?.loading === true)).not.toHaveProperty('unread');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     // A second later, well before the next poll, it is read again and the day shows.
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(views.at(-1)).toMatchObject({
       status: [{ tone: 'closed', headline: copy.statusLine.closed.today }],
+      unread: 'chance',
     });
     // Once it has come, no read more till the poll.
     await vi.advanceTimersByTimeAsync(LIVE_POLL_MS - 2_000);

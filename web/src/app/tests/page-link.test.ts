@@ -33,6 +33,7 @@ describe('the page’s canonical address', () => {
     description: 'What its page says it is.',
     front: { title: 'The map', description: 'The country.' },
     text: document.createElement('div'),
+    asServed: document.createElement('div'),
     words: document.createElement('section'),
   };
 
@@ -78,7 +79,6 @@ describe('the page’s canonical address', () => {
     }
   });
 
-  it('takes over the front page’s own, which index.html adds', () => {
   it('stays a school’s or a district’s own page while one is shown at that page’s address', () => {
     stops.push(startPageLink(), panelPageShown(DISTRICT));
     history.replaceState(null, '', `${DISTRICT}?privacy`);
@@ -91,6 +91,7 @@ describe('the page’s canonical address', () => {
     expect(canonical()).toBe('https://snowlightmap.com/?terms');
   });
 
+  it('takes over the front page’s own, which index.html adds', () => {
     const served = document.createElement('link');
     served.rel = 'canonical';
     served.href = 'https://snowlightmap.com/';

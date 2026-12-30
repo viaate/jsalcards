@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { NearbyView, SchoolView } from '../app/school';
   import { pagesFormat } from '../copy-pages';
+  import { pageDay } from '../app/page-day';
   import { nameTab, panelPageShown, servedPage } from '../app/page-link';
   import { cardOffered } from '../app/share-offer';
   import { copy } from '../copy';
   import { shareCopy } from '../copy-share';
   import type { CardKind } from '../copy-share';
   import ChanceSection from './ChanceSection.svelte';
+  import PageDay from './PageDay.svelte';
   import PanelShell from './PanelShell.svelte';
   import { COPIED_MS } from './share';
   import type * as ShareCards from './share-cards';
@@ -165,6 +167,9 @@
     clearTimeout(copiedTimer);
   });
 
+  // Its own page's lines on the day, while the live files cannot be read.
+  const day = $derived(pageDay(view));
+
   // Opened over its own page, the panel says what that page says first, even when nothing is posted,
   // with the time of the file that says so.
   const quiet = $derived(
@@ -253,6 +258,7 @@
   loading={view.loading && view.name === ''}
   shows={view.id}
   page={view.page}
+  lists={day.lists}
   {onclose}
   {onsettle}
   bind:element
@@ -376,6 +382,8 @@
       <span class="bone"></span>
     </div>
   {/if}
+
+  <PageDay parts={day.parts} />
 
   {#if quiet !== null}
     <p class="block next-chance" data-testid="nothing-posted">{quiet}</p>

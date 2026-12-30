@@ -34,6 +34,13 @@ export interface ServedPage {
   readonly front: { readonly title: string; readonly description: string };
   /** What the page says of the place, for its panel to hold (ui/PanelShell.svelte). */
   readonly text: HTMLElement;
+  /** The same with what its lists say is posted, for while no live file can be read (page-day.ts). */
+  readonly asServed: HTMLElement;
+  /**
+   * What it says of its own day: its latest status and its chance, each with its time, or null
+   * where it has none. Absent until the map's page has taken its place.
+   */
+  day?: { readonly status: HTMLElement | null; readonly chance: HTMLElement | null };
   /** The map in words (index.html's #words), out of the page while it is a school's: frontWords. */
   readonly words: HTMLElement;
   /** Set once the map cannot come (a file of it was lost): the page is as it was served, for good. */
