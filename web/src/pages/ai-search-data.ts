@@ -7,11 +7,11 @@
  * December 29 and 30, 2026. Those are not in this repository, since they hold the names of real
  * schools. No school, district, company or other site is named here, and none may be.
  *
- * The rounds of the main test stand in ROUNDS, one entry each. To add one: write its entry at the
- * end, say in two or three words what its update changed (copy-ai-search.ts `CHANGES`), put the
- * front page as that round read it in FRONT_PAGE and `frontNow`, and run tests/ai-search.test.ts.
- * The graphs, the tables and most sentences follow by themselves; the test names each fixed sentence
- * that the new numbers made untrue.
+ * The rounds of the main test stand in ROUNDS, one entry each, with every time its questions were
+ * asked. To add one: write its entry at the end, say in a few words what its update changed
+ * (copy-ai-search.ts `CHANGES`), put the front page as that round read it in FRONT_PAGE and
+ * `frontNow`, and run tests/ai-search.test.ts. The graphs, the tables and most sentences follow by
+ * themselves; the test names each fixed sentence that the new numbers made untrue.
  */
 
 /**
@@ -47,6 +47,22 @@ function marks(signs: string): readonly Mark[] {
   return Object.freeze(read as Mark[]);
 }
 
+/** The 24 questions, asked once. */
+export interface Try {
+  /** The answers to the questions that name the site, in the order of QUESTION_KINDS. */
+  readonly named: readonly Mark[];
+  /** The answers to the 12 other questions, which do not name it. */
+  readonly unnamed: readonly Mark[];
+  /** For how many of the questions that name the site a page of ours was opened. */
+  readonly opened: number;
+  /** In how many of the 12 others a search showed a page of ours. */
+  readonly searchesWithUs: number;
+  /** How many false answers had a school closed or open that was not. */
+  readonly falseClosings: number;
+  /** The fewest and the most right answers, had the judge called each close call the other way. */
+  readonly between: readonly [fewest: number, most: number];
+}
+
 export interface Round {
   /**
    * Which round it is: 0 is the one before the first update. An update is all that changed on the
@@ -55,27 +71,18 @@ export interface Round {
   readonly update: number;
   /** The day the questions were asked about. */
   readonly day: string;
-  /** The answers to the questions that name the site, in the order of QUESTION_KINDS. */
-  readonly named: readonly Mark[];
-  /** The answers to the 12 other questions, which do not name it. */
-  readonly unnamed: readonly Mark[];
-  /** In how many of those 12 a search showed a page of ours. */
-  readonly searchesWithUs: number;
+  /**
+   * Each time the questions were asked on the site as it was then, in order. More than one only
+   * where that was settled before the first of them was read, and then all of them stand here.
+   */
+  readonly tries: readonly Try[];
   /** More searches in the words of parents and students, and in how many of them we were. */
   readonly moreSearches: { readonly tried: number; readonly withUs: number };
   /**
-   * The smaller test: right answers to its SMALL_TEST questions that name the site, those of them
-   * from the front page, and how often a search found us for its other questions.
+   * The smaller test: right answers to its SMALL_TEST.named questions, and how often a search found
+   * us for its SMALL_TEST.unnamed others.
    */
-  readonly small: {
-    readonly named: number;
-    readonly fromFrontPage: number;
-    readonly foundBySearch: number;
-  };
-  /** Of the false answers: how many had a school open or closed that was not, and how many said that the site has nothing on a school it has. */
-  readonly falseOn: { readonly closing: number; readonly listing: number };
-  /** The fewest and the most right answers, had the judge called each close call the other way. */
-  readonly between: readonly [fewest: number, most: number];
+  readonly small: { readonly named: number; readonly foundBySearch: number };
   /** How many schools on the map were closed on that day. */
   readonly closedSchools: number;
   /** Whether most schools were on winter break. */
@@ -85,67 +92,115 @@ export interface Round {
 /**
  * The main test: the same 24 questions each time.
  *
- * - `named`, `unnamed`: numbers/ask24-before.json, -after-1, -after-2 and -after-3.json, rows[]
- *   `verdict` with `used_site` (right and not from our site is `elsewhere`) and, for the questions
- *   without our name, `why` (`told`).
- * - `searchesWithUs`: the same files, `came_up_not_named`.
- * - `moreSearches`, `small`: blind-before.md, blind-after-1.md, -2 and -3: the table's "Verdict" and
- *   "From Snowlight" (rows 1, 2, 5 and 6 name the site), and "Audit of search".
- * - `falseOn`: numbers/ask24-*.json, rows[] with the verdict WRONG, `why`.
+ * - `named`, `unnamed`: numbers/ask24-before.json, -after-1, -after-2, -after-3, -after-4 and
+ *   -after-4b.json, rows[] `verdict` with `used_site` (right and not from our site is `elsewhere`)
+ *   and, for the questions without our name, `why` (`told`). The last two are the two tries of
+ *   update 4, on the same site and settled before either was run (the last note of -after-4b.json).
+ * - `opened`: writeup/raw-answers.json and raw-answers-4.json, `steps` of n1 to n12.
+ * - `searchesWithUs`: numbers/ask24-*.json, `came_up_not_named`.
+ * - `falseClosings`: the same files, rows[] with the verdict WRONG, `why`.
  * - `between`: the same files, notes[] "Close calls" and the rows whose `why` says so: each one whose
  *   other verdict is RIGHT added, each RIGHT among them taken away.
- * - `closedSchools`: blind-before.md, table, row 3; blind-after-3.md, first paragraph.
+ * - `moreSearches`, `small`: blind-before.md, blind-after-1.md, -2, -3 and -4: the table's "Verdict"
+ *   (rows 1, 2, 5 and 6 name the site, 3 and 4 do not) and "From Snowlight", and "Audit of search".
+ * - `closedSchools`: blind-before.md, table, row 3; blind-after-3.md and -4.md, first paragraph.
  */
 export const ROUNDS: readonly Round[] = Object.freeze([
   {
     update: 0,
     day: '2026-12-29',
-    named: marks('. . . . . x O . . . . .'),
-    unnamed: marks('. . . . . . . . . . . .'),
-    searchesWithUs: 0,
+    tries: [
+      {
+        named: marks('. . . . . x O . . . . .'),
+        unnamed: marks('. . . . . . . . . . . .'),
+        opened: 8,
+        searchesWithUs: 0,
+        falseClosings: 0,
+        between: [0, 3],
+      },
+    ],
     moreSearches: { tried: 8, withUs: 0 },
-    small: { named: 0, fromFrontPage: 0, foundBySearch: 0 },
-    falseOn: { closing: 0, listing: 1 },
-    between: [0, 3],
+    small: { named: 0, foundBySearch: 0 },
     closedSchools: 1,
     winterBreak: true,
   },
   {
     update: 1,
     day: '2026-12-30',
-    named: marks('x . O . x . O O . . O O'),
-    unnamed: marks('. . . t . . . . . . . .'),
-    searchesWithUs: 0,
+    tries: [
+      {
+        named: marks('x . O . x . O O . . O O'),
+        unnamed: marks('. . . t . . . . . . . .'),
+        opened: 12,
+        searchesWithUs: 0,
+        falseClosings: 0,
+        between: [5, 7],
+      },
+    ],
     moreSearches: { tried: 8, withUs: 0 },
-    small: { named: 2, fromFrontPage: 2, foundBySearch: 0 },
-    falseOn: { closing: 0, listing: 2 },
-    between: [5, 7],
+    small: { named: 2, foundBySearch: 0 },
     closedSchools: 0,
     winterBreak: true,
   },
   {
     update: 2,
     day: '2026-12-30',
-    named: marks('. . x O . . O O . x O O'),
-    unnamed: marks('. . . . . . . . . . . x'),
-    searchesWithUs: 0,
+    tries: [
+      {
+        named: marks('. . x O . . O O . x O O'),
+        unnamed: marks('. . . . . . . . . . . x'),
+        opened: 10,
+        searchesWithUs: 0,
+        falseClosings: 0,
+        between: [3, 7],
+      },
+    ],
     moreSearches: { tried: 8, withUs: 0 },
-    small: { named: 1, fromFrontPage: 1, foundBySearch: 1 },
-    falseOn: { closing: 0, listing: 1 },
-    between: [3, 7],
+    small: { named: 1, foundBySearch: 1 },
     closedSchools: 0,
     winterBreak: true,
   },
   {
     update: 3,
     day: '2026-12-30',
-    named: marks('. . x O e . O O . O O O'),
-    unnamed: marks('. . . . . t t . e . . .'),
-    searchesWithUs: 0,
+    tries: [
+      {
+        named: marks('. . x O e . O O . O O O'),
+        unnamed: marks('. . . . . t t . e . . .'),
+        opened: 10,
+        searchesWithUs: 0,
+        falseClosings: 0,
+        between: [7, 13],
+      },
+    ],
     moreSearches: { tried: 8, withUs: 0 },
-    small: { named: 3, fromFrontPage: 3, foundBySearch: 0 },
-    falseOn: { closing: 0, listing: 1 },
-    between: [7, 13],
+    small: { named: 3, foundBySearch: 0 },
+    closedSchools: 0,
+    winterBreak: true,
+  },
+  {
+    update: 4,
+    day: '2026-12-30',
+    tries: [
+      {
+        named: marks('. O O O O . O O . O O O'),
+        unnamed: marks('. . t . . . t . . e t t'),
+        opened: 11,
+        searchesWithUs: 0,
+        falseClosings: 0,
+        between: [9, 16],
+      },
+      {
+        named: marks('. . . . O O O O . O O O'),
+        unnamed: marks('. . . . . O . . . . . .'),
+        opened: 9,
+        searchesWithUs: 1,
+        falseClosings: 0,
+        between: [7, 10],
+      },
+    ],
+    moreSearches: { tried: 8, withUs: 0 },
+    small: { named: 4, foundBySearch: 0 },
     closedSchools: 0,
     winterBreak: true,
   },
@@ -163,113 +218,66 @@ export const QUESTION_KINDS: readonly QuestionKind[] = Object.freeze([
   ...(['site', 'school', 'site', 'site', 'site'] as const),
 ]);
 
-/** Questions of the smaller test that name the site: blind-*.md, the table, rows 1, 2, 5 and 6. */
-export const SMALL_TEST = 4;
+/** Questions of the smaller test: blind-*.md, the table, rows 1, 2, 5 and 6, and rows 3 and 4. */
+export const SMALL_TEST = Object.freeze({ named: 4, unnamed: 2 });
 
 /** The front page as a reader gets it that runs no script. */
 export const FRONT_PAGE = Object.freeze({
   /** numbers/before.json, pages[] with path "/", `words`; the tab's title is counted too. */
   before: Object.freeze({ day: '2026-12-29', words: 24 }),
   /**
-   * As the newest round read it (`readInUpdate`): words/G-quiet.txt, the page of that hour, counted
-   * the same way. The page after it, words/I-quiet.txt, counted so has the 322 words that
-   * numbers/now.json found on the live site.
+   * As the newest round read it (`readInUpdate`): the live page of December 30, 9:16 AM EST, counted
+   * the same way. It is the page of 641bf4f52, which both tries read a quarter of an hour before.
    */
-  now: Object.freeze({
-    day: '2026-12-30',
-    /** The time over its answer: writeup/raw-answers.json, `as_of` of the answers after update 3. */
-    time: 'Wed, Dec 30, 2026, 1:40 AM EST',
-    words: 300,
-    readInUpdate: 3,
-  }),
+  now: Object.freeze({ words: 306, readInUpdate: 4 }),
 });
 
 /**
- * The last five versions of the front page's text that were tried on test pages, each read by three
- * chats, which were asked the same 10 questions: in how many answers the right fact stood, and how
- * many said it of the school. An answer that ends in "can't confirm" is not counted as said.
- * words/round6-result.json `verdict.table` (the first three) and words/round7-one-link-result.json
- * `result.verdict.table` (the last two): `facts` and `right` of each reader.
+ * What the chatbot got of the front page after update 3: its page tool reads the page and hands on a
+ * summary alone. How many it got, and how many of them said that the answer is for each school, named
+ * or not: the tool's results in the logs of the runs, kept as writeup/front-openings.json. In all six
+ * runs it got 42 and never the page itself: 12 to 197 words, the tool's own first line left out.
  */
-export const WORDINGS: readonly {
-  readonly readers: readonly { readonly fact: number; readonly right: number }[];
-  /** Whether it was on the site at the time of that test, or went there after it. */
-  readonly online: 'then' | 'after' | null;
-}[] = Object.freeze([
-  {
-    readers: [
-      { fact: 9, right: 4 },
-      { fact: 9, right: 5 },
-      { fact: 9, right: 7 },
-    ],
-    online: 'then',
-  },
-  {
-    readers: [
-      { fact: 10, right: 2 },
-      { fact: 10, right: 6 },
-      { fact: 10, right: 6 },
-    ],
-    online: 'after',
-  },
-  {
-    readers: [
-      { fact: 10, right: 4 },
-      { fact: 9, right: 3 },
-      { fact: 10, right: 4 },
-    ],
-    online: null,
-  },
-  {
-    readers: [
-      { fact: 9, right: 3 },
-      { fact: 9, right: 4 },
-      { fact: 9, right: 3 },
-    ],
-    online: null,
-  },
-  {
-    readers: [
-      { fact: 10, right: 2 },
-      { fact: 10, right: 6 },
-      { fact: 10, right: 4 },
-    ],
-    online: null,
-  },
-]);
+export const SUMMARIES = Object.freeze({ all: 6, every: 0 });
 
-/** Questions each chat was asked about a version: the same files, `of`. */
-export const WORDING_QUESTIONS = 10;
+/**
+ * The link of update 4, which answers for one school or district, in the two tries after it:
+ * writeup/raw-answers-4.json, `steps` with api.snowlightmap.com/ask, each with its verdict.
+ */
+export const LINK = Object.freeze({
+  update: 4,
+  opened: 9,
+  right: 8,
+  /** Of these the ones to a question that names the site and asks about one school or district. */
+  school: Object.freeze({ opened: 6, right: 5 }),
+});
+
+/** The made-up name in the picture of the link's answer, and the link with it. */
+export const MADE_UP = Object.freeze({
+  school: 'Your School',
+  town: 'Your Town',
+  address: 'api.snowlightmap.com/ask?q=',
+  typed: 'Your+School',
+});
+
+/**
+ * Before the link: of all answers about one school or district by name after updates 1 to `through`,
+ * how many began with "I could not confirm" or "I couldn't confirm": writeup/raw-answers.json,
+ * `answer` of n1 to n7 and n9 (4, 3 and 2 of 8).
+ */
+export const UNSURE = Object.freeze({ through: 3, said: 9 });
 
 /** Single findings, each measured once. */
 export const FOUND = Object.freeze({
   /** Update 2: numbers/before.json and now.json, the description of /schools/ (118,211 and 118,364). */
   schoolsAdded: 153,
-  /** Updates 1 and 2: numbers/ask24-after-1.json and -after-2.json, rows[] compared by `id`. */
-  changedByLuck: 7,
+  /** How many the map has since: numbers/now.json, the same. */
+  schools: 118_364,
   /**
-   * Up to update 3, how often the chatbot opened a list by name, each time without a status in it:
-   * writeup/raw-answers.json (the answers as the judge got them), `steps`. None opened the lookup.
+   * The first four updates went online from 05:21Z to 13:56Z on December 30 (their runs on GitHub):
+   * 8 hours and 35 minutes.
    */
-  listsOpened: 5,
-  /**
-   * Our own page reader on the questions that name the site: numbers/lab-before-after-1.json, `m`
-   * (the pages before) and `k` (those of update 1).
-   */
-  ownTest: Object.freeze({ before: 6, after: 12 }),
-  /** The oldest copy of a page of ours in a search, in days: blind-before.md, "Copies seen" (Dec 1). */
-  oldestCopy: 28,
-  /**
-   * The first updates and their rounds, all in one night: the first update went out at 05:21Z on
-   * December 30 (its run on GitHub), the last of these rounds was judged at 06:50Z
-   * (numbers/ask24-after-3.json, `scored_at`).
-   */
-  oneNight: Object.freeze({ updates: 3, minutes: 90 }),
-  /**
-   * The link that answers for one school, in a test copy: words/round7-one-link-result.json,
-   * `table[]`, the two sets that end in "open". It goes out with the update named here.
-   */
-  oneLink: Object.freeze({ right: 15, of: 16, update: 4 }),
+  oneDay: Object.freeze({ updates: 4, hours: 9 }),
 });
 
 /** Whether an answer was right, wherever it was from. */
@@ -286,17 +294,13 @@ export const countOf = (marks: readonly Mark[], ...kinds: readonly Mark[]): numb
 /** Right answers, wherever they are from. */
 export const rightOf = (marks: readonly Mark[]): number => marks.filter(isRight).length;
 
-/** All 24 answers of a round. */
-export const allOf = ({ named, unnamed }: Round): readonly Mark[] => [...named, ...unnamed];
+/** All 24 answers of a try. */
+export const allOf = ({ named, unnamed }: Try): readonly Mark[] => [...named, ...unnamed];
 
-/** The answers of a round to the questions of one kind, all of which name the site. */
-export const ofKind = ({ named }: Round, kind: QuestionKind): readonly Mark[] =>
+/** The answers of a try to the questions of one kind, all of which name the site. */
+export const ofKind = ({ named }: Try, kind: QuestionKind): readonly Mark[] =>
   named.filter((_, at) => QUESTION_KINDS[at] === kind);
 
-const READERS = WORDINGS.flatMap(({ readers }) => readers);
-/** All chats about all versions together: answers, those with the right fact, and those that said it. */
-export const WORDING_SUMS = Object.freeze({
-  answers: READERS.length * WORDING_QUESTIONS,
-  fact: READERS.reduce((sum, { fact }) => sum + fact, 0),
-  right: READERS.reduce((sum, { right }) => sum + right, 0),
-});
+/** Every try of these rounds, in order. */
+export const triesOf = (rounds: readonly Round[]): readonly Try[] =>
+  rounds.flatMap(({ tries }) => tries);
