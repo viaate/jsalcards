@@ -368,7 +368,7 @@ export const LIVE_TIMEOUT_SECONDS = 4;
  * picture of a link's preview (share-card.v2.png, which only other apps show),
  * robots.txt and data/ stay out.
  */
-export const PRECACHE_GLOBS: readonly string[] = Object.freeze([
+export const PRECACHE_GLOBS: readonly string[] = /* @__PURE__ */ Object.freeze([
   'index.html',
   'favicon-*.png',
   MANIFEST_FILE,
