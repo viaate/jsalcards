@@ -120,7 +120,11 @@ describe('a page that is its place’s one address', () => {
       const titled = (page: string): unknown => [
         /<title>.*?<\/title><meta name=description[^>]*><link rel=canonical[^>]*>/u.exec(page)?.[0],
         /<script type="application\/ld\+json">.*?<\/script>/u.exec(page)?.[0],
-        /<main.*<\/main>/u.exec(page)?.[0]?.replace(/<p><a href="\/\?[^<]*<\/a><\/p>/u, ''),
+        // But the link that leads on to the map, alone in its line or first in it.
+        /<main.*<\/main>/u
+          .exec(page)?.[0]
+          ?.replace(/<a href="\/\?[^<]*<\/a>(?: · )?/u, '')
+          .replace('<p></p>', ''),
       ];
       expect(titled(html), file).toEqual(titled(before));
       expect(html, file).toContain(
