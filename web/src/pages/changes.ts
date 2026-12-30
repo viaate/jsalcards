@@ -8,15 +8,18 @@
  *   day ends (lines.ts statusBlock's key: the rows themselves, never the line that says nothing is
  *   posted, which only names another day);
  * - a chance for another day (chanceBlock's key: the day; the number alone, which moves with every
- *   forecast, is no change), the first one after a weekend or a break included. The words in a
- *   chance's place meanwhile (key '') are none: they turn with the calendar on every page at once;
+ *   forecast, is no change), a chance that leaves the page as its day gets under way with no school
+ *   day after it, and the first one after a weekend or a break. The words in a chance's place
+ *   meanwhile are one key (''), whatever they say: they turn with the calendar alone;
  * - what the page says of the school or the district itself: a new directory, or past winters
- *   that a new standing file changed.
+ *   that a new standing file changed;
+ * - the words all these pages share, written anew (REWRITTEN).
  *
  * One build cannot tell a change: each keeps what it saw of every page (`file`), and the next
  * reads it. A part that a build cannot say (its live file not read, or for the facts the past
- * winters' files) is kept as it was seen last and is no change. A page seen for the first time, or by a build that has no record to compare
- * with, has no known time, and gets no lastmod until something of it changes.
+ * winters' files) is kept as it was seen last and is no change. A page the record does not have is
+ * new with this build. A build that has no record to compare with knows no page's time, and gives
+ * no lastmod until something of the page changes.
  *
  * A posted day that is only over, with nothing else new, is a change as any other, but told apart
  * ('over'): thousands of pages lose the day's closings at midnight, and the search engines are to
@@ -25,6 +28,25 @@
  * the rest. After a record without them such a page's change is a status, as it was then.
  */
 import type { LocalDate } from '../types/generated/index.ts';
+
+/**
+ * When the words every school's and district's page shares were last rewritten. Move it by hand to
+ * the day a change of them goes live, whenever they change on all of these pages at once
+ * (tests/page-words.test.ts says when), and never for anything else: the first build that has it
+ * dates every one of these pages by itself, once, for the new words are first on them then.
+ */
+export const REWRITTEN = '2026-12-28T09:57:00Z';
+
+/**
+ * REWRITTEN as it was when the record began to keep it. Every page of an earlier record has these
+ * words since then, so a page of it with no known time last changed then; and an earlier record
+ * kept a chance's day after the chance had left the page, so when it left is not known.
+ */
+const REWRITTEN_FIRST = '2026-12-28T09:57:00Z';
+const FIRST_AT = Date.parse(REWRITTEN_FIRST) / 1000;
+
+/** What a page is of, for one with the words REWRITTEN is about; the lists have others. */
+export type PageKind = 'district' | 'school';
 
 /** What is posted on a page, day by day, and the day it is there. */
 export interface PostedKey {
@@ -58,6 +80,8 @@ export interface ChangesFile {
   readonly pages: Readonly<Record<string, Seen>>;
   /** Each page's posted rows by day (PostedKey), of the pages with any. */
   readonly posted?: Readonly<Record<string, string>>;
+  /** REWRITTEN as the build that kept this had it. */
+  readonly rewritten?: string;
 }
 
 function isSeen(value: unknown): value is Seen {
@@ -68,7 +92,7 @@ function isSeen(value: unknown): value is Seen {
   );
 }
 
-/** The record of an earlier build, or null for none, or one this build cannot read. */
+/** The pages an earlier build saw, or null for no record, or one this build cannot read. */
 function recordOf(value: unknown): Readonly<Record<string, unknown>> | null {
   if (typeof value !== 'object' || value === null) return null;
   const file = value as Partial<ChangesFile>;
@@ -96,12 +120,13 @@ function onlyOver(before: unknown, { rows, today }: PostedKey): boolean {
 }
 
 /**
- * A page this build found changed, and what of it did: a status before a chance before a fact, and
- * 'over' where a posted day that is over is all of it.
+ * A page this build found changed, and what of it did: a status before a chance before a fact, new
+ * words ('words') where only those did, and 'over' where a posted day that is over is all of it. A
+ * page that is new is a fact.
  */
 export interface ChangedPage {
   readonly path: string;
-  readonly why: 'status' | 'chance' | 'facts' | 'over';
+  readonly why: 'status' | 'chance' | 'facts' | 'words' | 'over';
   /** Its chance of no school now, 0 to 1, or null for none. */
   readonly chance: number | null;
 }
@@ -113,6 +138,8 @@ export class PageChanges {
   readonly #postedBefore: Readonly<Record<string, unknown>>;
   readonly #posted: Record<string, string> = {};
   readonly #now: number;
+  /** REWRITTEN as the record has it, or null for a record from before it was kept, or none. */
+  readonly #rewritten: string | null;
   /** The pages this build found changed. */
   readonly changed: ChangedPage[] = [];
   /** How many have a known time. */
@@ -123,19 +150,26 @@ export class PageChanges {
     this.#before = recordOf(before);
     this.#postedBefore = this.#before === null ? {} : postedOf(before);
     this.#now = Math.floor(builtAt.getTime() / 1000);
+    const { rewritten } = (this.#before === null ? {} : before) as Partial<ChangesFile>;
+    this.#rewritten = typeof rewritten === 'string' ? rewritten : null;
   }
 
   /**
    * When the page of this NCES id, at `path`, last changed, this build included; null where it is
-   * unknown.
+   * unknown. `kind` is given for a school's and a district's page, `now` is its chance of no school.
    */
-  see(id: string, path: string, keys: PageKeys, now: number | null = null): Date | null {
+  see(
+    id: string,
+    path: string,
+    keys: PageKeys,
+    kind: PageKind | null = null,
+    now: number | null = null,
+  ): Date | null {
     const found = this.#before?.[id];
     const before = isSeen(found) ? found : null;
+    const isNew = this.#before !== null && found === undefined;
     const status = keys.status ?? before?.[0] ?? null;
-    // No chance yet leaves the last one's day as it was; where none was ever seen it is kept as
-    // none yet, so the first chance to come is news.
-    const chance = (keys.chance === '' ? null : keys.chance) ?? before?.[1] ?? keys.chance;
+    const chance = keys.chance ?? before?.[1] ?? null;
     const facts = keys.facts ?? before?.[2] ?? null;
     const differs = (was: string | null | undefined, is: string | null): boolean =>
       typeof was === 'string' && is !== was;
@@ -145,17 +179,23 @@ export class PageChanges {
     if (typeof posted === 'string' && posted !== '') this.#posted[id] = posted;
     const moved = differs(before?.[0], status);
     const over = moved && keys.posted !== undefined && onlyOver(rows, keys.posted);
+    const left = chance === '' && this.#rewritten === null;
+    const rewritten =
+      kind !== null && before !== null && REWRITTEN !== (this.#rewritten ?? REWRITTEN_FIRST);
     const why =
       moved && !over
         ? 'status'
-        : differs(before?.[1], chance)
+        : differs(before?.[1], chance) && !left
           ? 'chance'
-          : differs(before?.[2], facts)
+          : differs(before?.[2], facts) || isNew
             ? 'facts'
-            : over
-              ? 'over'
-              : null;
-    const at = why === null ? (before?.[3] ?? 0) : this.#now;
+            : rewritten
+              ? 'words'
+              : over
+                ? 'over'
+                : null;
+    let at = why === null ? (before?.[3] ?? 0) : this.#now;
+    if (at === 0 && kind !== null && before !== null && this.#rewritten === null) at = FIRST_AT;
     this.#after[id] = [status, chance, facts, at];
     if (why !== null) this.changed.push({ path, why, chance: now });
     if (at > 0) this.dated++;
@@ -164,7 +204,12 @@ export class PageChanges {
 
   /** What this build saw, for the next. */
   file(): ChangesFile {
-    return { schema_version: 1, pages: this.#after, posted: this.#posted };
+    return {
+      schema_version: 1,
+      pages: this.#after,
+      posted: this.#posted,
+      rewritten: REWRITTEN,
+    };
   }
 }
 

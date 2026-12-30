@@ -565,6 +565,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
           facts: factsKey([facts, extra]),
           ...(status === null ? {} : { posted: { rows: status.key, today: todayOf(status) } }),
         },
+        'school',
         chance?.chance,
       ),
     };
@@ -645,6 +646,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
                 },
               }),
         },
+        'district',
         chance?.chance,
       ),
     };

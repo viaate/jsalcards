@@ -51,7 +51,7 @@ export function indexNowSettings(file: string): IndexNowSettings {
 /** A page the build found changed (src/pages/changes.ts ChangedPage). */
 export interface Changed {
   readonly path: string;
-  readonly why: 'status' | 'chance' | 'facts' | 'over';
+  readonly why: 'status' | 'chance' | 'facts' | 'words' | 'over';
   /** Its chance of no school, 0 to 1, or null for none. */
   readonly chance: number | null;
 }
@@ -90,7 +90,7 @@ function countedOn(
   };
 }
 
-const ORDER = { status: 0, over: 1, chance: 2, facts: 3 } as const;
+const ORDER = { status: 0, over: 1, chance: 2, facts: 3, words: 4 } as const;
 
 /**
  * The addresses to send for this build: what a status changed first, then what was only over, then
@@ -119,7 +119,7 @@ export function pickAddresses(
   const ended = sorted
     .filter(({ why }) => why === 'over')
     .slice(0, Math.max(0, DAY_MOST_OVER - over));
-  const rest = [...ended, ...sorted.filter(({ why }) => why === 'chance' || why === 'facts')].slice(
+  const rest = [...ended, ...sorted.filter(({ why }) => why !== 'status' && why !== 'over')].slice(
     0,
     Math.max(0, Math.min(DAY_MOST_OTHER - other, DAY_MOST - sent - status.length)),
   );

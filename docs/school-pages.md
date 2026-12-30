@@ -407,14 +407,21 @@ first found the page saying something new:
 - a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
   school's page, its district's and its state's list (and the private schools'), but not for a page
   that names it only under "Near here";
-- a chance for another day. The number alone moves with every forecast and is no change, and nor
-  are the words in a chance's place (when the next one shows, or that it is on the live map): they
-  leave the record as it was (`lines.ts` `Block.key`), so from a Friday's chance to Monday's is one
-  change, on the Sunday, and a winter break has none until its last day, when the first chance
-  after it is there (`web/tests/pages-wait.test.ts`). A page first seen while it waits is kept as
-  having no chance yet, so its first chance counts too, also where the record starts in a break;
+- a chance for another day. The number alone moves with every forecast and is no change;
+- a chance that leaves the page: its day is under way (7:30 AM) and no school day comes right after
+  it, on a Friday or on the last day before a break. What stands in its place then (when the next one
+  shows) turns with the calendar and is no change, whatever it says, and nor are the words that point
+  to the live map where a live file could not be read (`lines.ts` `Block.key`). So a weekend is two
+  changes, Friday morning's and the Sunday's on which Monday's chance is there, and a winter break
+  has none between its last school day and the Sunday before school (`web/tests/pages-wait.test.ts`);
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters);
+- the words all of these pages share, written anew. No build can tell that by itself, so `REWRITTEN`
+  in `src/pages/changes.ts` says when it last happened, and is moved by hand to the day such a change
+  goes live. The first build that has another `REWRITTEN` than the record dates every school's and
+  every district's page by itself, once: the new words are first on them then.
+  `web/tests/page-words.test.ts` fails when the words change, and says what to do;
+- a page that is new on the site: its first build;
 - for `/about/`, its words, the row to `/developers/` among them, or its count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
@@ -424,9 +431,13 @@ nothing new keeps nothing new. Beside the pages it keeps the posted rows of each
 by day, which tell a closing that is over from one taken back ("Telling search engines", below). A
 build from before Dec 29, 2026 passes over them and keeps none; after such a record a closing that
 is over is told as a status once, and nothing is told again. A live file that a build could not read
-changes nothing. A page seen for the first time, and every page when the record is lost, has no
-lastmod until something of it changes; `/schools/` and the map never have one. The `Updated` times on the page are the
-files' own, as before.
+changes nothing. When the record is lost, no page has a lastmod until something of it changes, on a
+school day the same morning: no date is better than a wrong one. `/schools/` and the map never have
+one. The record also keeps the `REWRITTEN` it was made with. A record without it is an older build's
+(December 2026): a page of it with no known time gets that of the new words of Dec 28, 2026, 09:57
+UTC, since nothing else of it changed after that; and where it names a chance for a page that has
+none now, nobody knows when that left, so no time is given for it. The `Updated` times on the page
+are the files' own, as before.
 
 ## Telling search engines
 

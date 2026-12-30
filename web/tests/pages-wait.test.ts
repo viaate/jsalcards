@@ -2,7 +2,8 @@
  * The chance's place on a school's and a district's page while no school day is ahead in the
  * predictions file (src/pages/lines.ts): a Friday from 7:30 AM, a weekend, a break. It says when
  * the next chance shows, in the school panel's own words, on the page, in the id file and after the
- * page's live refresh alike; it is no change of the page; and a page with a chance is as it was.
+ * page's live refresh alike; a chance that leaves the page for it is a change, the words turning later
+ * are none; and a page with a chance is as it was.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -374,7 +375,7 @@ describe('a page with no school day ahead says when the next chance shows', () =
   });
 });
 
-describe('the words in a chance’s place are no change of a page', () => {
+describe('a chance that leaves a page is a change of it, the words in its place later are none', () => {
   /** One build after another: how many pages each finds changed, and what IndexNow would be told. */
   function builds(moments: readonly Moment[]): { changed: number; told: number; dates: string }[] {
     let seen: unknown = null;
@@ -399,12 +400,17 @@ describe('the words in a chance’s place are no change of a page', () => {
   it('over a Friday, a Saturday and a Sunday, until Monday’s chance is there', () => {
     const early = { ...FRIDAY, at: '2026-12-11T13:20:00Z' };
     const [first, ...rest] = builds([early, FRIDAY, SATURDAY, central(SUNDAY_EARLY), SUNDAY]);
-    const none = { changed: 0, told: 0, dates: '' };
-    expect(first).toEqual(none);
-    expect(rest.slice(0, 3)).toEqual([none, none, none]);
-    // The four schools of Shawnee Mission and their district; Kansas City 33 still waits.
-    expect(rest[3]).toMatchObject({ changed: 5, told: 5 });
+    expect(first).toEqual({ changed: 0, told: 0, dates: '' });
+    // Friday's own chance leaves the four schools of Shawnee Mission and their district as the day
+    // gets under way; Kansas City 33 had none. Then nothing moves for two days.
+    const left = rest[0]?.dates ?? '';
+    expect(rest[0]).toMatchObject({ changed: 5 });
+    expect(left).toContain('2026-12-11T13:55:00Z');
+    const none = { changed: 0, told: 0, dates: left };
+    expect(rest.slice(1, 3)).toEqual([none, none]);
+    expect(rest[3]).toMatchObject({ changed: 5 });
     expect(rest[3]?.dates).toContain('2026-12-13T09:05:00Z');
+    expect(rest[3]?.dates).not.toContain('2026-12-11');
   });
 
   it('over the winter break, its last school day and its last day, until the first chance is there', () => {
@@ -423,12 +429,12 @@ describe('the words in a chance’s place are no change of a page', () => {
       JAN_3,
       { ...JAN_3, at: '2027-01-03T18:00:00Z' },
     ]);
-    // Dec 23's chance is news on Dec 23 at the latest; then nothing moves for eleven days.
-    const moved = found[1]?.dates ?? '';
-    expect(found.map(({ changed }) => changed)).toEqual([0, 5, 0, 0, 0, 0, 5, 0]);
-    expect(found.map(({ told }) => told)).toEqual([0, 5, 0, 0, 0, 0, 5, 0]);
-    expect(moved).toContain('2026-12-23T13:05:00Z');
-    for (const { dates } of found.slice(2, 6)) expect(dates).toBe(moved);
+    // Dec 23's chance is news, and leaves as Dec 23 gets under way; then nothing moves for ten days.
+    const moved = found[2]?.dates ?? '';
+    expect(found.map(({ changed }) => changed)).toEqual([0, 5, 5, 0, 0, 0, 5, 0]);
+    expect(found[1]?.dates).toContain('2026-12-23T13:05:00Z');
+    expect(moved).toContain('2026-12-23T14:05:00Z');
+    for (const { dates } of found.slice(3, 6)) expect(dates).toBe(moved);
     expect(found[6]?.dates).not.toBe(moved);
     expect(found[7]?.dates).toBe(found[6]?.dates);
   });
