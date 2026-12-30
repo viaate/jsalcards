@@ -14,13 +14,13 @@ import { createDirectory } from '../../data/directory';
 import { SearchEngine } from '../../search/engine';
 import { encodeIndex } from '../../search/encode';
 import { loadIndex } from '../../search/decode';
+import { BOROUGHS, DISTRICT_LETTERS, TOWNS } from '../../search/short-names';
 import type { SearchRecord } from '../../search/types';
 import { stateOfId } from '../../text/school-names';
 import type { SchoolDirectoryMeta } from '../../types/generated';
 import NUMBERS from '../district-numbers.json';
 import { rowsFor, untilFound } from '../meant';
 import type { Finder } from '../meant';
-import { BOROUGHS, DISTRICT_LETTERS, TOWNS } from '../short-names';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const kansas = readFileSync(

@@ -9,14 +9,17 @@ import { gunzipSync } from 'node:zlib';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { KIND_FLAGS } from '../src/data/details-format';
 import {
   FIND_HEAD,
   bucketOf,
   findFolder,
   entryOf,
   linesUnder,
+  shortKey,
   stampOfFind,
   wordFile,
+  zipFile,
 } from '../src/search/find-format';
 import type { Entry } from '../src/search/find-format';
 import { findVersion, listedIn, writeFindFiles } from '../tools/find-files';
@@ -121,6 +124,60 @@ describe('the finder’s files', () => {
       '2699990 WI',
       '269999000002 MI',
     ]);
+  });
+
+  it('have the district and the schools of a ZIP code, and the nearest where it has none', () => {
+    const dir = stage();
+    const put = (name: string, value: unknown): void => {
+      writeFileSync(path.join(dir, name), JSON.stringify(value));
+    };
+    // A school's place, its kind (one of the four is online alone) and how far apart they are.
+    const points = Buffer.alloc(16 + 13 * 4);
+    [
+      [-84_000_000, 44_000_000, 0],
+      [-84_100_000, 44_000_000, 0],
+      [-84_010_000, 44_000_000, KIND_FLAGS.virtual],
+      [-90_000_000, 44_000_000, 0],
+    ].forEach(([lon = 0, lat = 0, flags = 0], n) => {
+      points.writeInt32LE(lon, 16 + 13 * n);
+      points.writeInt32LE(lat, 20 + 13 * n);
+      points.writeUInt8(flags, 28 + 13 * n);
+    });
+    writeFileSync(path.join(dir, SOURCES.points), points);
+    mkdirSync(path.join(dir, 'schools/areas'));
+    put('schools/areas/index.json', { files: ['4.json'] });
+    const areas = [
+      // One of its own and one beside it.
+      ['49998', -84, 44, 1, [[1, 100]], [[2, 200]]],
+      // None within two miles, and none for twenty.
+      ['49997', -84.05, 44.1, 1, [], []],
+      ['49996', -120, 40, 1, [], []],
+    ];
+    put('schools/areas/4.json', { areas });
+    const files = new Map<string, string>();
+    const write = (name: string, bytes: Uint8Array): void => {
+      files.set(name, gunzipSync(bytes).toString());
+    };
+    writeFindFiles(dir, SOURCES, write, 'schools/areas/index.json');
+    const at = (zip: string): string[] => {
+      const found: string[] = [];
+      linesUnder(files.get(zipFile(zip)) ?? '', shortKey(zip), null, [], (line, state) =>
+        found.push(`${entryOf(line, state).id} ${state}`),
+      );
+      return found;
+    };
+    expect(at('49998')).toEqual(['2699990 MI', '269999000002 MI', '269999000003 WI']);
+    expect(at('49997')).toEqual(['2699990 MI', '269999000001 MI', '269999000002 MI']);
+    expect(at('49996')).toEqual([]);
+    // The other files are what they are without ZIP codes.
+    const without = new Map<string, string>();
+    writeFindFiles(dir, SOURCES, (name, bytes) => {
+      without.set(name, gunzipSync(bytes).toString());
+    });
+    expect([...files.keys()].filter((name) => !without.has(name))).toEqual(
+      without.has(zipFile('49998')) ? [] : [zipFile('49998')],
+    );
+    expect(without.get(FIND_HEAD)).toBe(files.get(FIND_HEAD));
   });
 
   it('are under a version made from the directory’s own files', () => {

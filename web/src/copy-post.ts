@@ -6,6 +6,7 @@
  */
 
 import type { LocalDate } from './types/generated';
+import { DISTRICT_NAMES } from './search/short-names.ts';
 import { STATES } from './search/states.ts';
 
 /** What each status is called: closed, delayed, remote, early dismissal (types/generated Status). */
@@ -259,13 +260,7 @@ export function clearDistrict(name: string, schools: number): string {
  * The districts whose name in the directory says no place, buries it, or, cut short, reads as the
  * whole city (pipeline social/storm.py KNOWN_AS).
  */
-export const DISTRICT_NAMES: Readonly<Record<string, string>> = {
-  '0803360': 'Denver',
-  '0806480': 'Widefield',
-  '1100030': DC_SCHOOLS,
-  '1602100': 'West Ada',
-  '5000395': 'Essex Westford',
-};
+export { DISTRICT_NAMES };
 /** What already says that a number is a district's, or is no district's at all. */
 const NUMBER_SAID =
   /\b(?:district|region|unit|academy|charter|school|high|rsu|msad|sad|sau|aos|boces|cusd)\b/iu;

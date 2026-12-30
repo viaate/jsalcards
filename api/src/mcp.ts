@@ -120,7 +120,7 @@ const TOOLS = [
       properties: {
         school: {
           ...text(
-            'The school or district as the person said it, with its city if known: "Lincoln High School Tacoma"',
+            'The school or district as the person said it, with its city if known, or a ZIP code: "Lincoln High School Tacoma"',
           ),
           minLength: 2,
           maxLength: TEXT_MOST,
