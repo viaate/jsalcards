@@ -147,8 +147,8 @@ commas kept out of sight: "Alder Valley, 11 of 12 schools, Closed". On these lis
 hanging loses its end (`listName`): "… School District of the City of", or a county cut short, "…
 School District No. 4 in the county of Cedar and St". Its own page and the map keep it.
 
-People stay on these pages and on `/schools/`; only a school's and a district's page sends them on
-to the map.
+People stay on these pages and on `/schools/`; only on a school's and a district's page does the map
+open ("The map on the page", below).
 
 A district's page has a line for each day and status of the district, under "Latest status", and the
 same beside each of its schools where not all have it.
@@ -678,6 +678,6 @@ build fails a locked build that wrote any of them, and an open one with no `404.
 
 `curl -s https://snowlightmap.com/schools/ks/shawnee-mission-east-high-201164001574/` shows the
 name, district, town, and the dated status and chance with their `Updated` times, with no script
-run (and, outside the four states, the link to the school on the live map). `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
+run (and, in a state outside `ONE_ADDRESS_STATES`, the link to the school on the live map). `curl -s https://snowlightmap.com/schools/ids/2011640.txt`
 shows the same lines for each school of that district, by id. After the first deploy with pages, submit
 `https://snowlightmap.com/sitemap.xml` in Google Search Console (Sitemaps).
