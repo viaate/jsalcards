@@ -2,15 +2,13 @@
 import { ownDistrict } from '../app/school';
 import { districtName } from '../copy-post';
 import type { Directory } from '../data/directory';
+import { NEW_YORK_PART } from '../search/short-names';
 
 /** A district's name, by its position ("Fort Wayne", "Joliet District 86"). */
 export function nameOf(directory: Directory, district: number): string {
   const id = directory.meta.districts.ids[district] ?? '';
   return districtName(id, ownDistrict(id, directory.meta.districts.names[district] ?? '').district);
 }
-
-/** New York City's 32 numbered districts, as the directory writes them (pipeline social/storm.py NYC_PART). */
-const NEW_YORK_PART = /^new york city geographic district #/iu;
 
 /** What an area's words count as one district. */
 export interface Units {

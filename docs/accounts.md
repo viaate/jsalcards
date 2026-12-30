@@ -159,15 +159,16 @@ hashtag: every name on the automatic posts' list (`TWIN_CITIES` in `storm.py`) m
 too, which a test checks.
 
 Its search knows more than the map's, which stays as it is. These come above the map's own results,
-since Enter takes the first row (`web/src/post/meant.ts`, lists in `short-names.ts`):
+since Enter takes the first row (`web/src/post/meant.ts`, lists in
+`web/src/search/short-names.ts`, which the search for a question reads too, docs/ask.md):
 
-- **A district's letters** ("CPS", "JCPS"), about 65 of them, each checked in the directory's source
-  or on the district's own site. Where several big districts share them, all are shown with their
+- **A district's letters** ("CPS", "JCPS"), 140 of them, each checked in the directory's source
+  or on the district's own site. Where several districts share them, all are shown with their
   towns, the biggest first; a town or state typed after them ("fcps va") picks. To add one, add a
   line with its NCES ids.
 - **A district by the name people use**, where the directory writes another ("Denver Public Schools",
   "West Ada School District", "D.C. schools"): the five the automatic posts name that way
-  (`DISTRICT_NAMES` in `web/src/copy-post.ts`). With any word for schools it comes first; "Denver"
+  (`DISTRICT_NAMES`, in the same file). With any word for schools it comes first; "Denver"
   alone is the town. Its row says the name in use, never "Joint School District No. 2".
 - **A district's number**: "District 211", "D211", Kansas's "USD 259", Minnesota's "ISD 196". The
   biggest five of that number, or none where more than 20 districts have it. Kansas, Minnesota and

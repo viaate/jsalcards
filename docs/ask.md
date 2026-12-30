@@ -74,6 +74,44 @@ so it is read without it as well (`api/src/part.ts`):
   campuses of the same name in its own town.
 - Two campuses in one town are `several`, unless the text says which.
 
+Three things that are no name are read too (`api/src/short.ts`), each from one more part of a file and only where the
+text has one:
+
+- **A district's letters** ("jcps", "fcps va", "u-46"), towns in short ("philly", "okc", "kc") and the names people
+  use for five districts ("West Ada"). They are in one list, `web/src/search/short-names.ts`, which the page at
+  `/post` reads as well; how a line gets there is in its header. One district is `one`, said with its whole name and
+  state. Letters that several share are `several`, the biggest first, and a state or a town of its schools picks
+  ("jcps louisville"). A school that has the letters in its own name ("JCPS Virtual Academy") is still found by it. A
+  district that is not on the list is not found by its letters.
+- **New York City**, however it is called ("nyc public schools", "nyc doe", "bronx schools"): it closes as one and is
+  32 districts in the directory. `match` is `several`, `match_count` 32 and `matches` the biggest 8, but `answer` is
+  one sentence for the city: how many of all its schools are closed, "is closed" only when all of them are, and the
+  chance of its largest district, said as that. A town of another state called like a borough is asked after.
+- **A ZIP code**, five digits by themselves: "Near 48104:", then the answer of each district there (three at most) and
+  the three schools nearest by name, five where no district is. They are the schools the map opens for that ZIP code,
+  and where it has none, the nearest within 20 miles. That is `several`, or `close` where there is one, and never
+  `one`: nobody said a name. With a school's name before it, it tells which one is meant: the one of that name in its
+  state, or in a district there. The one of a name in another state is only `close` then. A state or a second ZIP code
+  beside it is no name ("48104 MI"). Post office boxes have ZIP codes that no map places, so the answer for one without
+  schools says that too. The number in brackets after an Arizona district is none.
+
+What is only called like the text is never `one`:
+
+- **A college** ("boston college", "university of iowa", "kent state"): the directory has none. What comes nearest is
+  `close`, and the answer says that Snowlight has only schools up to 12th grade. A text with a word of a school
+  ("boston college high school") is read as ever.
+- **A district by a town alone** ("las vegas schools"), where towns of that name in another state have more schools and
+  their district is called something else: the answer asks for the state. The find files say how many schools each state
+  has in the towns of a name. A district called after no town of its state is not asked after.
+- **A state before one word of a name** ("ohio valley high school") is `close`: it can be the first word of another
+  name. With the town as well, or with the state behind the name, it is `one`.
+- **"ISD 196", "CISD"**: a kind of district and a number are no name. **"Long Island schools", "Kindercare"**: the
+  directory has one entry of that name and most people mean others, so the answer asks (`OF_MANY` in `api/src/short.ts`).
+
+In `several` the bigger districts come first. Where the text says no level and no "school", districts come before
+schools. The order says nothing of how sure it is: `match` and `match_count` do not depend on it. Florida's districts are
+its counties, and are found as "Orange County Schools" though the directory says "Orange".
+
 `match` says how sure it is:
 
 | `match`   | Means                                                                                            |
@@ -159,6 +197,11 @@ Reading the question (measured in Node on Dec 30, 2026, the finder alone, all fi
 and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
 as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
 
+Letters, a city and a ZIP code (Node, Dec 30, 2026, before and after in turn, the best of five): 1,500 questions with
+real names 0.19 ms before and 0.18 after in the middle, 2.6 and 2.6 at the 99th, from 2 files as before. 156 with
+letters or a ZIP code 0.12 and 0.11 ms, from one file more; "nyc public schools snow day tomorrow" is the slowest of
+them, 2.2 and 2.4 ms. In the count below, the slowest text that a search found is 13.6 million before and after.
+
 The work of one text has an end, counted and not timed, so that a text always gets the same answer (`WORK_MOST` in
 `api/src/finder.ts`). Every letter of the files that is gone through counts one, a name that is looked at 800 and one that
 is weighed 4,500, up to 3 million. At most 26 files are read (`FILES_MOST`), all the names one text is read as have 28
@@ -167,7 +210,7 @@ left out and nothing was found, the answer says that it was too much to look up 
 school.
 
 The shortest name in the text is always looked up, whatever is left, so ten or more of the most common words go over
-that end: 7.5 million is the most that was found, where 5 million as the end gave 12.7. On a machine busy with other
+that end: 7.5 million was the most that was found then, where 5 million as the end gave 12.7. On a machine busy with other
 work, a program that searches for the slowest text found 20 and 30 ms, and 34 and 38 ms with the finder before
 questions were read, in the same minutes. Nobody types such a text; it is what somebody could send to do harm.
 
@@ -205,12 +248,17 @@ An AI service asks for all its users from a few networks. If its users are refus
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `web/src/search/said.ts`                      | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`   | under which words a name is filed, and the files                                                       |
-| `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 9.4 MB, about 3 seconds            |
+| `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.4 MB, about 4 seconds           |
 | `api/src/question.ts`                         | takes the question off a name                                                                          |
 | `api/src/part.ts`                             | a name without its campus or part                                                                      |
+| `web/src/search/short-names.ts`               | the letters and short names, for the finder and `/post`                                                |
+| `web/tools/zip-places.ts`                     | the districts and schools of a ZIP code                                                                |
+| `api/src/short.ts`                            | letters, a city, a ZIP code and a college in a text                                                    |
 | `api/src/finder.ts`                           | reads the files and picks what fits                                                                    |
 | `api/src/ask.ts`                              | the answer                                                                                             |
 | `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
 
 The Worker and the site deploy apart. Until the site has its new files, a search with a state answers as it did
-before and one without a state says `try_again`.
+before and one without a state says `try_again`. Letters, New York City, ZIP codes and towns are parts of the same files,
+under the same addresses: older files answer them as before, and older code does not see the new parts. A copy of the
+Worker that has kept one of those files from before a deploy of the site goes on without them until Cloudflare ends it.

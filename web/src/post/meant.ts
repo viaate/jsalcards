@@ -1,7 +1,7 @@
 /**
  * The rows for what is typed on the post page: the map's own search, and on top of it the places
  * a short name, a district's number or a ZIP code means, which that search does not know
- * (short-names.ts). The first row is what Enter takes, so it is the place most people mean.
+ * (search/short-names.ts). The first row is what Enter takes, so it is the place most people mean.
  */
 import { LIST_ROWS, RETRY_TIMES, searchOptions } from '../app/search';
 import type { SearchOption } from '../app/search';
@@ -10,6 +10,8 @@ import type { SchoolRecord } from '../data/details';
 import type { Directory } from '../data/directory';
 import type { SearchHit, SearchResults } from '../search';
 import { tokenize } from '../search/normalize';
+import { BOROUGHS, DISTRICT_LETTERS, DISTRICT_WORDS, TOWNS } from '../search/short-names';
+import type { Town } from '../search/short-names';
 import { STATES } from '../search/states';
 import { casedName } from '../text/names';
 import { stateOfId } from '../text/school-names';
@@ -17,8 +19,6 @@ import NUMBERS from './district-numbers.json';
 import { unitsOf } from './names';
 import { miles } from './place';
 import type { Spot } from './place';
-import { BOROUGHS, DISTRICT_LETTERS, DISTRICT_WORDS, TOWNS } from './short-names';
-import type { Town } from './short-names';
 
 /** Where the rows are looked up. A null from `lookup` is a search given up for newer text. */
 export interface Finder {

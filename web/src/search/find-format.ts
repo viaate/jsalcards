@@ -9,6 +9,13 @@
  *     @pioneer                                             a word's key (said.ts keyOf)
  *     #MI                                                  the state of the lines after it
  *     <school or district>                                 a line each, LINE's fields between tabs
+ *     @:jcps                                               a short name (short-names.ts) and its
+ *                                                          districts, with the towns of their schools
+ *     @:town boulder                                       a town (townKey), and on one line how
+ *                                                          many schools each state has in towns so called
+ *     @:48104                                              a ZIP code, in the file of its first three
+ *                                                          digits: the districts there, then the
+ *                                                          schools nearest, without their words
  *   d<letter>.bin   every word a name or a place has that starts with <letter>, for a word mistyped
  *                   and for one that is no name's
  *     #7                                                   how long the words after it are
@@ -20,8 +27,10 @@
  */
 import type { DirectoryStamp } from '../types/generated/index.ts';
 import { filedUnder, lookedUpBy, saidFor } from './filed.ts';
+import { tokenize } from './normalize.ts';
 import { keyOf, placeKeys, readName } from './said.ts';
-import type { Candidate, Said } from './said.ts';
+import type { Candidate, NameRead, Said } from './said.ts';
+import { NEW_YORK_PART, SHORT_NAMES } from './short-names.ts';
 
 /** Names what the files hold; a change of form or of what said.ts reads makes other addresses. */
 export const FIND_FORMAT = 1;
@@ -35,6 +44,24 @@ export function bucketOf(key: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
   return (hash >>> 0) % FIND_BUCKETS;
+}
+
+/** Under what a short name or a ZIP code stands: no word of a name starts so. */
+export const shortKey = (short: string): string => `:${short}`;
+export const shortFile = (short: string): string => wordFile(bucketOf(shortKey(short)));
+/** ZIP codes that start alike have the same schools near them: together they pack to less. */
+export const zipFile = (zip: string): string => wordFile(bucketOf(shortKey(zip.slice(0, 3))));
+
+/** Under what the towns of a name stand, by its words as they are said: Edmonds is not Edmond. */
+export const townKey = (words: readonly string[]): string => `town ${words.join(' ')}`;
+
+/** How many schools each state has in the towns under `key`, in the text of its file. */
+export function schoolsInTowns(text: string, key: string): Map<string, number> {
+  const title = `\n@${shortKey(key)}\n`;
+  const at = text.indexOf(title);
+  const from = at + title.length;
+  const line = at < 0 ? '' : text.slice(from, text.indexOf('\n', from));
+  return new Map(list(line).map((each) => [each.slice(0, 2), Number(each.slice(2))]));
 }
 
 /** There whenever the folder is: a word file that is missing beside it holds no word. */
@@ -83,12 +110,50 @@ const plain = (text: string | null): string => (text ?? '').replace(/[\t\n]+/gu,
 /** Where the directory lost a space: "Pine HollowSchool District". */
 const GLUED = /(?<=\p{Ll}{2})(?=(?:School|District)(?!\p{Ll}))/gu;
 
-/** Every file for `listed`, as text, by its name. */
+/**
+ * The letters for a district's kind that the search's abbreviations do not have ("New Trier Township
+ * HSD 203"): hardly anybody says them. Not a grade school district's (GSD): the town it is called
+ * by has a high school district too, as an elementary one's has (ESD).
+ */
+const KIND_LETTERS = /^(?:ch|cu|h|c|ce|p|jv|u)sd$/u;
+const ANY_KIND_LETTERS = /^(?:ch|cu|h|c|ce|p|jv|u|g|e)sd$/u;
+
+/** A district's name whose kind may be left out, where nothing else is called what is left. */
+function withoutKind(name: NameRead, others: ReadonlySet<string>): NameRead {
+  const core = name.core.filter((word) => !KIND_LETTERS.test(word));
+  if (core.length === 0 || core.length === name.core.length || others.has(coreKey(core)))
+    return name;
+  return { ...name, core, soft: [...name.soft, ...name.core.filter((w) => KIND_LETTERS.test(w))] };
+}
+/**
+ * Florida's districts are its 67 counties, whose ids go up by 30; the directory calls them "Orange"
+ * and everybody "Orange County Schools".
+ */
+const isFloridaCounty = (id: string): boolean =>
+  /^12\d{5}$/u.test(id) && id <= '1202010' && Number(id.slice(2)) % 30 === 0;
+const withCounty = (name: NameRead, id: string): NameRead =>
+  !isFloridaCounty(id) || name.soft.includes('county')
+    ? name
+    : { ...name, soft: [...name.soft, 'county'] };
+const coreKey = (core: readonly string[]): string => core.map(keyOf).sort().join(' ');
+
+type StateLine = readonly [state: string, line: string];
+/** Lines of a part, with a state before each that is not in the one of the line before. */
+const withStates = (lines: readonly StateLine[]): string =>
+  lines
+    .map(([state, line], n) => `${state === lines[n - 1]?.[0] ? '' : `#${state}\n`}${line}\n`)
+    .join('');
+
+/**
+ * Every file for `listed`, as text, by its name; `zips` are the districts and schools at each ZIP
+ * code, in the order to tell them.
+ */
 export function packFind(
   listed: readonly Listed[],
   directory: DirectoryStamp,
+  zips: ReadonlyMap<string, readonly Listed[]> = new Map(),
 ): Map<string, string> {
-  const read = listed
+  const said = listed
     .map((each) => ({ ...each, name: each.name.replace(GLUED, ' ') }))
     .map((each) => ({
       each,
@@ -96,6 +161,20 @@ export function packFind(
       city: each.city === null ? [] : placeKeys(each.city),
       district: each.districtName === null ? [] : placeKeys(each.districtName),
     }));
+  /** What a name is, by its words, and what more than one is without a district's kind. */
+  const called = new Set<string>();
+  const kinds = new Map<string, Set<string>>();
+  for (const { each, name } of said) {
+    called.add(coreKey(name.core));
+    const bare = coreKey(name.core.filter((word) => !ANY_KIND_LETTERS.test(word)));
+    kinds.set(bare, (kinds.get(bare) ?? new Set()).add(each.id));
+  }
+  for (const [bare, ids] of kinds) if (ids.size > 1) called.add(bare);
+  const read = said.map((one) =>
+    one.each.id.length === 7
+      ? { ...one, name: withCounty(withoutKind(one.name, called), one.each.id) }
+      : one,
+  );
   /** How many names have a word; a place's words count as none. */
   const words = new Map<string, number>();
   const placesOf = new Set<string>();
@@ -105,6 +184,18 @@ export function packFind(
   }
   const keys = new Set([...words.keys()].map(keyOf));
 
+  /** What of a line is not its words. */
+  const factsOf = (each: Listed): (string | number)[] => [
+    each.id,
+    number36(each.position),
+    plain(each.name),
+    plain(each.city),
+    plain(each.grades),
+    each.low ?? '',
+    each.high ?? '',
+    number36(each.id.length === 7 ? each.first : each.district),
+    number36(each.schools),
+  ];
   const byWord = new Map<string, Map<string, string[]>>();
   for (const { each, name, city, district } of read) {
     // Two words written as one, where another name has them so: Lake View and Lakeview.
@@ -120,15 +211,7 @@ export function packFind(
       same ? '=' : district.join(' '),
       name.soft.join(' '),
       name.levels,
-      each.id,
-      number36(each.position),
-      plain(each.name),
-      plain(each.city),
-      plain(each.grades),
-      each.low ?? '',
-      each.high ?? '',
-      number36(each.id.length === 7 ? each.first : each.district),
-      number36(each.schools),
+      ...factsOf(each),
     ].join('\t');
     for (const key of new Set([...filedUnder(name, city), ...joined])) {
       let states = byWord.get(key);
@@ -149,6 +232,52 @@ export function packFind(
   for (const [key, states] of byWord) {
     const text = [...states].map(([state, lines]) => `#${state}\n${lines.join('\n')}\n`).join('');
     add(wordFile(bucketOf(key)), `@${key}\n${text}`, head);
+  }
+  const addShort = (file: string, short: string, lines: readonly StateLine[]): void => {
+    if (lines.length > 0) add(file, `@${shortKey(short)}\n${withStates(lines)}`, head);
+  };
+  /** Each district once, though it is listed in every state it has schools in: its own is first. */
+  const districtsById = new Map<string, (typeof read)[number]>();
+  for (const one of read)
+    if (one.each.id.length === 7 && !districtsById.has(one.each.id))
+      districtsById.set(one.each.id, one);
+  const townsOf = new Map<number, Set<string>>();
+  for (const { each, city } of read) {
+    if (each.id.length === 7 || each.district === null) continue;
+    const towns = townsOf.get(each.district) ?? new Set();
+    townsOf.set(each.district, towns);
+    for (const key of city) towns.add(key);
+  }
+  const city = [...districtsById.values()].filter(({ each }) => NEW_YORK_PART.test(each.name));
+  for (const { key, kind, ids } of SHORT_NAMES.values()) {
+    const own = kind === 'city' ? city : ids.flatMap((id) => districtsById.get(id) ?? []);
+    addShort(
+      shortFile(key),
+      key,
+      own.map(({ each, name }) => {
+        const towns = [...(townsOf.get(each.position) ?? [])].join(' ');
+        const { core, soft, levels } = name;
+        const words = [core.join(' '), '', towns, '', soft.join(' '), levels];
+        return [each.state, [...words, ...factsOf(each)].join('\t')];
+      }),
+    );
+  }
+  for (const [zip, there] of zips)
+    addShort(
+      zipFile(zip),
+      zip,
+      there.map((each) => [each.state, ['', '', '', '', '', '', ...factsOf(each)].join('\t')]),
+    );
+  const towns = new Map<string, Map<string, number>>();
+  for (const { each } of read) {
+    if (each.city === null) continue;
+    const key = townKey(tokenize(each.city));
+    const states = towns.get(key) ?? new Map<string, number>();
+    towns.set(key, states.set(each.state, (states.get(each.state) ?? 0) + 1));
+  }
+  for (const [key, states] of towns) {
+    const line = [...states].map(([state, count]) => state + String(count)).join(' ');
+    add(shortFile(key), `@${shortKey(key)}\n${line}\n`, head);
   }
   for (const word of placesOf) if (!words.has(word)) words.set(word, 0);
   const spelled = [...words]

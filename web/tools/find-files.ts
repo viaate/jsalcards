@@ -14,7 +14,9 @@ import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 
 import { format } from '../src/copy-format.ts';
+import { AREAS_INDEX_PATH } from '../src/data/areas-format.ts';
 import type { DetailRow } from '../src/data/details-format.ts';
+import { plainPath } from '../src/data/paths.ts';
 import { FIND_FORMAT, findFolder, packFind } from '../src/search/find-format.ts';
 import type { Listed } from '../src/search/find-format.ts';
 import { casedName } from '../src/text/names.ts';
@@ -22,6 +24,7 @@ import { stateOfId } from '../src/text/school-names.ts';
 import { listDataFiles, stampOf } from './data-files.ts';
 import { openSources } from './open-files.ts';
 import type { OpenSources } from './open-files.ts';
+import { zipPlaces } from './zip-places.ts';
 
 /** The version the finder's files made from `sources` go under. */
 export function findVersion(sources: OpenSources): string {
@@ -109,10 +112,15 @@ export function writeFindFiles(
   dir: string,
   sources: OpenSources,
   write: (name: string, bytes: Uint8Array) => void,
+  /** The index of the schools around each ZIP code, where that is staged. */
+  areas: string | null = null,
 ): void {
   const directory = stampOf(JSON.parse(readFileSync(path.join(dir, sources.meta), 'utf8')));
   if (directory === null) throw new Error(`${sources.meta} is not a directory`);
-  for (const [name, text] of packFind(listedIn(dir, sources), directory))
+  const listed = listedIn(dir, sources);
+  const zips =
+    areas === null ? new Map<string, Listed[]>() : zipPlaces(dir, areas, sources, listed);
+  for (const [name, text] of packFind(listed, directory, zips))
     write(name, gzipSync(text, { level: 6 }));
 }
 
@@ -134,13 +142,16 @@ export function findFiles(
       builtDir = path.join(path.resolve(config.root, config.build.outDir), dataDir);
     },
     writeBundle() {
-      const found = dir === '' ? null : openSources(listDataFiles(dir));
+      const files = dir === '' ? [] : listDataFiles(dir);
+      const found = openSources(files);
       if (found === null) return;
+      const areas = files.find((file) => plainPath(file) === AREAS_INDEX_PATH) ?? null;
       const folder = path.join(builtDir, findFolder(findVersion(found)));
       mkdirSync(folder, { recursive: true });
-      writeFindFiles(dir, found, (name, bytes) => {
+      const write = (name: string, bytes: Uint8Array): void => {
         writeFileSync(path.join(folder, name), bytes);
-      });
+      };
+      writeFindFiles(dir, found, write, areas);
     },
   };
 }
