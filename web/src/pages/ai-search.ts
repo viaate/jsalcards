@@ -58,14 +58,15 @@ const legend = (signs: readonly (readonly [Shape, string])[]): string =>
     .map(([shape, text]) => `<li>${square(shape)}${escapeHtml(text)}</li>`)
     .join('')}</ul>`;
 
-/** The four signs of the squares. */
+/** The four signs of the squares; `ring` says how an answer was right that is not from our site. */
 const { signs: SAID } = aiSearchCopy;
-const SIGNS = legend([
-  ['yes', SAID.ours],
-  ['ring', SAID.other],
-  ['no', SAID.false],
-  ['none', SAID.nothing],
-]);
+const signsWith = (ring: string): string =>
+  legend([
+    ['yes', SAID.ours],
+    ['ring', ring],
+    ['no', SAID.false],
+    ['none', SAID.nothing],
+  ]);
 
 /** A graph under its title, which says what it found. */
 const figure = (name: string, title: string, lead: string, inner: string): string =>
@@ -84,7 +85,7 @@ function strip(marks: readonly Mark[]): string {
     .join('')}</div>${span('vh', aiSearchFormat.tally(marks))}`;
 }
 
-/** Every answer of every try, one table row a try: with our name in the question, and without it. */
+/** Every answer of every try, one table row a try: with our address in the question, and without it. */
 function allAnswers(rounds: readonly Round[]): string {
   const { round, answers, right, withName, withoutName } = aiSearchCopy;
   const part = (name: string, of: (each: Try) => readonly Mark[]): string =>
@@ -101,11 +102,11 @@ function allAnswers(rounds: readonly Round[]): string {
     `<table><thead><tr><th scope="col">${escapeHtml(round)}</th><th scope="col">${escapeHtml(answers)}</th><th scope="col">${escapeHtml(right)}</th></tr></thead>`,
     part(withName, ({ named }) => named),
     part(withoutName, ({ unnamed }) => unnamed),
-    `</table>${SIGNS}</details>`,
+    `</table>${signsWith(SAID.other)}${words([aiSearchFormat.told(rounds)])}</details>`,
   ].join('');
 }
 
-/** Right answers with our name in the question, a bar for each time they were asked. */
+/** Right answers with our address in the question, a bar for each time they were asked. */
 function roundsGraph(rounds: readonly Round[]): string {
   /** One bar on the one scale of them all: what is ours, then what is from another website. */
   const bar = (round: Round, { named }: Try, at: number): string => {
@@ -135,56 +136,50 @@ function roundsGraph(rounds: readonly Round[]): string {
   );
 }
 
-/** A quote of the front page as a reader without scripts gets it, and what the chatbot then said. */
-const paper = (
-  name: string,
-  { title, lead }: { title: string; lead: string },
-  inner: string,
-  said: string,
-): string =>
-  figure(
-    name,
-    title,
-    lead,
-    `<div class="paper"><blockquote data-nosnippet>${inner}</blockquote><p class="said">${span('who', aiSearchCopy.asked)} ${escapeHtml(said)}</p></div>`,
-  );
+/** What the chatbot said, under what it had read. */
+const quoted = ({ asked, quote }: { asked: string; quote: string }): string =>
+  `<p class="said">${span('who', asked)} ${escapeHtml(quote)}</p>`;
 
-/** All of the front page's words on the first day. */
-const frontBefore = (): string =>
-  paper(
-    'before',
-    aiSearchFormat.front.before,
-    words(aiSearchCopy.frontBefore),
-    aiSearchCopy.saidBefore,
-  );
+/** A quote of the front page as a reader without scripts gets it. */
+const paper = (inner: string, after = ''): string =>
+  `<div class="paper"><blockquote data-nosnippet>${inner}</blockquote>${after}</div>`;
+
+/** All of the front page's words on the first day, and what the chatbot said then. */
+function frontBefore(): string {
+  const { title, lead } = aiSearchFormat.front.before;
+  const { frontBefore: all, said } = aiSearchCopy;
+  return figure('before', title, lead, paper(words(all), quoted(said.before)));
+}
 
 /** The start of its words as the newest round read them, and the sentence with the link. */
 function frontNow(): string {
-  const text = aiSearchFormat.frontNow();
+  const { title, lead } = aiSearchFormat.front.now;
+  const { heading, answer, link, rest } = aiSearchFormat.frontNow();
   // The address in it stays in one piece at a line's end.
-  const marked = (line: string): string =>
-    `<mark>${escapeHtml(line).replace(/https:\S+/u, '<span>$&</span>')}</mark>`;
-  return paper(
+  const marked = escapeHtml(link).replace(/https:\S+/u, '<span>$&</span>');
+  return figure(
     'now',
-    aiSearchFormat.front.now,
-    [
-      `<p><b>${escapeHtml(text.heading)}</b></p>`,
-      `<p>${escapeHtml(text.answer)} ${marked(text.every)}</p>`,
-      `<p>${marked(text.link)}</p>`,
-      `<p class="more">${escapeHtml(text.rest)}</p>`,
-    ].join(''),
-    aiSearchCopy.saidNow,
+    title,
+    lead,
+    paper(
+      [
+        `<p><b>${escapeHtml(heading)}</b></p>`,
+        `<p>${escapeHtml(answer)}</p>`,
+        `<p><mark>${marked}</mark></p>`,
+        `<p class="more">${escapeHtml(rest)}</p>`,
+      ].join(''),
+    ),
   );
 }
 
-/** The link's own page as it looks, small, for a school with a made-up name. */
+/** The link's own page as it looks, small, for a school with a made-up name, and what came of it. */
 function linkCard(): string {
   const { asked, answer, caution } = aiSearchFormat.card();
   return figure(
     'link',
     aiSearchCopy.card.title,
     aiSearchCopy.card.lead,
-    `<div class="card" data-nosnippet><p class="url">${escapeHtml(MADE_UP.address)}<b>${escapeHtml(MADE_UP.typed)}</b></p><p class="asked">${escapeHtml(asked)}</p><p><b>${escapeHtml(answer)}</b></p><p>${escapeHtml(caution)}</p></div>`,
+    `<div class="card" data-nosnippet><p class="url">${escapeHtml(MADE_UP.address)}<b>${escapeHtml(MADE_UP.typed)}</b></p><p class="asked">${escapeHtml(asked)}</p><p><b>${escapeHtml(answer)}</b></p><p>${escapeHtml(caution)}</p></div>${quoted(aiSearchCopy.said.link)}`,
   );
 }
 
@@ -220,7 +215,7 @@ function kindsGraph(rounds: readonly Round[]): string {
   return figure(
     'kinds',
     kinds.title,
-    kinds.lead,
+    aiSearchFormat.kindsLead(rounds),
     [
       `<table><thead><tr><th scope="col" rowspan="2">${span('vh', aiSearchCopy.question)}</th><th scope="col" rowspan="2">${over(aiSearchCopy.before)}</th><th class="after" scope="colgroup" colspan="${String(tries.length - 1)}">${escapeHtml(aiSearchCopy.after)}</th></tr><tr>${rounds
         .slice(1)
@@ -234,7 +229,7 @@ function kindsGraph(rounds: readonly Round[]): string {
       part('site'),
       part('school'),
       '</table>',
-      SIGNS,
+      signsWith(SAID.elsewhere),
     ].join(''),
   );
 }
@@ -257,6 +252,8 @@ function body(rounds: readonly Round[]): string {
         return words([part.text]);
       case 'large':
         return `<p class="large">${escapeHtml(part.text)}</p>`;
+      case 'went':
+        return `<p class="went">${escapeHtml(part.text)}</p>`;
       case 'steps':
         return steps(part.steps);
       case 'list':
@@ -325,16 +322,16 @@ const STYLE = [
   'th,td{padding:8px 0 8px 12px;border-top:1px solid var(--line);font-weight:400;text-align:right;vertical-align:middle}',
   'thead th{border:0;font-size:13px;color:var(--soft)}tr>:first-child{padding-left:0;text-align:left}tbody th{color:var(--text)}',
   '.part>*{padding-top:22px;border:0;font-size:15px;font-weight:600;color:var(--ink)}',
-  'details td:nth-child(2){width:62%}details td:last-child{width:2.4em;font-size:15px;color:var(--ink)}',
+  'details td:nth-child(2){width:62%}details td:last-child{width:2.4em;font-size:15px;color:var(--ink)}.list details p{margin:14px 0 0;font-size:15px}',
   // What was tried: its number over its name, what it did under it.
   '.steps{margin:26px 0 0;padding:0;list-style:none}.steps li{margin:0;padding:20px 0 6px;border-top:1px solid var(--line)}',
   '.list .nth{margin:0;font-size:14px;color:var(--soft)}.list h3{margin:2px 0 4px;font-size:20px;line-height:1.3;letter-spacing:-.01em;text-wrap:balance}',
-  '.list .went{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--ink)}.steps p:last-child{margin-bottom:14px}',
+  '.list .went{margin:0 0 8px;font-size:15px;font-weight:600;text-wrap:balance;color:var(--ink)}.steps p:last-child{margin-bottom:14px}',
   // The front page's words then and now, as on a sheet of paper.
   '.paper{margin-top:20px;padding:16px 18px 18px;border-radius:14px;background:var(--paper)}',
   'blockquote{margin:0}.list blockquote p{max-width:none;margin:0 0 10px;font-size:15px;line-height:1.5}.list .before blockquote p{margin:0 0 2px}',
   'mark span{white-space:nowrap;font-size:min(1em,4.3vw)}mark{background:var(--pen);color:var(--ink);box-decoration-break:clone;-webkit-box-decoration-break:clone}@media(forced-colors:active){mark{background:Mark;color:MarkText}}.list .more{margin:0;color:var(--soft)}',
-  '.list .said{max-width:none;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:17px;line-height:1.4;color:var(--ink)}.said .who{display:block;margin-bottom:2px;font-size:14px;color:var(--soft)}',
+  '.list .said{max-width:none;margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:17px;line-height:1.4;color:var(--ink)}.said .who{display:block;margin-bottom:2px;font-size:14px;color:var(--soft)}.list .card+.said{margin-top:18px;padding:0;border:0}',
   // The link's own page is a plain white one.
   '.card{margin-top:20px;padding:0 0 6px;border-radius:14px;overflow:hidden;background:#fff}.list .card p{max-width:none;margin:0;padding:0 18px 12px;font-size:15px;line-height:1.5;color:#000}',
   '.list .card .url{margin-bottom:14px;padding:10px 18px;background:#e9e9ec;font-size:clamp(12px,3.6vw,14px);color:#55555c}.card .url b{font-weight:600;color:#000}.list .card .asked{font-size:20px;font-weight:700;line-height:1.3}',
@@ -348,9 +345,9 @@ const STYLE = [
   '.notes p{margin-bottom:12px;font-size:16px}',
   '.points{padding-left:20px}.points li{margin:0 0 10px;padding-left:2px}',
   'main>.rows{margin-top:56px}',
-  '@media(min-width:42em){.bars li{grid-template-columns:19em 1fr;align-items:center}.kinds td{width:44px}}',
+  '@media(min-width:42em){.bars li{grid-template-columns:21em 1fr;align-items:center}.kinds td{width:44px}}',
   // On paper the page is light, and a graph stays with its title.
-  '@media print{:root{color-scheme:light;--ink:#000;--text:#222;--soft:#555;--line:#ccc;--paper:#f3f3f5;--none:#eee;--edge:#888;--yes:#00907d;--no:#c22f29;--pen:#bfe6df;--track:#e6f3f1}body{background:#fff;color:#000}a,b{color:inherit}.card{border:1px solid #ccc}figure,.paper,.card,tr,.steps li{break-inside:avoid}h2,h3,figcaption{break-after:avoid}}',
+  '@media print{:root{color-scheme:light;--ink:#000;--text:#222;--soft:#555;--line:#ccc;--paper:#f3f3f5;--none:#eee;--edge:#888;--yes:#00907d;--no:#c22f29;--pen:#bfe6df;--track:#e6f3f1}body{background:#fff;color:#000}a,b{color:inherit}.card{border:1px solid #ccc}figure,.paper,.card,.small,tr,.steps li{break-inside:avoid}figure::before{top:0}.list h2{margin-top:44px}h2,h3,figcaption{break-after:avoid}}',
 ].join('');
 
 /** The page; `modified` is when it last really changed (changes.ts), or null where unknown. */

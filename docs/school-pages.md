@@ -334,9 +334,10 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
     settled before the first was read. The graphs, the tables and the sentences made of the rounds
     follow. `web/tests/ai-search.test.ts` then names each fixed sentence that the new numbers made
     untrue (`HOLDS`): write that sentence anew, not the test. `CHANGES` in the words' module gives an
-    update its few words. `FRONT_PAGE.now`, `frontNow` and `saidNow` hold the front page and an answer
-    as the newest round had them: read both anew. What an update was and did in words is a part of
-    `chapters` there.
+    update its few words. `FRONT_PAGE.now` and `frontNow` hold the front page as the newest round read
+    it: read it anew. What an update was and did in words is a part of `chapters` there. `said` holds
+    two answers to one and the same question, before the first update and in the first try after the
+    fourth: they stay.
   - _Every number_ has its file and field beside it there. Those records are not in the repository,
     as they hold the names of real schools; the page, its data and its test name none, nor a company,
     a chatbot or another site. The school in the picture of the link's answer is made up.

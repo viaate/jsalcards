@@ -30,7 +30,7 @@ import {
   SMALL_TEST,
   SUMMARIES,
   triesOf,
-  UNSURE,
+  WRONG,
 } from '../src/pages/ai-search-data';
 import type { Mark, QuestionKind, Round, Try } from '../src/pages/ai-search-data';
 import { buildPages } from '../src/pages/build';
@@ -56,7 +56,7 @@ const newest = newestOf(ROUNDS);
 const plain = (n: number): number => n;
 const last = sure(newest.tries[0]);
 
-/** The round after the next update, made up: all but one right with our name, and two found by a search. */
+/** The round after the next update, made up: all but one right with our address, and two found by a search. */
 const better: Round = {
   ...newest,
   update: newest.update + 1,
@@ -66,9 +66,10 @@ const better: Round = {
       named: last.named.map((_, at): Mark => (at === 5 ? 'nothing' : 'ours')),
       unnamed: last.unnamed.map((mark, at): Mark => (at < 2 ? 'ours' : mark)),
       opened: 12,
+      namedSearchesWithUs: 2,
       searchesWithUs: 2,
       falseClosings: 0,
-      between: [13, 17],
+      between: [10, 12],
     },
   ],
   small: { named: 4, foundBySearch: 0 },
@@ -79,11 +80,12 @@ const bad: Try = {
   ),
   unnamed: last.unnamed.map((_, at): Mark => (at === 8 ? 'elsewhere' : 'nothing')),
   opened: 6,
+  namedSearchesWithUs: 1,
   searchesWithUs: 0,
   falseClosings: 1,
   between: [2, 5],
 };
-/** The same the other way, asked twice: three right with our name, then two, and one false closing. */
+/** The same the other way, asked twice: three right with our address, then two, and one false closing. */
 const worse: Round = {
   ...better,
   tries: [
@@ -109,6 +111,9 @@ const parse = (html: string): Document => new DOMParser().parseFromString(html, 
 const texts = (from: ParentNode, selector: string): string[] =>
   [...from.querySelectorAll(selector)].map(({ textContent }) => textContent);
 const sum = (all: readonly number[]): number => all.reduce((a, b) => a + b, 0);
+/** How many answers of these tries were false. */
+const falseOf = (tries: readonly Try[]): number =>
+  sum(tries.map((each) => allOf(each).filter(isFalse).length));
 
 /** Every paragraph of its text, by the part it stands in: no graph's words, no quote. */
 const partsOf = (rounds: readonly Round[]): [string, string[]][] => [
@@ -117,11 +122,13 @@ const partsOf = (rounds: readonly Round[]): [string, string[]][] => [
   ...aiSearchFormat.chapters(rounds).map(({ heading, parts }): [string, string[]] => [
     heading,
     parts.flatMap((part) => {
-      if (part.kind === 'text' || part.kind === 'large') return [part.text];
+      if (part.kind === 'text' || part.kind === 'large' || part.kind === 'went') return [part.text];
       if (part.kind === 'list' || part.kind === 'notes') return [...part.lines];
       return part.kind === 'steps' ? part.steps.flatMap(({ lines }) => lines) : [];
     }),
   ]),
+  // Folded with every answer.
+  ['told', [aiSearchFormat.told(rounds)]],
 ];
 
 const textOf = (rounds: readonly Round[]): string =>
@@ -131,6 +138,7 @@ const textOf = (rounds: readonly Round[]): string =>
 /** A number as the text says it: a word up to nine. */
 const said = (n: number): string =>
   'zero one two three four five six seven eight nine'.split(' ')[n] ?? String(n);
+const orNone = (n: number): string => (n === 0 ? 'none' : said(n));
 const wordsIn = (text: string): number => text.split(/\s+/u).filter((word) => word !== '').length;
 
 describe('the numbers of /ai-search/ (src/pages/ai-search-data.ts)', () => {
@@ -169,16 +177,18 @@ describe('the numbers of /ai-search/ (src/pages/ai-search-data.ts)', () => {
       const names = tries.map((_, nth) => aiSearchFormat.tryName(round, nth));
       expect(new Set(names).size).toBe(tries.length);
       expect(names.every((name) => (name === '') === (tries.length === 1))).toBe(true);
-      for (const { named, unnamed, opened, searchesWithUs, falseClosings, between } of tries) {
-        const all = [...named, ...unnamed];
+      for (const each of tries) {
+        const { named, unnamed, opened, between } = each;
         expect([named.length, unnamed.length]).toEqual([HALF, HALF]);
         // What came from our site was opened there; what a search found, it showed.
         expect(countOf(named, 'ours')).toBeLessThanOrEqual(opened);
         expect(opened).toBeLessThanOrEqual(HALF);
-        expect(countOf(unnamed, 'ours')).toBeLessThanOrEqual(searchesWithUs);
-        expect(falseClosings).toBeLessThanOrEqual(all.filter(isFalse).length);
-        expect(between[0] <= rightOf(all) && rightOf(all) <= between[1]).toBe(true);
-        // Only a question that does not name us can be answered by a reader that was told our name.
+        expect(each.namedSearchesWithUs).toBeLessThanOrEqual(HALF);
+        expect(countOf(unnamed, 'ours')).toBeLessThanOrEqual(each.searchesWithUs);
+        expect(each.falseClosings).toBeLessThanOrEqual(falseOf([each]));
+        expect(between[0] <= rightOf(named) && rightOf(named) <= between[1]).toBe(true);
+        expect(0 <= between[0] && between[1] <= HALF).toBe(true);
+        // Only a question without our address can be answered by a reader that knew it from another one.
         expect(countOf(named, 'told')).toBe(0);
       }
     }
@@ -186,18 +196,28 @@ describe('the numbers of /ai-search/ (src/pages/ai-search-data.ts)', () => {
     expect(aiSearchCopy.questions).toHaveLength(HALF);
     // The front page is shown as the newest round read it: measure it again with each new round.
     expect(FRONT_PAGE.now.readInUpdate).toBe(newest.update);
-    expect(aiSearchCopy.frontNow.every).toContain(` ${FOUND.schools.toLocaleString('en-US')} `);
   });
 
-  it('of the link are a part of its round’s', () => {
+  it('of the link are a part of its round’s, try by try', () => {
     const tries = ROUNDS[LINK.update]?.tries ?? [];
+    expect(LINK.tries).toHaveLength(tries.length);
+    for (const [at, { opened, right }] of LINK.tries.entries()) {
+      expect(right).toBeLessThanOrEqual(opened);
+      expect(right).toBeLessThanOrEqual(rightOf(allOf(sure(tries[at]))));
+    }
+    // About one school or district: with the link, with another page of ours, and with none of them.
+    const { withIt, without } = LINK.school;
+    expect(withIt.opened).toBeLessThanOrEqual(sum(LINK.tries.map(({ opened }) => opened)));
     const school = tries.flatMap((each) => ofKind(each, 'school'));
-    const { opened, right } = LINK.school;
-    expect(right).toBeLessThanOrEqual(opened);
-    expect(opened).toBeLessThanOrEqual(LINK.opened);
-    expect(LINK.right).toBeLessThanOrEqual(LINK.opened);
-    expect([school.length - opened, rightOf(school) - right]).toEqual([10, 3]);
-    expect(UNSURE.through).toBe(LINK.update - 1);
+    const skipped = sum(tries.map(({ opened }) => HALF - opened));
+    expect(withIt.opened + without.opened + skipped).toBe(school.length);
+    expect(withIt.right + without.right).toBe(rightOf(school));
+  });
+
+  it('of the wrong answers are those of the rounds before it', () => {
+    const before = triesOf(ROUNDS.slice(0, LINK.update));
+    expect(falseOf(before)).toBe(WRONG.all);
+    expect(plain(WRONG.notShown)).toBeLessThanOrEqual(WRONG.all);
   });
 });
 
@@ -263,7 +283,7 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
     ]);
   });
 
-  it('has the front page’s words then and now, each with its count and what the chatbot said', () => {
+  it('has the front page’s words then and now, each with its count', () => {
     const { before, now } = FRONT_PAGE;
     const [then, later] = ['before', 'now'].map(graph) as [Element, Element];
     expect(then.querySelector('figcaption')?.textContent).toBe(
@@ -276,10 +296,19 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
     const quote = texts(later, 'blockquote p').join(' ');
     const [, shown = '', left = ''] = /^(.*) … and (\d+) more words$/u.exec(quote) ?? [];
     expect(wordsIn(shown) + Number(left)).toBe(now.words);
-    expect([then, later].map((paper) => paper.querySelector('.said')?.textContent)).toEqual([
-      `${aiSearchCopy.asked} ${aiSearchCopy.saidBefore}`,
-      `${aiSearchCopy.asked} ${aiSearchCopy.saidNow}`,
+    // What is new to the reader is marked, and that alone: the sentence with the link.
+    expect(texts(doc, 'mark')).toEqual([aiSearchCopy.frontNow.link]);
+  });
+
+  it('has what the chatbot said of one school before and after, with no name in it', () => {
+    const { before, link } = aiSearchCopy.said;
+    expect(texts(doc, '.said')).toEqual([
+      `${before.asked} ${before.quote}`,
+      `${link.asked} ${link.quote}`,
     ]);
+    expect(graph('before').querySelectorAll('.said')).toHaveLength(1);
+    expect(graph('link').querySelectorAll('.said')).toHaveLength(1);
+    for (const { quote } of [before, link]) expect(quote).toMatch(/\[the school\]/iu);
   });
 
   it('has the link’s answer as it looks, for a school with a made-up name', () => {
@@ -296,7 +325,7 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
     );
   });
 
-  it('has a table of the questions with our name, a square and its word in every cell', () => {
+  it('has a table of the questions with our address, a square and its word in every cell', () => {
     const figure = graph('kinds');
     const { ours, other, elsewhere, false: wrong, nothing } = aiSearchCopy.signs;
     const said: Record<Mark, string> = { ours, told: other, elsewhere, old: wrong, wrong, nothing };
@@ -357,6 +386,7 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
   it('says in its text what the rounds hold', () => {
     const latest = newestOf(rounds);
     const rights = latest.tries.map(({ named }) => rightOf(named));
+    const school = latest.tries.map((each) => rightOf(ofKind(each, 'school')));
     const text = textOf(rounds);
     const unnamed = tries.flatMap((each) => each.unnamed);
     const asked = unnamed.length + rounds.length * (SMALL_TEST.unnamed + 8);
@@ -364,35 +394,45 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
       ...tries.map(({ searchesWithUs }) => searchesWithUs),
       ...rounds.map(({ small }) => small.foundBySearch),
     ]);
+    const shown = sum(tries.map(({ namedSearchesWithUs }) => namedSearchesWithUs));
+    const skipped = sum(latest.tries.map(({ opened }) => HALF - opened));
     const low = Math.min(...latest.tries.map(({ between }) => between[0]));
     const high = Math.max(...latest.tries.map(({ between }) => between[1]));
     const small = rounds.slice(1).map((round) => said(round.small.named));
     const lastSmall = small.pop() ?? '';
+    const since = triesOf(rounds.slice(LINK.update));
     const sentences = [
-      'On December 29, we asked a small chatbot 24 everyday questions about them. It got one right.',
-      `So we changed our site ${said(latest.update)} times,`,
+      'On December 29, we asked a small chatbot 24 everyday questions. It got one right.',
+      `So we changed our site ${said(latest.update)} times, and asked again after each update.`,
       // Each try of the newest round, never the better one alone.
-      `With our name in the question, right answers went from one to ${said(rights[0] ?? 0)} of 12.`,
+      `With our web address in the question, as in half of them, it went from one right to ${said(rights[0] ?? 0)} of 12.`,
       ...rights.slice(1).map((right) => ` of 12. A second try got ${said(right)}.`),
-      `${String(FOUND.schoolsAdded)} more schools`,
+      `about one school or district, it got ${orNone(school[0] ?? 0)} of eight right${school
+        .slice(1)
+        .map((right) => `, then ${orNone(right)}`)
+        .join('')}.`,
       `all ${said(SUMMARIES.all)} summaries left that out.`,
-      `So ${said(UNSURE.said)} of 24 answers about one school or district began with`,
-      'The chatbot opened the link nine times. Eight of those answers were right.',
-      'it got five of six right with the link. Without it, three of 10.',
-      'it did for 20 of 24 questions with our name, and got 16 right. The other four times, it got none.',
-      'the two tries after update 4 got 14 and eight of 24 right.',
-      `In ${String(asked)} tries, our site came up ${found === 2 ? 'twice' : `${said(found)} times`}.`,
-      `Without our name, ${String(rightOf(unnamed))} answers were right, but in ${said(countOf(unnamed, 'told'))} the chat knew our name`,
-      `could get from ${said(low)} to ${said(high)} of 24 right.`,
-      'The rounds before update 4 had seven wrong answers.',
-      // A false closing would be the worst answer of all.
-      latest === worse
-        ? 'One answer in all rounds had a school closed or open when it was not.'
-        : 'None had a school closed or open when it was not.',
+      `Our front page can’t name all ${FOUND.schools.toLocaleString('en-US')} schools.`,
+      'In the first try, the chatbot opened the link for seven of 24 questions, and got seven right. In the second, for two, and got one.',
+      'it got five of six right with the link. Without it, three of six.',
+      `Without our address, a search almost never finds us: ${found === 2 ? 'twice' : `${said(found)} times`} in ${String(asked)} tries.`,
+      `With it, a search showed us ${said(shown)} times in ${String(tries.length * HALF)},`,
+      `Without our address, ${said(rightOf(unnamed))} of ${String(unnamed.length)} answers were right. In ${said(countOf(unnamed, 'told'))} of those, the chatbot knew the address`,
+      `could have had ${said(low)} to ${said(high)} right.`,
+      'The seven wrong answers ',
+      ' were about websites, not closings: five said we don’t show a school that we do.',
       // The smaller test, before and after each update.
-      `four questions had our name. It got none right before, then ${small.join(', ')} and ${lastSmall}.`,
+      `In a smaller test of four questions, it got none right at first, then ${small.join(', ')} and ${lastSmall}.`,
     ];
     for (const sentence of sentences) expect(text).toContain(sentence);
+    // How often no page of ours was opened, where that happened.
+    expect(text.includes('it skipped that ')).toBe(skipped > 0);
+    if (skipped > 0) expect(text).toContain(`it skipped that ${said(skipped)} times, and got none`);
+    // Wrong answers of later rounds come on top, and a false closing, the worst of all, is told.
+    expect(text.includes('Since then there w')).toBe(falseOf(since) > 0);
+    expect(text.includes('had a school closed or open when it was not.')).toBe(
+      since.some(({ falseClosings }) => falseClosings > 0),
+    );
     expect(graph('rounds').querySelector('strong')?.textContent).toBe(
       `From 1 right answer to ${rights.join(' and ')}.`,
     );
@@ -400,6 +440,7 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
       'From 1 to 5 right',
       'Still 5 right',
       'From 5 to 7 right',
+      'Update 4: from 7 to 9 right. In the second try, 7 as before.',
     ]);
     expect(texts(doc, 'main > p.by')).toEqual([
       `A report by Snowlight · December ${latest === newest ? '30' : '31'}, 2026`,
@@ -407,64 +448,128 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
   });
 });
 
-/** The right answers with our name of each round's best try, and what each update brought. */
-const bests = ROUNDS.map(({ tries }) => Math.max(...tries.map(({ named }) => rightOf(named))));
-const gains = bests.slice(1).map((best, at) => best - (bests[at] ?? 0));
-const falseIn = ({ tries }: Round): number =>
-  sum(tries.map((each) => allOf(each).filter(isFalse).length));
+/** About one school or district, each try of the newest round right sometimes: not never, not nearly always. */
+const isSometimes = (rounds: readonly Round[]): boolean =>
+  newestOf(rounds).tries.every((each) => {
+    const school = ofKind(each, 'school');
+    return rightOf(school) > 0 && rightOf(school) < school.length - 1;
+  });
+/** What an update made right that was not right before it: the question, and where its answer is from. */
+const newlyRight = (update: number): [number, Mark][] => {
+  const [before, after] = [update - 1, update].map((at) => sure(ROUNDS[at]?.tries[0]).named);
+  return (after ?? []).flatMap((mark, at): [number, Mark][] =>
+    rightOf([mark]) > rightOf([before?.[at] ?? 'nothing']) ? [[at, mark]] : [],
+  );
+};
+
+const SOMETIMES = 'Can it tell if your school is closed? Sometimes:';
 
 /**
  * The sentences that stand as they are whatever the rounds say, each with what must hold for it. One
  * that fails after a new round is the sentence to write anew, not the test.
  */
-const HOLDS: readonly (readonly [sentence: string, holds: () => boolean])[] = [
+const HOLDS: readonly (readonly [
+  sentence: string,
+  holds: (rounds: readonly Round[]) => boolean,
+])[] = [
   [aiSearchCopy.headline, () => plain(FRONT_PAGE.before.words) === 24],
-  // In every try of the newest round, a third of the answers with our name at least are from our site.
+  // In every try of the newest round, half of the answers with our address at least are from our site.
   [
     aiSearchCopy.turn,
-    () => newest.tries.every(({ named }) => 3 * countOf(named, 'ours') >= named.length),
+    (rounds) => newestOf(rounds).tries.every(({ named }) => 2 * countOf(named, 'ours') >= HALF),
   ],
+  [SOMETIMES, isSometimes],
   // Of a small test: every day so far was in the break.
-  ['days of winter break.', () => ROUNDS.every(({ winterBreak }) => winterBreak)],
-  ['No other step has helped more.', () => gains.every((gain) => gain <= (gains[0] ?? 0))],
-  ['So this gain can be luck.', () => gains[2] === 2 && plain(SUMMARIES.every) === 0],
+  ['days of winter break.', (rounds) => rounds.every(({ winterBreak }) => winterBreak)],
   [
-    'What worked for one school: a link',
-    () => 2 * LINK.right > LINK.opened && 2 * LINK.school.right > LINK.school.opened,
+    'One new right answer came from another website, and one from our new count of schools.',
+    () =>
+      JSON.stringify(newlyRight(3)) === '[[4,"elsewhere"],[9,"ours"]]' &&
+      plain(SUMMARIES.every) === 0,
+  ],
+  // Used, it was right more often than not, and more often than our site without it; and no try after
+  // it had fewer right about one school than the round before.
+  [
+    'What helped when used: a link',
+    () => {
+      const { withIt, without } = LINK.school;
+      const school = (at: number): number[] =>
+        (ROUNDS[at]?.tries ?? []).map((each) => rightOf(ofKind(each, 'school')));
+      return (
+        2 * sum(LINK.tries.map(({ right }) => right)) >
+          sum(LINK.tries.map(({ opened }) => opened)) &&
+        withIt.right * without.opened > without.right * withIt.opened &&
+        Math.min(...school(LINK.update)) >= Math.max(...school(LINK.update - 1))
+      );
+    },
   ],
   [
     'Neither try had a wrong answer, which was a first.',
-    () => ROUNDS.slice(0, 5).every((round) => (falseIn(round) === 0) === (round.update === 4)),
+    () =>
+      ROUNDS.slice(0, 5).every(({ tries, update }) => (falseOf(tries) === 0) === (update === 4)),
   ],
-  // About the site at least three of four in each try; about one school neither nearly all nor none.
+  // About the site at least three of four in each try.
   [
     aiSearchCopy.kinds.title,
-    () =>
-      newest.tries.every((each) => rightOf(ofKind(each, 'site')) >= 3) &&
-      newest.tries.every((each) => {
-        const school = ofKind(each, 'school');
-        return rightOf(school) > 0 && rightOf(school) < school.length - 1;
-      }),
+    (rounds) =>
+      isSometimes(rounds) &&
+      newestOf(rounds).tries.every((each) => rightOf(ofKind(each, 'site')) >= 3),
   ],
   [
-    'Without our name, a search almost never finds us.',
-    () => newest.tries.every(({ searchesWithUs }) => 6 * searchesWithUs <= HALF),
+    'a search almost never finds us:',
+    (rounds) => newestOf(rounds).tries.every(({ searchesWithUs }) => 6 * searchesWithUs <= HALF),
   ],
   [
-    'For most schools, that was “no closing posted”.',
-    () => ROUNDS.every(({ closedSchools }) => closedSchools < 50),
+    'so the chatbot mostly opened the address itself.',
+    (rounds) => {
+      const tries = triesOf(rounds);
+      return (
+        2 * sum(tries.map(({ namedSearchesWithUs }) => namedSearchesWithUs)) <
+        sum(tries.map(({ opened }) => opened))
+      );
+    },
   ],
   [
-    'so a search had little time to read them.',
-    () => FOUND.oneDay.updates === newest.update && plain(FOUND.oneDay.hours) < 24,
+    'mostly “no closing posted”,',
+    (rounds) => rounds.every(({ closedSchools }) => closedSchools < 50),
+  ],
+  // The tenth question without our address asked for a closing, on the one day that had one.
+  [
+    'The one real closing, on December 29, it missed.',
+    (rounds) =>
+      rounds.every(({ closedSchools }, at) => closedSchools === (at === 0 ? 1 : 0)) &&
+      rounds[0]?.tries[0]?.unnamed[9] === 'nothing',
+  ],
+  [
+    'were about websites, not closings:',
+    () => triesOf(ROUNDS.slice(0, LINK.update)).every(({ falseClosings }) => falseClosings === 0),
   ],
 ];
 
 describe('the sentences of /ai-search/ that new numbers could make untrue', () => {
-  const page = parse(htmlOf(ROUNDS)).querySelector('main')?.textContent ?? '';
+  const page = sure(parse(htmlOf(ROUNDS)).querySelector('main')).textContent;
 
   it.each(HOLDS)('“%s” holds for the newest round, or is not said', (sentence, holds) => {
-    expect([page.includes(sentence), holds()]).toEqual([holds(), holds()]);
+    const isTrue = holds(ROUNDS);
+    expect([page.includes(sentence), isTrue]).toEqual([isTrue, isTrue]);
+  });
+
+  it('are named by a round that makes them untrue: the two made-up ones each name their own', () => {
+    const untrue = (rounds: readonly Round[]): string[] =>
+      HOLDS.filter(([, holds]) => !holds(rounds)).map(([sentence]) => sentence);
+    expect(untrue([...ROUNDS, better])).toEqual([SOMETIMES, aiSearchCopy.kinds.title]);
+    expect(untrue([...ROUNDS, worse])).toEqual([
+      aiSearchCopy.turn,
+      SOMETIMES,
+      aiSearchCopy.kinds.title,
+    ]);
+    const closed: Round = { ...better, closedSchools: 400, winterBreak: false };
+    expect(untrue([...ROUNDS, closed])).toEqual(
+      expect.arrayContaining(['days of winter break.', 'mostly “no closing posted”,']),
+    );
+    // And the gray box says no longer that a day with closings is untested.
+    expect(aiSearchFormat.small(ROUNDS)).toContain('so a real snow day is untested.');
+    expect(aiSearchFormat.small([...ROUNDS, closed])).not.toContain('untested');
   });
 });
 
@@ -489,6 +594,7 @@ describe('the words of /ai-search/', () => {
         aiSearchFormat.byline(some),
         ...some.map(aiSearchFormat.roundName),
         aiSearchFormat.roundsTitle(some),
+        aiSearchFormat.kindsLead(some),
         ...aiSearchFormat
           .chapters(some)
           .flatMap(({ heading, parts }) => [
@@ -566,12 +672,13 @@ describe('the words of /ai-search/', () => {
     for (const limit of [
       'small test:',
       'smaller test',
-      'winter break',
-      'check with the school',
-      'close calls',
+      'days of winter break',
+      'untested',
+      'check with your school',
+      'a hint, not proof',
+      'stricter or kinder judge',
       'second chatbot',
-      'our name from another question',
-      'little time',
+      'knew the address from another question',
     ]) {
       expect([limit, text.split(limit).length - 1]).toEqual([limit, 1]);
     }
@@ -579,8 +686,9 @@ describe('the words of /ai-search/', () => {
   });
 
   it('name no school, district, town, company, chatbot or other site', () => {
-    // Our own address stands on the page twice, in the front page's words and over the link's answer.
-    const own = /(?:https:\/\/)?api\.snowlightmap\.com\/ask\?q=(?:Your\+School)?/gu;
+    // Our own address stands in a question, in both of the chatbot's answers, in the front page's
+    // words and over the link's answer.
+    const own = /(?:https:\/\/)?(?:api\.)?snowlightmap\.com(?:\/ask\?q=(?:Your\+School)?)?/gu;
     for (const some of rounds) {
       const doc = parse(htmlOf(some));
       const lines = texts(
@@ -624,7 +732,7 @@ describe('the page /ai-search/ (src/pages/ai-search.ts)', () => {
     expect(texts(doc, 'h2')).toEqual([
       'The problem: a map it couldn’t see',
       'What we tried first',
-      'What worked for one school: a link',
+      'What helped when used: a link to look up any school',
       'What still does not work',
       'What you can do on your site',
       'How we tested',
@@ -671,6 +779,9 @@ describe('the page /ai-search/ (src/pages/ai-search.ts)', () => {
     const style = doc.querySelector('style')?.textContent ?? '';
     expect(style).toContain('figure i,mark,.track{print-color-adjust:exact;');
     expect(style).toContain('@media(forced-colors:active){mark{background:Mark;color:MarkText}}');
+    // On paper no box is cut in two, and the mark over a graph is not cut off at a page's top.
+    expect(style).toContain('figure,.paper,.card,.small,tr,.steps li{break-inside:avoid}');
+    expect(style).toContain('figure::before{top:0}');
   });
 
   it('is dated only when its words or its numbers changed', () => {

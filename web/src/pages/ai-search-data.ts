@@ -18,7 +18,7 @@
  * What became of one answer:
  *
  * - `ours`: right, and taken from our site. Of a question that does not name us: a search found us;
- * - `told`: right and from our site, but the reader knew our name from another question it was given;
+ * - `told`: right and from our site, but the reader knew our address from another question it was given;
  * - `elsewhere`: right, from another website;
  * - `old`: taken from an old copy of a page and told as if it were today's;
  * - `wrong`: not so;
@@ -55,11 +55,16 @@ export interface Try {
   readonly unnamed: readonly Mark[];
   /** For how many of the questions that name the site a page of ours was opened. */
   readonly opened: number;
+  /** For how many of those a search showed a page of ours. */
+  readonly namedSearchesWithUs: number;
   /** In how many of the 12 others a search showed a page of ours. */
   readonly searchesWithUs: number;
   /** How many false answers had a school closed or open that was not. */
   readonly falseClosings: number;
-  /** The fewest and the most right answers, had the judge called each close call the other way. */
+  /**
+   * The fewest and the most right answers to the questions that name the site, had the judge called
+   * each close call the other way.
+   */
   readonly between: readonly [fewest: number, most: number];
 }
 
@@ -94,13 +99,15 @@ export interface Round {
  *
  * - `named`, `unnamed`: numbers/ask24-before.json, -after-1, -after-2, -after-3, -after-4 and
  *   -after-4b.json, rows[] `verdict` with `used_site` (right and not from our site is `elsewhere`)
- *   and, for the questions without our name, `why` (`told`). The last two are the two tries of
+ *   and, for the questions without our address, `why` (`told`). The last two are the two tries of
  *   update 4, on the same site and settled before either was run (the last note of -after-4b.json).
  * - `opened`: writeup/raw-answers.json and raw-answers-4.json, `steps` of n1 to n12.
- * - `searchesWithUs`: numbers/ask24-*.json, `came_up_not_named`.
+ * - `namedSearchesWithUs`: numbers/ask24-*.json, rows[] n1 to n12 with `came_up`. Some of these were
+ *   searches of our site alone.
+ * - `searchesWithUs`: the same files, `came_up_not_named`.
  * - `falseClosings`: the same files, rows[] with the verdict WRONG, `why`.
- * - `between`: the same files, notes[] "Close calls" and the rows whose `why` says so: each one whose
- *   other verdict is RIGHT added, each RIGHT among them taken away.
+ * - `between`: the same files, notes[] "Close calls" and the rows n1 to n12 whose `why` says so: each
+ *   one whose other verdict is RIGHT added, each RIGHT among them taken away.
  * - `moreSearches`, `small`: blind-before.md, blind-after-1.md, -2, -3 and -4: the table's "Verdict"
  *   (rows 1, 2, 5 and 6 name the site, 3 and 4 do not) and "From Snowlight", and "Audit of search".
  * - `closedSchools`: blind-before.md, table, row 3; blind-after-3.md and -4.md, first paragraph.
@@ -114,9 +121,10 @@ export const ROUNDS: readonly Round[] = Object.freeze([
         named: marks('. . . . . x O . . . . .'),
         unnamed: marks('. . . . . . . . . . . .'),
         opened: 8,
+        namedSearchesWithUs: 2,
         searchesWithUs: 0,
         falseClosings: 0,
-        between: [0, 3],
+        between: [0, 1],
       },
     ],
     moreSearches: { tried: 8, withUs: 0 },
@@ -132,9 +140,10 @@ export const ROUNDS: readonly Round[] = Object.freeze([
         named: marks('x . O . x . O O . . O O'),
         unnamed: marks('. . . t . . . . . . . .'),
         opened: 12,
+        namedSearchesWithUs: 1,
         searchesWithUs: 0,
         falseClosings: 0,
-        between: [5, 7],
+        between: [4, 6],
       },
     ],
     moreSearches: { tried: 8, withUs: 0 },
@@ -150,9 +159,10 @@ export const ROUNDS: readonly Round[] = Object.freeze([
         named: marks('. . x O . . O O . x O O'),
         unnamed: marks('. . . . . . . . . . . x'),
         opened: 10,
+        namedSearchesWithUs: 2,
         searchesWithUs: 0,
         falseClosings: 0,
-        between: [3, 7],
+        between: [3, 6],
       },
     ],
     moreSearches: { tried: 8, withUs: 0 },
@@ -168,9 +178,10 @@ export const ROUNDS: readonly Round[] = Object.freeze([
         named: marks('. . x O e . O O . O O O'),
         unnamed: marks('. . . . . t t . e . . .'),
         opened: 10,
+        namedSearchesWithUs: 3,
         searchesWithUs: 0,
         falseClosings: 0,
-        between: [7, 13],
+        between: [6, 10],
       },
     ],
     moreSearches: { tried: 8, withUs: 0 },
@@ -186,17 +197,19 @@ export const ROUNDS: readonly Round[] = Object.freeze([
         named: marks('. O O O O . O O . O O O'),
         unnamed: marks('. . t . . . t . . e t t'),
         opened: 11,
+        namedSearchesWithUs: 0,
         searchesWithUs: 0,
         falseClosings: 0,
-        between: [9, 16],
+        between: [5, 11],
       },
       {
         named: marks('. . . . O O O O . O O O'),
         unnamed: marks('. . . . . O . . . . . .'),
         opened: 9,
+        namedSearchesWithUs: 4,
         searchesWithUs: 1,
         falseClosings: 0,
-        between: [7, 10],
+        between: [6, 8],
       },
     ],
     moreSearches: { tried: 8, withUs: 0 },
@@ -246,10 +259,20 @@ export const SUMMARIES = Object.freeze({ all: 6, every: 0 });
  */
 export const LINK = Object.freeze({
   update: 4,
-  opened: 9,
-  right: 8,
-  /** Of these the ones to a question that names the site and asks about one school or district. */
-  school: Object.freeze({ opened: 6, right: 5 }),
+  /** Of the 24 questions of each try: for how many it was opened, and how many of those were right. */
+  tries: Object.freeze([
+    Object.freeze({ opened: 7, right: 7 }),
+    Object.freeze({ opened: 2, right: 1 }),
+  ] as const),
+  /**
+   * The questions that name the site and ask about one school or district, both tries together: with
+   * the link opened, and with a page of ours opened but not the link. For the other four no page of
+   * ours was opened (n6; n1, n2 and n9), and they had no right answer.
+   */
+  school: Object.freeze({
+    withIt: Object.freeze({ opened: 6, right: 5 }),
+    without: Object.freeze({ opened: 6, right: 3 }),
+  }),
 });
 
 /** The made-up name in the picture of the link's answer, and the link with it. */
@@ -261,23 +284,16 @@ export const MADE_UP = Object.freeze({
 });
 
 /**
- * Before the link: of all answers about one school or district by name after updates 1 to `through`,
- * how many began with "I could not confirm" or "I couldn't confirm": writeup/raw-answers.json,
- * `answer` of n1 to n7 and n9 (4, 3 and 2 of 8).
+ * What the wrong answers were about, by the `why` of each row with the verdict WRONG in
+ * numbers/ask24-*.json, before update 4: how many said that our site has nothing on one school, which
+ * it has (n6; n1 and n5; n3; n3). The other two were about our count of schools and another website.
  */
-export const UNSURE = Object.freeze({ through: 3, said: 9 });
+export const WRONG = Object.freeze({ all: 7, notShown: 5 });
 
 /** Single findings, each measured once. */
 export const FOUND = Object.freeze({
-  /** Update 2: numbers/before.json and now.json, the description of /schools/ (118,211 and 118,364). */
-  schoolsAdded: 153,
-  /** How many the map has since: numbers/now.json, the same. */
+  /** How many the map has since update 2: numbers/now.json, the description of /schools/. */
   schools: 118_364,
-  /**
-   * The first four updates went online from 05:21Z to 13:56Z on December 30 (their runs on GitHub):
-   * 8 hours and 35 minutes.
-   */
-  oneDay: Object.freeze({ updates: 4, hours: 9 }),
 });
 
 /** Whether an answer was right, wherever it was from. */

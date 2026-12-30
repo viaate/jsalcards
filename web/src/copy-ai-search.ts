@@ -7,13 +7,14 @@
  *
  * Every number comes from pages/ai-search-data.ts. A sentence that a new round changes is made here
  * from the rounds; a sentence of one moment names it ("after update 4"), so it stays true; and the
- * few fixed ones that new numbers could make untrue (the headline, "what still does not work", the
+ * few fixed ones that new numbers could make untrue (the headline, the heading over the link, the
  * title of the questions) are held to the newest round by tests/ai-search.test.ts.
  *
  * What it must keep to: each limit is said once, the smallness of the test in the gray box at the
- * top and the rest in "How we tested"; an update tried twice shows both tries; right answers with and
- * without the site's name are never one number; nothing promises that a chatbot is right about a
- * school; and no school, district, company, chatbot or other site is named.
+ * top and the rest in "How we tested"; an update tried twice says each try, never their sum alone;
+ * right answers to the 12 questions with the site's address in them and to the 12 without it are
+ * never one number after the first day; nothing promises that a chatbot is right about a school; and
+ * no school, district, company, chatbot or other site is named.
  */
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
@@ -28,11 +29,12 @@ import {
   LINK,
   MADE_UP,
   ofKind,
+  QUESTION_KINDS,
   rightOf,
   SMALL_TEST,
   SUMMARIES,
   triesOf,
-  UNSURE,
+  WRONG,
 } from './pages/ai-search-data.ts';
 import type { Mark, Round } from './pages/ai-search-data.ts';
 
@@ -43,17 +45,17 @@ const QUESTION = 'Can a chatbot tell if your school is closed?';
 const CHANGES: readonly string[] = [
   'plain sentences',
   'better lookup by name',
-  'said for every school',
-  'a link for one school',
+  'one answer for every school',
+  'a link to look up any school',
 ];
 
 export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
   title: `${QUESTION} | ${copy.appName}`,
   link: QUESTION,
   description:
-    'A small chatbot saw only 24 words of our snow day site. We changed it, and asked the same 24 questions after each update. Here is what worked.',
+    'A small chatbot saw only 24 words on the front page of our snow day site. We changed it, and asked the same 24 questions after each update.',
   /** The heading, in two parts: how it was, and how it is. */
-  headline: 'A chatbot saw only 24 words of our site.',
+  headline: 'A chatbot saw only 24 words on our front page.',
   turn: 'Now it finds answers there.',
 
   /** What each sign in the graphs says. */
@@ -62,11 +64,11 @@ export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
     other: 'Right, some other way',
     elsewhere: 'Right, from another website',
     false: 'Wrong',
-    nothing: 'No right answer',
+    nothing: 'Neither right nor wrong',
   }),
   showAll: 'All answers, one square each',
-  withName: 'With our name in the question',
-  withoutName: 'Without our name',
+  withName: 'With our web address in the question',
+  withoutName: 'Without it',
   round: 'Round',
   answers: 'Answers, the right ones first',
   right: 'Right',
@@ -76,8 +78,7 @@ export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
   /** The tries of one update, in order. */
   tries: Object.freeze([', first try', ', second try', ', third try']),
 
-  asked: 'Asked when chances are back, the chatbot said:',
-  /** The front page's own words on the first day, all of them, and what the chatbot said then. */
+  /** The front page's own words on the first day, all of them. */
   frontBefore: Object.freeze([
     'Snow day chance and school closings map | Snowlight',
     'Closed',
@@ -88,25 +89,38 @@ export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
     'How Snowlight guesses',
     'What is Snowlight Map?',
   ]),
-  saidBefore: '“I could not find a date.”',
+  /**
+   * What the chatbot said of one and the same school, asked in the same words (writeup/raw-answers.json
+   * "before" and raw-answers-4.json "after-4", n2): on the first day, when it had read those words, and
+   * in the first try after update 4, when it had opened the link. Each is a sentence of its answer,
+   * with "[the school]" for the name and "…" for the time. In the second try it did not open our site for it.
+   */
+  said: Object.freeze({
+    before: Object.freeze({
+      asked: 'Asked about one school, the chatbot said:',
+      quote:
+        '“I could not confirm anything about [the school] or a snow day chance from snowlightmap.com.”',
+    }),
+    link: Object.freeze({
+      asked: 'The same question as on December 29, in the first try:',
+      quote:
+        '“[The school]: snowlightmap.com’s lookup\u00a0… shows no closing or delay posted for Wed Dec 30 or Thu Dec 31.”',
+    }),
+  }),
   /**
    * Its words as the newest round read them (FRONT_PAGE.now), without the title, the signs and the
-   * time over the answer: the start, and the sentence with the link. And what the chatbot said then.
+   * time over the answer: the start, and the sentence with the link.
    */
   frontNow: Object.freeze({
     heading: 'Is your school closed today or tomorrow?',
     answer:
       'No school or district on the map shows a closing, delay or remote day so far for today (Wed, Dec 30).',
-    every:
-      'This is the answer for each of the 118,364 schools on the map, also for one that is not named here.',
     link: `To check one school, district, town or ZIP code, open https://${MADE_UP.address} with its name and state at the end, and a plus sign for each space.`,
   }),
-  saidNow: '“Snowlight Map says snow day chances are back on Sunday, Jan 3, 2027.”',
 
   /** The title says what the graph found. */
   kinds: Object.freeze({
     title: 'About our site, mostly right. About one school, it depends.',
-    lead: 'The 12 questions with our name, a column for each time we asked.',
     site: 'About the site, a state or a city',
     school: 'About one school or district by name',
   }),
@@ -131,7 +145,7 @@ export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
 
   card: Object.freeze({
     title: 'One link, one school, one answer.',
-    lead: 'What the link says, for a name we made up.',
+    lead: 'How an answer looks, with a made-up school name.',
   }),
 
   tips: Object.freeze({
@@ -153,6 +167,7 @@ const said = (n: number): string => NUMBERS[n] ?? format.number(n);
 /** The same with "none" for zero. */
 const orNone = (n: number): string => (n === 0 ? 'none' : said(n));
 const capital = (text: string): string => text.slice(0, 1).toUpperCase() + text.slice(1);
+const uncapital = (text: string): string => text.slice(0, 1).toLowerCase() + text.slice(1);
 const plural = (n: number, one: string, more: string): string => (n === 1 ? one : more);
 /** "once", "twice", "four times". */
 const times = (n: number): string => ['never', 'once', 'twice'][n] ?? `${said(n)} times`;
@@ -191,7 +206,7 @@ function roundOf(rounds: readonly Round[], update: number): Round {
   return found;
 }
 
-/** The right answers of each try of a round to the questions that name us. */
+/** The right answers of each try of a round to the questions with our address in them. */
 const rightsOf = ({ tries }: Round): number[] => tries.map(({ named }) => rightOf(named));
 
 /** Over the heading: "A report by Snowlight · December 30, 2026", the day of the newest round. */
@@ -200,20 +215,34 @@ function byline(rounds: readonly Round[]): string {
   return `A report by ${copy.appName} · ${dayOf(day)}, ${day.slice(0, 4)}`;
 }
 
-/** The first two paragraphs: what was asked, what was changed, and what came of it. */
+/** The first paragraphs: what was asked, what was changed, what came of it, and the title's answer. */
 function lead(rounds: readonly Round[]): string[] {
   const { first, newest } = ends(rounds);
   const [now = 0, again] = rightsOf(newest);
+  const school = newest.tries.map((each) => ofKind(each, 'school'));
   return [
-    `${copy.appName} is a map of school closings and snow day chances. On ${dayOf(first.day)}, we asked a small chatbot ${String(2 * HALF)} everyday questions about them. It got ${orNone(sumOf(first.tries, (each) => rightOf(allOf(each))))} right.`,
-    `So we changed our site ${times(newest.update)}, and asked the same questions after each update. With our name in the question, right answers went from ${said(sum(rightsOf(first)))} to ${said(now)} of ${String(HALF)}.${again === undefined ? '' : ` A second try got ${said(again)}.`}`,
+    `${copy.appName} is a map of school closings and snow day chances. On ${dayOf(first.day)}, we asked a small chatbot ${String(2 * HALF)} everyday questions. It got ${orNone(sumOf(first.tries, (each) => rightOf(allOf(each))))} right.`,
+    `So we changed our site ${times(newest.update)}, and asked again after each update. With our web address in the question, as in half of them, it went from ${said(sum(rightsOf(first)))} right to ${said(now)} of ${String(HALF)}.${again === undefined ? '' : ` A second try got ${said(again)}.`}`,
+    `Can it tell if your school is closed? Sometimes: about one school or district, it got ${orNone(rightOf(school[0] ?? []))} of ${said(school[0]?.length ?? 0)} right${school
+      .slice(1)
+      .map((marks) => `, then ${orNone(rightOf(marks))}`)
+      .join('')}.`,
   ];
 }
 
 /** The gray box under the first graph: how small the test is, once for the whole page. */
 function small(rounds: readonly Round[]): string {
   const days = new Set(rounds.map(({ day }) => day)).size;
-  return `This is a small test: one company’s small chatbot, on ${said(days)} days of winter break. A chatbot can still be wrong about your school, so check with the school.`;
+  const isUntested = rounds.every(
+    ({ update, closedSchools }) => update === 0 || closedSchools === 0,
+  );
+  return [
+    `This is a small test: one company’s small chatbot, on ${said(days)} days of winter break.`,
+    ...(isUntested
+      ? ['No school on our map had a closing after our updates, so a real snow day is untested.']
+      : []),
+    'Always check with your school.',
+  ].join(' ');
 }
 
 const roundShort = ({ update }: Pick<Round, 'update'>): string =>
@@ -233,16 +262,22 @@ function roundsTitle(rounds: readonly Round[]): string {
   const before = sum(rightsOf(first));
   return `From ${String(before)} right ${plural(before, 'answer', 'answers')} to ${series(rightsOf(newest))}.`;
 }
-/** And under it what a bar counts. */
-const ROUNDS_LEAD = `Right answers out of ${String(HALF)}, with our name in the question.`;
+/** And under it what a bar counts, and one of the questions, but for the name in it. */
+const ROUNDS_LEAD = `Right answers out of ${String(HALF)}. “Check snowlightmap.com: is [a school] closed?” was one of the questions.`;
 
-/** What an update did, with our name in the question: "From 1 to 5 right", "Still 5 right". */
+/**
+ * What an update did, with our address in the question: "From 1 to 5 right", "Still 5 right", "From 7
+ * to 9 right. In the second try, 7 as before".
+ */
 function went(rounds: readonly Round[], update: number): string {
   const [before = 0] = rightsOf(roundOf(rounds, update - 1));
-  const [now = 0] = rightsOf(roundOf(rounds, update));
-  return before === now
-    ? `Still ${String(now)} right`
-    : `From ${String(before)} to ${String(now)} right`;
+  const [now = 0, again] = rightsOf(roundOf(rounds, update));
+  const first =
+    before === now
+      ? `Still ${String(now)} right`
+      : `From ${String(before)} to ${String(now)} right`;
+  if (again === undefined) return first;
+  return `${first}. In the second try, ${String(again)}${again === before ? ' as before' : ''}`;
 }
 
 /** One part of the report under its own heading, in the page's order. */
@@ -258,7 +293,7 @@ export interface Step {
   readonly lines: readonly string[];
 }
 export type Part =
-  | { readonly kind: 'text' | 'large'; readonly text: string }
+  | { readonly kind: 'text' | 'large' | 'went'; readonly text: string }
   | { readonly kind: 'steps'; readonly steps: readonly Step[] }
   | { readonly kind: 'list' | 'notes'; readonly lines: readonly string[] }
   | { readonly kind: 'before' | 'now' | 'card' | 'kinds' };
@@ -271,7 +306,7 @@ function problem(): Chapter {
     heading: 'The problem: a map it couldn’t see',
     parts: [
       text(
-        'Our front page is a map drawn by a script, which is code that runs in a browser. The chatbot’s tools run no scripts, so they got a title and a few labels.',
+        'Our front page is a map drawn by a script, which is code that runs in a browser. The chatbot’s tools run no scripts, so they got a title and a few labels. Each school had a plain page, but the chatbot opened none.',
       ),
       { kind: 'before' },
     ],
@@ -293,13 +328,13 @@ function tried(rounds: readonly Round[]): Chapter {
         kind: 'steps',
         steps: [
           step(1, 'We wrote the answer in plain sentences', [
-            'The front page now opens with the day’s answer and its time. No other step has helped more.',
+            'The front page now opens with the day’s answer and its time.',
           ]),
           step(2, 'We made our lookup by name better', [
-            `It knew more names, and ${format.number(FOUND.schoolsAdded)} more schools. But the chatbot never opened it.`,
+            'It now knew more names, but the chatbot never opened it.',
           ]),
           step(3, 'We said who the answer is for', [
-            `The page now says that its answer is for every school on the map. But a page tool sums it up for the chatbot, and all ${said(SUMMARIES.all - SUMMARIES.every)} summaries left that out. So this gain can be luck.`,
+            `The page now says that its answer is for every school. But a page tool sums it up for the chatbot, and all ${said(SUMMARIES.all - SUMMARIES.every)} summaries left that out. One new right answer came from another website, and one from our new count of schools.`,
           ]),
         ],
       },
@@ -307,31 +342,27 @@ function tried(rounds: readonly Round[]): Chapter {
   };
 }
 
-/** The last update so far, and what it did for one school. */
+/** The last update so far: the link, each try by itself, and what it did for one school. */
 function worked(rounds: readonly Round[]): Chapter {
-  const { tries } = roundOf(rounds, LINK.update);
-  const { school } = LINK;
-  const all = tries.flatMap((each) => ofKind(each, 'school'));
-  const without = {
-    asked: all.length - school.opened,
-    right: rightOf(all) - school.right,
-  };
-  const before = triesOf(rounds.filter(({ update }) => update > 0 && update <= UNSURE.through));
-  const asked = sumOf(before, (each) => ofKind(each, 'school').length);
+  const { update, school } = LINK;
+  const { withIt, without } = school;
+  const [one, two] = LINK.tries;
   return {
-    heading: 'What worked for one school: a link',
+    heading: 'What helped when used: a link to look up any school',
     parts: [
+      { kind: 'went', text: `Update ${String(update)}: ${uncapital(went(rounds, update))}.` },
       text(
-        `Our front page can’t name all ${format.number(FOUND.schools)} schools. So ${said(UNSURE.said)} of ${String(asked)} answers about one school or district began with some form of “I could not confirm”. Update ${String(LINK.update)} gave the page one link that answers for any school by name.`,
+        `Our front page can’t name all ${format.number(FOUND.schools)} schools. So we put a link to our lookup on it.`,
       ),
       { kind: 'now' },
       { kind: 'card' },
       {
         kind: 'large',
-        text: `The chatbot opened the link ${times(LINK.opened)}. ${capital(said(LINK.right))} of those answers were right.`,
+        text: `In the first try, the chatbot opened the link for ${said(one.opened)} of ${String(2 * HALF)} questions, and got ${said(one.right)} right. In the second, for ${said(two.opened)}, and got ${said(two.right)}.`,
       },
+      text('Neither try had a wrong answer, which was a first.'),
       text(
-        `Asked with our name about one school or district, it got ${said(school.right)} of ${said(school.opened)} right with the link. Without it, ${said(without.right)} of ${said(without.asked)}. Neither try had a wrong answer, which was a first.`,
+        `When it opened our site for one school or district, it got ${said(withIt.right)} of ${said(withIt.opened)} right with the link. Without it, ${said(without.right)} of ${said(without.opened)}. That is a hint, not proof.`,
       ),
     ],
   };
@@ -339,11 +370,10 @@ function worked(rounds: readonly Round[]): Chapter {
 
 /** What is still weak. */
 function weak(rounds: readonly Round[]): Chapter {
-  const { update, tries } = roundOf(rounds, LINK.update);
-  const asked = tries.length * HALF;
-  const opened = sumOf(tries, (each) => each.opened);
-  const right = sumOf(tries, ({ named }) => countOf(named, 'ours'));
-  const all = tries.map((each) => rightOf(allOf(each)));
+  const { update, tries } = ends(rounds).newest;
+  const skipped = sumOf(tries, ({ opened }) => HALF - opened);
+  // Right without our site: then "none of those" would be too much to say.
+  const other = sumOf(tries, ({ named }) => countOf(named, 'elsewhere'));
   const every = triesOf(rounds);
   const nameless =
     every.length * HALF +
@@ -355,18 +385,20 @@ function weak(rounds: readonly Round[]): Chapter {
       rounds,
       ({ small: { foundBySearch }, moreSearches }) => foundBySearch + moreSearches.withUs,
     );
+  const named = sumOf(every, ({ namedSearchesWithUs }) => namedSearchesWithUs);
   return {
     heading: 'What still does not work',
     parts: [
-      text(
-        `The chatbot has to open our site first. After update ${String(update)}, it did for ${String(opened)} of ${String(asked)} questions with our name, and got ${String(right)} right. The other ${times(asked - opened)}, it got none.`,
-      ),
+      ...(skipped === 0
+        ? []
+        : [
+            text(
+              `The chatbot has to open our site first. After update ${String(update)}, it skipped that ${times(skipped)}${other === 0 ? ', and got none of those right' : ''}.`,
+            ),
+          ]),
       { kind: 'kinds' },
       text(
-        `Luck is still big. On the same site, the two tries after update ${String(update)} got ${series(all.map(said))} of ${String(2 * HALF)} right.`,
-      ),
-      text(
-        `Without our name, a search almost never finds us. In ${String(nameless)} tries, our site came up ${times(found)}.`,
+        `Without our address, a search almost never finds us: ${times(found)} in ${String(nameless)} tries. With it, a search showed us ${times(named)} in ${String(every.length * HALF)}, so the chatbot mostly opened the address itself.`,
       ),
     ],
   };
@@ -374,31 +406,38 @@ function weak(rounds: readonly Round[]): Chapter {
 
 /** How the test was made, and its limits, each once. */
 function tested(rounds: readonly Round[]): Chapter {
-  const { newest } = ends(rounds);
-  const every = triesOf(rounds);
-  const unnamed = every.flatMap((each) => each.unnamed);
-  const before = triesOf(rounds.filter(({ update }) => update < LINK.update));
-  const wrong = sumOf(before, (each) => allOf(each).filter(isFalse).length);
-  const closings = sumOf(every, ({ falseClosings }) => falseClosings);
-  const days = [...new Map(rounds.map(({ day, closedSchools }) => [day, closedSchools]))];
-  const { oneDay } = FOUND;
+  const { first, newest } = ends(rounds);
+  const since = triesOf(rounds.filter(({ update }) => update >= LINK.update));
+  const wrong = sumOf(since, (each) => allOf(each).filter(isFalse).length);
+  const closings = sumOf(since, ({ falseClosings }) => falseClosings);
+  const [fewest, most] = [
+    Math.min(...newest.tries.map(({ between }) => between[0])),
+    Math.max(...newest.tries.map(({ between }) => between[1])),
+  ];
   return {
     heading: 'How we tested',
     parts: [
       {
         kind: 'notes',
         lines: [
-          'For each question, the chatbot could search or open a page three times at most. A second chatbot checked its answers against our pages.',
-          `Right means true on that day. For most schools, that was “no closing posted”. Our map had ${series(days.map(([day, count], at) => `${orNone(count)}${at === 0 ? plural(count, ' closing', ' closings') : ''} on ${dayOf(day)}`))}.`,
-          `Without our name, ${said(rightOf(unnamed))} answers were right, but in ${said(countOf(unnamed, 'told'))} the chat knew our name from another question.`,
-          `Some answers were close calls. Called the other way, the last ${newest.tries.length > 1 ? `${said(newest.tries.length)} tries` : 'try'} could get from ${said(Math.min(...newest.tries.map(({ between }) => between[0])))} to ${said(Math.max(...newest.tries.map(({ between }) => between[1])))} of ${String(2 * HALF)} right.`,
-          `The rounds before update ${String(LINK.update)} had ${said(wrong)} wrong answers. ${closings === 0 ? 'None' : `${capital(said(closings))} ${plural(closings, 'answer', 'answers')} in all rounds`} had a school closed or open when it was not.`,
-          `In a smaller test, ${said(SMALL_TEST.named)} questions had our name. It got ${orNone(ends(rounds).first.small.named)} right before, then ${series(rounds.slice(1).map(({ small: { named } }) => said(named)))}.`,
-          `The first ${said(oneDay.updates)} updates went online within ${said(oneDay.hours)} hours, so a search had little time to read them.`,
+          'For each question, the chatbot could search or open a page up to three times. A second chatbot checked its answers against our pages.',
+          `Right means true on that day: mostly “no closing posted”, even on winter break. The one real closing, on ${dayOf(first.day)}, it missed.`,
+          `With a stricter or kinder judge, the last ${newest.tries.length > 1 ? `${said(newest.tries.length)} tries` : 'try'} could have had ${said(fewest)} to ${said(most)} right.`,
+          `The ${said(WRONG.all)} wrong answers${wrong === 0 ? '' : ` before update ${String(LINK.update)}`} were about websites, not closings: ${said(WRONG.notShown)} said we don’t show a school that we do.${wrong === 0 ? '' : ` Since then there ${plural(wrong, 'was', 'were')} ${said(wrong)} more.${closings === 0 ? '' : ` ${wrong === 1 ? 'It' : `${capital(said(closings))} of these`} had a school closed or open when it was not.`}`}`,
+          `In a smaller test of ${said(SMALL_TEST.named)} questions, it got ${orNone(first.small.named)} right at first, then ${series(rounds.slice(1).map(({ small: { named } }) => said(named)))}.`,
         ],
       },
     ],
   };
+}
+
+/**
+ * Under every answer, folded with them: how those to the questions without our address were right,
+ * which the signs there call "some other way".
+ */
+function told(rounds: readonly Round[]): string {
+  const unnamed = triesOf(rounds).flatMap((each) => each.unnamed);
+  return `Without our address, ${said(rightOf(unnamed))} of ${String(unnamed.length)} answers were right. In ${said(countOf(unnamed, 'told'))} of those, the chatbot knew the address from another question.`;
 }
 
 /** The report's parts, in order: `aiSearchCopy.tips` stand before the last. */
@@ -431,8 +470,24 @@ function tally(marks: readonly Mark[]): string {
     `${String(countOf(marks, 'ours'))} right from our site`,
     ...(other === 0 ? [] : [`${String(other)} right some other way`]),
     `${String(marks.filter(isFalse).length)} wrong`,
-    `${String(countOf(marks, 'nothing'))} with no right answer`,
+    `${String(countOf(marks, 'nothing'))} neither right nor wrong`,
   ].join(', ');
+}
+
+/**
+ * Under the title of the questions: what a column is, which update has more than one, and how many
+ * questions never got a right answer.
+ */
+function kindsLead(rounds: readonly Round[]): string {
+  const again = rounds
+    .filter(({ tries }) => tries.length > 1)
+    .map(({ update, tries }) => `, asked ${times(tries.length)} after update ${String(update)}`)
+    .join('');
+  const tries = triesOf(rounds);
+  const never = QUESTION_KINDS.filter((_, at) =>
+    tries.every(({ named }) => !isRight(named[at] ?? 'nothing')),
+  ).length;
+  return `The ${String(HALF)} questions with our address${again}.${never === 0 ? '' : ` ${capital(said(never))} never got a right answer.`}`;
 }
 
 const wordCount = (line: string): number => line.split(/\s+/u).filter((word) => word !== '').length;
@@ -445,7 +500,7 @@ const front = Object.freeze({
   },
   now: {
     title: `Our front page after update ${String(FRONT_PAGE.now.readInUpdate)}.`,
-    lead: `Some of its ${format.number(FRONT_PAGE.now.words)} words. The newest are marked.`,
+    lead: `Some of its ${format.number(FRONT_PAGE.now.words)} words.`,
   },
 });
 
@@ -456,7 +511,6 @@ const front = Object.freeze({
 function frontNow(): {
   heading: string;
   answer: string;
-  every: string;
   link: string;
   rest: string;
 } {
@@ -486,6 +540,8 @@ export const aiSearchFormat = /* @__PURE__ */ Object.freeze({
   small,
   roundsTitle,
   roundsLead: ROUNDS_LEAD,
+  kindsLead,
+  told,
   chapters,
   sign,
   tally,
