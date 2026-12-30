@@ -3283,7 +3283,25 @@ outlooks: where it overflows they say it with no `often`, then with no `feels` e
 is left out. `serve.possible_outlooks` counts these days without the two. The list of all that could ever be
 named is then longer than the table (15,429 with the model of Dec 30, 2026, against 7,809 without these
 mornings), so that last step no longer proves by itself that every table fits. One evening names far
-fewer, and one over 9,000 would leave the private schools out of the file, never a district.
+fewer (2,298 at most below), and one over 9,000 would leave the private schools out of the file, never a district.
+
+### What it moves (four evenings, run on Dec 30, 2026)
+
+The whole pass over all 18,227 districts, with the rule off and on. Real were how cold each district was
+forecast to feel (the history's codes, in steps of 10 degrees) and where a cold weather advisory or a cold
+warning was out; made up were the degree inside each step and where it snows. No closing was read.
+
+| School morning | Move, 8 PM, no advisory yet | Move, 9:30 PM, advisories out | At 10% or more | At 30% or more | The highest |
+|---|---|---|---|---|---|
+| Jan 21, 2025 | 6,339 | 6,675 | 3,084 | 1,771 | 62% |
+| Jan 30, 2019 (most of the cold under a warning) | 845 | 870 | 699 | 114 | 61% |
+| Jan 20, 2026 | 2,743 | 2,853 | 885 | 449 | 61% |
+| Jan 30, 2024, in a mild week | 18 | 18 | 0 | 0 | 4% |
+
+No chance of a day without school is lower with the rule on, for a district or a private school. The chance
+of a late start goes down where the other goes up, by at most 4 points: it stays the same share of the days
+with school. With the rule off every file and every frozen day are those of the code before it, byte for
+byte. The file of Jan 21, 2025 is 10.2 MB, against 9.2 MB with the rule off, and names 2,298 outlooks at most.
 
 ### What is kept to judge it, and what never learns from it
 
@@ -7352,10 +7370,12 @@ frozen this pass`) while the pass publishes as before. It is never a reason for 
   (`cm`, Dec 30, 2026) was ruled in on purpose, so that this rule can be judged after its first winter.
   The day this command builds now has such a morning at every district as well, each run with its own
   feel, count, start, advisory and mornings before, all drawn apart, which no real day has: 1,181,380 xz
-  (129,340 left, 9.9%), against 796,248 without the field. If the morning freezes read newer
+  (129,340 left, 9.9%), against 796,248 without the field. With 70% of the districts in a class it is
+  953,268, with 37% 698,352, with none 347,352. If the morning freezes read newer
   forecast runs (today every pass from 9 PM on reads the one 9 PM run), the worst day grows:
   `--runs 2` (a 09:00Z run read from 05:00Z, half the storm districts' snow moved) 1,172,592,
-  and `--runs 3` (a third run at the 06:30 freezes) 1,342,944, over the budget (exit 4).
+  and `--runs 3` (a third run at the 06:30 freezes) 1,342,944, over the budget (exit 4). With `cm`
+  `--runs 2` is over it too: 1,339,824.
   Compressing the largest takes about 12 s in the evidence step, as at preset 6. The folder
   holds a day raw until both databases have it, so a few days of it. The recorder takes at
   most 1.60 s on a pass that freezes a whole zone on the day with every district in a class
