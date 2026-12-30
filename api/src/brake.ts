@@ -1,5 +1,5 @@
 /**
- * The brakes of the two doors anybody can ask at without a key, /mcp (mcp.ts) and /ask (page.ts):
+ * The brakes of the two doors anybody can ask at without a key, /mcp (mcp.ts) and /ask (ask-page.ts):
  * so many questions a minute and a day for one network, and so many a day for all. The counts are in
  * this running copy of the Worker alone, as those of open/slow.ts: a question never writes to the
  * database, and so no count is shared by all copies.

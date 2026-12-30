@@ -276,7 +276,7 @@ test.describe('the open site', () => {
       expect((await row.locator('span span').first().boundingBox())?.width).toBeLessThanOrEqual(1);
       await fits();
       // The state's districts, folded away; the keyboard opens them as a tap does.
-      const all = page.locator('.all > details');
+      const all = page.locator('.all > details', { hasText: pagesCopy.districts });
       const said = all.locator('a');
       await expect(said).toBeHidden();
       const fold = all.locator('summary', { hasText: pagesCopy.districts });
@@ -356,9 +356,13 @@ test.describe('the open site', () => {
     const list = await request.get(`${site}/schools/ks/names/sh.txt`);
     expect(list.status()).toBe(200);
     expect(list.headers()['content-type']).toMatch(/^text\/plain/u);
-    expect(await list.text()).toContain(
-      `Shawnee Mission East High | Prairie Village | 9–12 | Public | https://snowlightmap.com${EAST}\n`,
-    );
+    const line = (await list.text())
+      .split('\n')
+      .find((each) => each.startsWith('Shawnee Mission East'));
+    const school = `Shawnee Mission East High | Prairie Village | 9–12 | Public | https://snowlightmap.com${EAST}`;
+    // What it has posted is on its own line, until that day is over there.
+    expect(line).toMatch(/East High.*\/(?: \| Closed [^|]+)?$/u);
+    expect(line?.slice(0, school.length)).toBe(school);
   });
 
   test('the menu leads to /about/, which says what the site is with no script and fits a small phone', async ({

@@ -4,8 +4,8 @@
  * show that it does not fit.
  */
 import { STATES } from '../../src/search/states.ts';
+import { answerFormat } from '../../src/copy-answer.ts';
 import type { AnswerDay, AnswerInput, NamedUnit } from '../../src/copy-answer.ts';
-import { frontAnswer, type BuiltAnswer } from '../../src/pages/answer.ts';
 
 /** The states on the map, those with the longest names first. */
 const LONGEST = STATES.filter(([code]) => code !== 'AK' && code !== 'HI')
@@ -89,8 +89,12 @@ export function longestAnswers(): readonly (readonly [name: string, markup: stri
       },
     ],
   ];
-  return inputs.map(([name, input]) => [
-    name,
-    frontAnswer({ facts: { v: 1 } as unknown as BuiltAnswer['facts'], input }, AT),
-  ]);
+  return inputs.map(([name, input]) => {
+    const words = answerFormat
+      .answer(input)
+      .map((piece) =>
+        typeof piece === 'string' ? piece : `<a href="${piece.href}">${piece.text}</a>`,
+      );
+    return [name, `<p data-at=2026-12-30T17:55Z>${words.join('')}</p>`];
+  });
 }

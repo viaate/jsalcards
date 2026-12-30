@@ -1008,7 +1008,7 @@ function stateLines({ name, posted, highest }: StateEntry): string {
  * name, near the top. On a state's page, its lists by name too.
  */
 function askLine(address: string, one: string, at: string): string {
-  return `<p><a href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)}</p>`;
+  return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)}</p>`;
 }
 function nameFold({ code }: StateEntry, keys: readonly string[]): string {
   const links = keys.map((key) => link(namesPath(code, key), key.toUpperCase())).join(' ');
@@ -1256,6 +1256,7 @@ details details{margin-left:16px}
 .early{color:#fff}
 .abc{margin:0;padding:0 0 12px 16px}
 .abc a{display:inline-block;min-width:44px;padding:10px 0}
+.ask{display:inline-block;padding:10px 0}
 .day{margin-top:24px}
 .all{margin-top:32px}
 .rows a,summary{-webkit-tap-highlight-color:#ffffff1f}

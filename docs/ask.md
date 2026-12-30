@@ -36,7 +36,7 @@ A small, fast AI model opens one page, runs no script and answers from the first
 - When the lists can't be read it is a 503 that says so, says nothing of any school and has the address of the list of
   schools. So does the door when the Worker is gone.
 
-A question that is only cached somewhere, or an AI tool that opens no address it made up itself, never gets here: for
+Some AI tools open no address they put together themselves, only links they have seen. For
 those the front page, the states' pages and the name lists lead on by links (docs/school-pages.md).
 
 ## What a name can be
