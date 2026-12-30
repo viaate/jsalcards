@@ -61,16 +61,11 @@ const SOURCE = String.raw`
   var HOME = __HOME__;
   var KEY = 'sl-map';
   try {
-    var query = new URLSearchParams(location.search);
-    if (query.get('map') === '1') {
+    var address = new URL(location.href);
+    if (address.searchParams.get('map') === '1') {
       localStorage.setItem(KEY, '1');
-      query.delete('map');
-      var rest = query.toString();
-      history.replaceState(
-        history.state,
-        '',
-        location.pathname + (rest === '' ? '' : '?' + rest) + location.hash,
-      );
+      address.searchParams.delete('map');
+      history.replaceState(history.state, '', address);
       return;
     }
     if (script.getAttribute('data-get-redirect') !== 'on') return;

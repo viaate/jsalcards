@@ -354,13 +354,14 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   counts as no change of a page (`changes.ts`), so no lastmod moved for it.
 - **One canonical address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
   `index.html`, a static host's one file for them all, so as served it names no canonical address: a
-  script in its head adds the front page's where the address is the front page's own. A school's
+  script in its head adds the front page's where the address is the front page's own, or the front page
+  at a view of the map (`?at=`) or a ZIP code (`?zip=`). A school's
   link so never says it is the front page, to a reader with scripts or without. (Google's advice for
   a page that cannot name the right one in its HTML: leave it out and set it by script, never set one
   and change it; developers.google.com/search/docs, "Understand the JavaScript SEO basics".)
   Once the app's services start, the page has exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
   made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
-  shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
+  shown (at a school's or a district's own address, `…/?privacy`, it stays that page's own), and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
   the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
   schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
   finds at each kind of address of a finished build: title, canonical address and links.

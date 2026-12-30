@@ -46,12 +46,29 @@ describe('a page’s address', () => {
 
   it('is read alike by the page’s first scripts and the service worker, which cannot import it', () => {
     const html = readFileSync(path.resolve(import.meta.dirname, '../../../index.html'), 'utf8');
-    // The mode kept on the device is for the bare address, never a page: told by the id's digits.
-    const bare = /!(\/\\d\{6\}\/)\.test\(location\.pathname\)/u.exec(html)?.[1];
-    if (bare === undefined) throw new Error('index.html does not know a page’s address');
-    const digits = new RegExp(bare.slice(1, -1), 'u');
-    for (const each of [SCHOOL, PRIVATE, DISTRICT]) expect(digits.test(each), each).toBe(true);
-    for (const each of ['/', '/snow-map/', '/index.html']) expect(digits.test(each)).toBe(false);
+    // The mode kept on the device is for the bare address, never a page. (An address has no space, so
+    // the text of the script's own test is read up to its end.)
+    const tests = [...html.matchAll(/!\/(\S+?)\/\.test\(location\)/gu)].map(
+      ([, source]) => new RegExp(source ?? '', 'u'),
+    );
+    expect(tests).toHaveLength(2);
+    const [front, bare] = tests;
+    const at = (address: string): string => `https://snow.test${address}`;
+    for (const each of [
+      SCHOOL,
+      PRIVATE,
+      DISTRICT,
+      '/?school=201164001574',
+      '/?at=1,2,3&district=2',
+    ])
+      expect([front?.test(at(each)), bare?.test(at(each))], each).toEqual([true, true]);
+    for (const each of ['/', '/snow-map/', '/index.html'])
+      expect([front?.test(at(each)), bare?.test(at(each))], each).toEqual([false, false]);
+    // The front page's canonical address is a view's and a ZIP code's too, and no page's over the map.
+    for (const each of ['/?at=38.123456,-94.654321,12', '/?zip=66208', '/?mode=flights', '/?near'])
+      expect(front?.test(at(each)), each).toBe(false);
+    for (const each of ['/?privacy', '/?terms', '/?how', '/?zip=66208&how'])
+      expect(front?.test(at(each)), each).toBe(true);
     for (const each of [SCHOOL, PRIVATE, DISTRICT, ...OTHERS]) {
       const place = pagePlace(each);
       expect(searchOf({ pathname: each, search: '' }), each).toBe(

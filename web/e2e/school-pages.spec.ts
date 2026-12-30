@@ -1060,7 +1060,15 @@ test.describe('the open site', () => {
       ]);
       await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     }
-    await page.goto(`${site}/?zip=66208`);
+    // A view of the map and a ZIP code's are the front page's, from the first moment on.
+    for (const view of ['/?at=38.991234,-94.631234,13', '/?zip=66208']) {
+      await page.goto(`${site}${view}`, { waitUntil: 'commit' });
+      const main = page.locator('link[rel="canonical"]');
+      await expect(main).toHaveAttribute('href', 'https://snowlightmap.com/');
+      await expect(page.locator('.map.is-live')).toBeVisible({ timeout: 60_000 });
+      await expect(main).toHaveAttribute('href', 'https://snowlightmap.com/');
+      expect(new URL(page.url()).search).toMatch(/^\?(?:at|zip)=/u);
+    }
     await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('66208');
     await page.evaluate(
       ([key, school]) => {
@@ -1135,6 +1143,13 @@ test.describe('the open site', () => {
     });
     const page = await context.newPage();
     for (const address of [
+    // A page of the site's own opened over a school's is a part of it, and the school's page still.
+    await page.goto(`${site}${EAST}?privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${EAST}`,
+    );
       EAST,
       STAR,
       '/schools/ks/',

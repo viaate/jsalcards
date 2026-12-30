@@ -6,20 +6,23 @@
  * place (src/pages/takeover.ts): while a panel is open, the canonical address is its page's, and so
  * is the address bar's (state/url-store.ts `named`, which hears it from here: PANEL_PAGE). A link
  * by id (?school=, ?district=) names no canonical address until its panel has named its page, so it
- * never says it is the front page. Anything else on the map names the front page. The privacy
- * policy, the terms and How Snowlight guesses (?privacy, ?terms, ?how) are pages of the front
- * page's own, and each names itself.
+ * never says it is the front page. Anything else on the map, a view of it (?at=) and a ZIP code's
+ * (?zip=) too, names the front page. The privacy policy, the terms and How Snowlight guesses
+ * (?privacy, ?terms, ?how) are pages of the front page's own, and each names itself; opened over a
+ * school's or a district's own page, at an address that is served as that page, they are a part of
+ * it, and the page goes on naming itself.
  *
- * index.html serves all of the map's own addresses with the same HTML. It names the front page
- * (data-front), and takes that out again at once where the address has a query, since a school's
- * link is not the front page; this module then keeps the one it finds, or adds the one there is. A
- * school's or a district's page is served with its own, which this keeps up as panels open and
- * close. Started with the app's services (app/boot.ts), beside app/legal.ts, so the page's first
- * script carries none of it. Any other page served with a canonical address of its own (the
- * waitlist) keeps it, and this adds nothing.
+ * index.html serves all of the map's own addresses with the same HTML, which names none as served.
+ * Its script adds the front page's (data-front) where the address is one of the front page's; this
+ * module then keeps the one it finds, or adds the one there is. A school's or a district's page is
+ * served with its own, which this keeps up as panels open and close. Started with the app's
+ * services (app/boot.ts), beside app/legal.ts, so the page's first script carries none of it. Any
+ * other page served with a canonical address of its own (the waitlist) keeps it, and this adds
+ * nothing.
  */
 import type { LegalPageName } from '../copy-legal';
 import { SITE } from '../pages/slug';
+import { pagePlace } from '../state/page-path';
 
 /** A school's or a district's page the map has taken over (pages/takeover.ts), as it was served. */
 export interface ServedPage {
@@ -62,7 +65,7 @@ let placed = false;
 
 /** The canonical path of what the page shows, or null while that is not known. */
 function canonicalPath(): string | null {
-  if (legal !== null) return `/?${legal}`;
+  if (legal !== null && pagePlace(location.pathname) === null) return `/?${legal}`;
   const panel = panels.at(-1);
   if (panel !== undefined) return panel.path;
   if (atServed()) return location.pathname;

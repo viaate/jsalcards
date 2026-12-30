@@ -79,6 +79,18 @@ describe('the page’s canonical address', () => {
   });
 
   it('takes over the front page’s own, which index.html adds', () => {
+  it('stays a school’s or a district’s own page while one is shown at that page’s address', () => {
+    stops.push(startPageLink(), panelPageShown(DISTRICT));
+    history.replaceState(null, '', `${DISTRICT}?privacy`);
+    const stop = startLegal(null);
+    expect(canonical()).toBe(`https://snowlightmap.com${DISTRICT}`);
+    stop();
+    // At a link by id, which is served as no page of its own, it is the full-screen page's.
+    history.replaceState(null, '', '/?district=2011640&terms');
+    stops.push(startLegal(null));
+    expect(canonical()).toBe('https://snowlightmap.com/?terms');
+  });
+
     const served = document.createElement('link');
     served.rel = 'canonical';
     served.href = 'https://snowlightmap.com/';
