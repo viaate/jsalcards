@@ -81,7 +81,7 @@ past records lean toward big storm days, so a score on them would not be a fair 
 
 - [LIVE] founder: I am the founder building Snowlight, and I post what I build here.
 - [LIVE] reader: The live closings reader runs 24/7, checking school closing lists every 5 minutes from 4 to 9 AM and 6 to 11 PM local time and during winter weather alerts, and every 30 minutes otherwise. | terms: closings reader, reader, closing lists
-- [LIVE] directory: Snowlight's school directory holds 118,211 US K-12 schools in 18,227 districts, public and private. | terms: directory, school directory
+- [LIVE] directory: Snowlight's school directory holds 118,364 US K-12 schools in 18,227 districts, public and private. | terms: directory, school directory
 - [LIVE] map: The map is open to everyone at snowlightmap.com, with no waitlist and no code: one near-black map of the US with every school on it, public and private. | terms: the map, map, the site, the app, website
 - [LIVE] search: On the map you can search by school, city or ZIP code. | terms: search, zip code, zip codes
 - [LIVE] chances: Every school day the model works out a chance of no school and a chance of a delayed start, today and tomorrow, for every public school district and every private school in the lower 48 states, and the map shows them to everyone. | terms: chance, chances, snow day chances, odds, prediction, predictions, delayed start

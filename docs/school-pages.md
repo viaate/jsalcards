@@ -208,16 +208,27 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   something is posted for it. A district counts once, a school outside one on its own. Every day has
   its date beside "today" or "tomorrow", since the sentences are quoted one at a time.
 - **It says what Snowlight has found, never what is so.** The closings file does not say which lists
-  could not be read, so no sentence says that no school is closed: "Snowlight has found no closing,
-  delay or remote day so far for ...". It ends with what that leaves out: school holidays, closings
-  on no list Snowlight reads, and Alaska and Hawaii.
-- **It is said of each school, named or not.** Small AI models open this page alone and stop there. Asked
-  about one school, they read "in any state on the map" and said that the site does not have the
-  school. So with nothing posted the page says that this is the answer for each school and district,
-  with the number of schools (the closings file's directory stamp), and in a storm that each school
-  of every other state has the same answer. Try a change of these words on such
-  models before it goes live, on three readers for each wording: one reader's count of right answers
-  moves by four or five of ten from round to round.
+  could not be read, so no sentence says that no school is closed: "No school or district on the map
+  shows a closing, delay or remote day so far for ...". It ends with what that leaves out: school
+  holidays, closings on no list Snowlight reads, and Alaska and Hawaii.
+- **It is said of each school, named or not.** Small AI models open this page alone and stop there.
+  Asked about one school, they read "in any state on the map" and said that the site does not have
+  the school. So with nothing posted the page says that this is the answer for each of the schools on
+  the map (their number is in the closings file's directory stamp), and in a storm that it is the same for each
+  school of every other state. The bare warning that closings can be missing made them say "I can't
+  tell"; after the answer to "Is a school closed or open?" it does so less often. It also names the
+  48 states, since such a model asked about one state said "the page does not mention it". With
+  made-up pages of a break and of a storm, the first wording got 11 of 26 questions right, and its
+  first repair 24. Counted more strictly, with new questions on the page of the break and three
+  readers for each wording, the repair before this one got 16 of 30 and this one 14, which is level.
+  The right fact stood in 27 answers of the one and in all 30 of this one; what costs the rest is "I
+  can't confirm it for this school" beside the right fact. None was false. One reader's count moves
+  by four or five of ten from round to round, so take three. Try a change of these words on such
+  models before it goes live. What such a reader needs beyond this is
+  an address that answers for one school by name: it stands right after the answer (`.plain-words`).
+  Asked eight new questions each, two small models that may open links opened the right one for every
+  question and got 15 of 16 right. The address is given with its end open ("...?q= with its name and
+  state at the end") and one that works; a pattern in capitals was copied as it stood.
 - **A chance is said with its day**, for the days not under way in the east (7:30 AM there): after
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.
@@ -282,7 +293,7 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   letter either way, so a file whose key has a letter is written a second time with it small
   (`a1234.txt`): 253 files, 5.1 MB. A school's own page has one address alone, as its id is written.
 - **Words on the front page for a reader that runs no script** (`index.html` `.plain-words`, from
-  `src/copy-front-links.ts`): right after the answer, "Ask about one school" with the address that
+  `src/copy-front-links.ts`): right after the answer, how to check one school: the address that
   takes its name and one that works (docs/ask.md); how often the site looks, where and what
   a chance is made from, with a link to that part of `/about/` (the menu's `/?how` is the front page
   again without a script). The lists by name and by id are named in `/llms.txt` and linked from

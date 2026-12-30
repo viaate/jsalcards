@@ -180,7 +180,7 @@ describe('a state’s page, which lists districts', () => {
     expect(at).toBeGreaterThan(html.indexOf('<h1>'));
     expect(at).toBeLessThan(html.indexOf('<details>'));
     expect(words(html)).toContain(
-      `Ask about one school in Kansas. Put its name in this address: ${ASK}?q=NAME+CITY&state=ks. Or open the list with the first two letters of its name.`,
+      `Ask about one school in Kansas. Put its name at the end of this address: ${ASK}?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name.`,
     );
     expect(html).toContain(`href="${ASK}?state=ks" rel=nofollow`);
   });

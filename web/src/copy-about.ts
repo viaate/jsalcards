@@ -61,12 +61,12 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
       'On the live map, type your school, city or ZIP code. Or pick your state from the list.',
       'Schools in Alaska and Hawaii are not on the map yet.',
     ],
-    ask: `Or ask for one school’s answer in plain words, with its name, city and state in the address ${ASK}?q=NAME+CITY+STATE. For example:`,
+    ask: `Or ask for one school’s answer in plain words: open ${ASK}?q= with its name, city and state at the end, and a plus sign for each space. For example:`,
   },
   accounts: { heading: 'Our accounts' },
 });
 
-/** How many schools the map has, and where: "The map has 118,211 public and private schools in ...". */
+/** How many schools the map has, and where: "The map has 118,364 public and private schools in ...". */
 function schools(count: number, states: number): string {
   const where =
     states === 49

@@ -144,7 +144,7 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     const [ask] = words?.querySelectorAll('p') ?? [];
     const text = (ask?.textContent ?? '').replace(/\s+/gu, ' ').trim();
     expect(text).toContain(
-      'Ask about one school, district or ZIP code: open https://api.snowlightmap.com/ask?q=NAME+',
+      'To check one school, district, town or ZIP code, open https://api.snowlightmap.com/ask?q= with its name and state at the end',
     );
     const example = 'https://api.snowlightmap.com/ask?q=Hollywood+Senior+High+Los+Angeles+CA';
     expect(text.endsWith(example)).toBe(true);

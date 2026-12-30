@@ -1596,7 +1596,7 @@ CLAIMS = {
     "days": r"2,388|1,547|\b732\b",
     "bus stop": r"bus stop",
     "share": r"story or|post picture|screenshot",
-    "one map": r"one map|every school in the us\b|118,211",
+    "one map": r"one map|every school in the us\b|118,364",
     "minutes": r"within minutes",
     "private": r"private school",
     "tested": r"one winter at a time|peek at|never saw|couldn't cheat",
@@ -2430,11 +2430,11 @@ def test_the_backtest_and_the_superstitions_come_once() -> None:
 
 
 def test_launch_day_says_the_stake_and_the_one_map() -> None:
-    """LR-X3 O4: launch day opens on the reader's question, and "118,211 schools. One map."
+    """LR-X3 O4: launch day opens on the reader's question, and "118,364 schools. One map."
     is one of its first posts."""
     live = [item for item in _hooks() if item.when == "live"]
     assert "Is there school tomorrow? Find your school" in live[0].text
-    assert any("118,211 schools. One map." in item.text for item in live[1:4])
+    assert any("118,364 schools. One map." in item.text for item in live[1:4])
 
 
 # -- LR-X5: no fine print, the hard noes stay ---------------------------------------------------

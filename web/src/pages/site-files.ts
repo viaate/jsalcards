@@ -457,7 +457,7 @@ export function llmsText(schools: number, states: number): string {
     '',
     '## Ask about one school',
     '',
-    `Fetch ${ASK}?q=NAME+CITY+STATE with the name as people say it. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${askAddress(ASK_EXAMPLE)}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
+    `Fetch ${ASK}?q= with the name, city and state at the end, as people say them, and a plus sign for each space. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${askAddress(ASK_EXAMPLE)}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
     '',
     '## How to read a page',
     '',

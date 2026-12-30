@@ -32,7 +32,8 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
   description: `Ask Snowlight which schools are closed, from your own program. ${format.number(calls)} calls a month are free.`,
   intro: `Ask Snowlight which schools are closed, from your own program. ${format.number(calls)} calls a month are free.`,
   /** docs/ask.md: /ask, which has no key. */
-  noKey: 'To ask about one school by its name, no key is needed.',
+  noKey:
+    'To ask about one school by its name, no key is needed. Give your program a name of its own (a User-Agent): Python’s own one is turned away.',
   noKeyAt: `Example: ${askAddress('Hollywood Senior High')}&state=ca&format=json`,
   copy: 'Copy',
 

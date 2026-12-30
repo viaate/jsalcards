@@ -59,7 +59,7 @@ const parse = (text: string): Document => new DOMParser().parseFromString(text, 
 /** Every line a visitor reads on the page: its paragraphs, a small build's count of schools too. */
 const lines = [
   aboutCopy.what,
-  aboutFormat.schools(118_211, 49),
+  aboutFormat.schools(118_364, 49),
   ...aboutCopy.closings.lines,
   ...aboutCopy.chance.lines,
   ...aboutCopy.find.lines,
@@ -129,8 +129,8 @@ describe('the page /about/ (src/pages/about.ts)', () => {
     for (const line of lines.filter((line) => !line.startsWith('The map has'))) {
       expect(paragraphs).toContain(line);
     }
-    expect(aboutFormat.schools(118_211, 49)).toBe(
-      'The map has 118,211 public and private schools in the 48 connected states and Washington, DC. Each school also gets a chance of a snow day.',
+    expect(aboutFormat.schools(118_364, 49)).toBe(
+      'The map has 118,364 public and private schools in the 48 connected states and Washington, DC. Each school also gets a chance of a snow day.',
     );
     // No script, and no breadcrumb: it is under the front page alone.
     expect(doc.querySelectorAll('script:not([type="application/ld+json"])')).toHaveLength(0);

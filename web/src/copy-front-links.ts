@@ -31,7 +31,7 @@ export const frontLinksCopy = Object.freeze({
    * facts as /about/ and /llms.txt (pages/site-files.ts), and no digit in them: nothing in the page
    * before the live files load may look like data (e2e/shell.spec.ts).
    */
-  ask: `Ask about one school, district or ZIP code: open ${ASK}?q=NAME+CITY+STATE. It says what is posted there and the chance of a snow day.`,
+  ask: `To check one school, district, town or ZIP code, open ${ASK}?q= with its name and state at the end, and a plus sign for each space. It says what is posted there and the chance of a snow day.`,
   askOne: `Example: ${/* @__PURE__ */ askAddress(ASK_EXAMPLE)}`,
   covers:
     'Snowlight covers public and private schools and checks most sites every five minutes in the morning and the evening. Closings come from the websites of news stations, school systems and states. The chance comes from weather alerts, the forecast and past winters:',

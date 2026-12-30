@@ -420,7 +420,7 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
   linesAsOf,
   notFoundTitle,
   /** How it says to ask about one school (docs/ask.md). */
-  notFoundAsk: `By name, with the answer in plain words: ${ASK}?q=NAME+CITY+STATE.`,
+  notFoundAsk: `By name, with the answer in plain words: ${ASK}?q= with its name and state at the end, and a plus sign for each space.`,
   notFoundByName,
   notFoundById,
 });
@@ -434,7 +434,7 @@ export const findCopy = /* @__PURE__ */ deepFreeze({
   heading: 'How to find a school',
   /** At the top of /schools/: a link, and the address with a name in it. */
   askOne: 'Ask about one school',
-  askAt: `Put its name in this address: ${ASK}?q=NAME+CITY+STATE.`,
+  askAt: `Put its name and state at the end of this address: ${ASK}?q= with a plus sign for each space.`,
   pick: 'Pick a state, then a district, to see its schools. Each school has its own page, with its latest status and its chance of no school.',
   address: 'A school’s address ends with an id number, so take it from a list and never guess it.',
   tools:
@@ -588,7 +588,7 @@ function stateAskOne(state: string): string {
 }
 /** After that link: the address with a name in it, and the lists under it. */
 function stateAskAt(code: string): string {
-  return `Put its name in this address: ${ASK}?q=NAME+CITY&state=${code.toLowerCase()}. Or open the list with the first two letters of its name.`;
+  return `Put its name at the end of this address: ${ASK}?state=${code.toLowerCase()}&q= with a plus sign for each space. Or open the list with the first two letters of its name.`;
 }
 
 /** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */

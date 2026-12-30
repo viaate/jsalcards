@@ -265,7 +265,11 @@ describe('what /snow-day-chance/ says', () => {
     for (const at of ['2026-12-29T15:50:00Z', '2027-01-02T17:00:00Z', '2026-12-12T18:00:00Z']) {
       const { html, front } = builtAt(at);
       expect(front).toContain(topOf(html)[0]);
-      expect(front).toContain(LIMITS);
+      // The same limits, said there as the answer to "is it open?".
+      for (const limit of ['school holidays', 'check with your school', 'Alaska and Hawaii']) {
+        expect(LIMITS).toContain(limit);
+        expect(front).toContain(limit);
+      }
     }
     expect(answerCopy.heading).toMatch(/closed/u);
   });
