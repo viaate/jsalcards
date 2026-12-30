@@ -4,6 +4,7 @@ mornings, and the switch.
 
 SYNTHETIC: every place and count here is made up."""
 
+import re
 from collections.abc import Mapping
 from itertools import pairwise
 from typing import Any
@@ -13,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from snowlight.predict import cold_morning as cm
-from snowlight.predict.config import ColdMorningSettings, PredictConfig
+from snowlight.predict.config import PIPELINE_ROOT, ColdMorningSettings, PredictConfig
 
 ONCE = (1.0, 1.0, 1.0)
 
@@ -138,6 +139,26 @@ def test_a_state_put_down_by_hand_keeps_that_share_of_both_numbers() -> None:
     assert served(-15, ONCE, advisory=True, state="il", use=found) == 10
     assert served(-15, ONCE, advisory=False, state="il", use=found) == 3
     assert served(-15, ONCE, advisory=True, state="oh", use=found) == 56
+
+
+def test_the_docs_say_how_to_put_a_state_or_every_state_down_to_1_percent() -> None:
+    docs = (PIPELINE_ROOT.parent / "docs" / "predict.md").read_text(encoding="utf-8")
+    state = re.search(r"`by_hand: \{il: ([\d.]+)\}` puts\s+Illinois down to 1%", docs)
+    every = re.search(r"`strength: ([\d.]+)` puts\s+every state's mornings without one", docs)
+    assert state is not None
+    assert every is not None
+    most = max(line().settings.states.values())
+    found = line(by_hand={"il": float(state[1])})
+    for advisory in (True, False):
+        assert served(-15, ONCE, advisory=advisory, rare=most, state="il", use=found) == 1
+    assert served(-15, ONCE, advisory=True, state="oh", use=found) == 56
+    found = line(strength=float(every[1]))
+    assert served(-15, ONCE, advisory=False, rare=most, use=found) == 1
+    assert served(-15, ONCE, advisory=True, use=found) == 56
+    with pytest.raises(ValidationError):  # the settings refuse 0, as the docs say
+        config(by_hand={"il": 0.0})
+    with pytest.raises(ValidationError):
+        config(strength=0.0)
 
 
 def test_a_state_s_own_number_runs_into_the_next_one_s_over_50_km() -> None:

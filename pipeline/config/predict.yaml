@@ -692,4 +692,4 @@ cold_morning:
   alike: 3                          # "just as cold then": at most so many degrees warmer
   advisory_gap_minutes: 90          # last seen no longer than this before its end: it reached it
   advisory_morning: "05:00"         # called off from this hour of the day on: still that day's
-  by_hand: {}                       # {il: 0.5}: this state keeps half of its number's way
+  by_hand: {}                       # {il: 0.5}: half of its number's way; {il: 0.01}: 1%

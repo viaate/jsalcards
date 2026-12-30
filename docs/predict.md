@@ -3191,8 +3191,11 @@ forecast to feel at 7 AM. It leans on the cold warning rule above (its cap, its 
   5, 4% with none.
 
 A number of the block is a ruling. Down may be done by hand under this winter's watch: `strength` for
-every state, or `by_hand` for one (`{il: 0.5}` keeps half of its number's way). Up only by a new plan.
-Nothing learns them.
+every state's mornings without an advisory, or `by_hand` for all of one state's (`{il: 0.5}` keeps half of
+its number's way). All the way down is 0.01, as the settings refuse a 0: `by_hand: {il: 0.01}` puts
+Illinois down to 1%, with an advisory out and without (the next state's districts near its line keep
+theirs), and `strength: 0.01` puts every state's mornings without one there. Up only by a new plan. Nothing
+learns them.
 
 ### Is a cold weather advisory out?
 
