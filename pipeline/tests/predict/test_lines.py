@@ -26,6 +26,7 @@ from predict.test_publish import MemoryHost
 from snowlight.live import evidence
 from snowlight.predict import anchor_labels, backtest_lines, cli, frozen, lines, record
 from snowlight.predict.anchor import LiveLabels, LiveRow
+from snowlight.predict.cold_morning import NO_MORNINGS
 from snowlight.predict.config import (
     EACH_SCHOOL_SHA256,
     LIVE_SCORE_SHA256,
@@ -2401,6 +2402,7 @@ def test_the_shadow_refreshes_after_the_freeze_so_no_frozen_day_waits_on_it(
         maker=None,
         cold=None,
         bare=None,
+        mornings=NO_MORNINGS,
     )
     run = SimpleNamespace(
         frozen=Path("unused"), es=Refreshing(), anchor=None, config=SimpleNamespace(

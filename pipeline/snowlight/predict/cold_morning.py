@@ -179,7 +179,7 @@ class Morning:
     back: int | None = None
     """How many days back the last such morning with school held was, by the district's own list,
     where that one felt about as cold or colder."""
-    held: int = 0
+    earlier: int = 0
     """The earlier mornings of the spell with school held that lowered it."""
     how: Literal["list", "near"] | None = None
     """How the last of them is known: the district's own list, or its neighbors'."""

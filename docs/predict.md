@@ -3280,7 +3280,26 @@ version or a first read, not the weather.
 
 **Private schools** say what the district next door says. Their days share one table of at most 9,000
 outlooks: where it overflows they say it with no `often`, then with no `feels` either, before anything else
-is left out. `serve.possible_outlooks` counts these days without the two.
+is left out. `serve.possible_outlooks` counts these days without the two. The list of all that could ever be
+named is then longer than the table (15,429 with the model of Dec 30, 2026, against 7,809 without these
+mornings), so that last step no longer proves by itself that every table fits. One evening names far
+fewer, and one over 9,000 would leave the private schools out of the file, never a district.
+
+### What is kept to judge it, and what never learns from it
+
+- **The frozen record** ("The frozen record", `cm`) keeps every such morning from the first pass with the
+  switch on, served by the rule or not, under a cold warning or not. The start is kept as if an advisory
+  were out, so any other strength can be worked out later from the same rows. Where the rule serves the
+  day, the row has no chance before rounding (`pr`, `qr`) and none without the district's own part (`prb`),
+  and `v` is null: every fit and score that reads those leaves the day out, by the rule each already has for
+  a day it cannot read.
+- **The trial** ("The trial on the passes") never sees it. The chance it starts from is the one without the
+  cold, and where the cold gives the greater one the pass shows the plain page's words and no step of C, so
+  the day is no active one. A snow alert's day the cold took over leaves the trial for that pass too.
+- **The boards** score what was served. A very cold morning with no snow alert is a day with no alert
+  there, a cold weather advisory out or not (docs/competitor.md).
+- **Nothing learns from these days this winter**, neither the class levels, nor a district's own part, nor
+  this rule itself.
 
 ### What the site says
 
@@ -6884,7 +6903,8 @@ fits, 1 on an error; with `--size` too it runs after the story and the night, an
 fails both prints both and exits 4. At `c8b85976` the default day is the Budgets' last row
 byte for byte (sha256 `11bcb00d0ac7e0ab9ba8484bced3ef2bad8db625a9e60a941d25e2572e78b472`:
 1,086,888 xz, 1,449,228 stored, 18 D1 rows), built in 35 s and judged in 57 s on a builder's
-machine. The fake snow-seen read of predict-next FORECAST-ERROR P3 draws each district's pair
+machine. Since Dec 30, 2026 every district of it has a very cold morning too (`cold_mornings_worst`,
+`default_rng(31)`), drawn apart for each run. The fake snow-seen read of predict-next FORECAST-ERROR P3 draws each district's pair
 at each morning freeze, by `default_rng(11)` indexes, from the committed table
 `data/predict/drill-snow-seen.json.gz`: 16,726 joint pairs of the snow seen overnight (the 50%
 value and the 90th percentile, in hundredths of an inch, from NOHRSC's public snowfall analysis
@@ -7226,7 +7246,10 @@ frozen this pass`) while the pass publishes as before. It is never a reason for 
   kind; on a class day its level (as published and before rounding) and the district's
   exposure offset; on an extreme cold warning day (`cd`, since Dec 29, 2026) whether it is a true
   first one, the days of its run with school held, whether it follows a closing, the feel it was
-  served with and where it started before that feel; the reasons shown (kind and points); whether it
+  served with and where it started before that feel; on a morning forecast to feel 5 F or colder, a cold
+  warning day too, while `cold_morning` is on (`cm`, since Dec 30, 2026), that feel, how many school
+  mornings a winter get that cold there, where it starts as if a cold weather advisory were out, whether
+  one is, and the mornings before it with school held; the reasons shown (kind and points); whether it
   said school is on; the
   forecast adjustment's read (`none`, `read`, or `kept` from
   the last file; `before` in rows frozen to Dec 21, 2026, while a class day waited for its 9 PM
@@ -7316,7 +7339,11 @@ frozen this pass`) while the pass publishes as before. It is never a reason for 
   refuses, cuts, skips or delays a day for its size. The Nov 2 measure (804 KB xz for every
   district in a class) was made before the rows held `f.bb` and `v.bt`, which make most of the
   growth since; the 70% day is now over 1 MB stored. No new key joins the district day while
-  its worst day is over 950,000 B xz (predict-next FORECAST-ERROR 5(d)). If the morning freezes read newer
+  its worst day is over 950,000 B xz (predict-next FORECAST-ERROR 5(d)). The very cold mornings' field
+  (`cm`, Dec 30, 2026) was ruled in on purpose, so that this rule can be judged after its first winter.
+  The day this command builds now has such a morning at every district as well, each run with its own
+  feel, count, start, advisory and mornings before, all drawn apart, which no real day has: 1,181,380 xz
+  (129,340 left, 9.9%), against 796,248 without the field. If the morning freezes read newer
   forecast runs (today every pass from 9 PM on reads the one 9 PM run), the worst day grows:
   `--runs 2` (a 09:00Z run read from 05:00Z, half the storm districts' snow moved) 1,172,592,
   and `--runs 3` (a third run at the 06:30 freezes) 1,342,944, over the budget (exit 4).

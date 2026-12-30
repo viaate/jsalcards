@@ -101,7 +101,10 @@ moments our side is read at.
 **Live**: the chance our published `predictions/latest.json` gave each district at the issue's
 moment, from the live host's own commit history of that file (the last commit at or before it;
 every file since Oct 27, 2026 is kept there). Whether its day counted an alert class
-(`why.base.kind` is `class`) splits alert from no-alert days.
+(`why.base.kind` is `class`) splits alert from no-alert days. So does a start of its own that names a
+snow alert or stands for a cold warning (`competitor/served.py`); a very cold morning with neither
+(`cold_morning`; docs/predict.md, "A very cold morning with no warning") is a no-alert day, a cold
+weather advisory out or not.
 
 **Live truth**: the live host's day timelines (`live/days/<day>.json`) of the days that are over.
 A district had no school when at least half its eligible schools were shown closed or remote for
@@ -1110,7 +1113,8 @@ the issue, as any C that does not compute. The C file gains a `pass` block with 
 is the pass's own predicate, so a count, key or bound that is not a number fails it). A held
   row's C is still compared with `c_job`; with no step it is no fault. A day that starts at the cold
   start (docs/predict.md, "Where an extreme cold warning day starts") is read the same way: no step
-  is expected there, and one is a fault. The pass's other verdicts
+  is expected there, and one is a fault. A very cold morning with no such warning (`cold_morning`) is no
+  day of C at all, even where it names a snow alert: neither side has a row of it. The pass's other verdicts
   (each state's own clauses, `district_max`) need its serving model, so the job carries them for
   the board and never trusts them for scoring.
 

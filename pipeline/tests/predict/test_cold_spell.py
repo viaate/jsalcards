@@ -108,7 +108,7 @@ def test_a_first_very_cold_morning_starts_by_the_rule() -> None:
     kansas = found[KANSAS]
     assert (percent(kansas), percent(kansas, advisory=True)) == (10, 56)
     assert (kansas.feels, kansas.n, kansas.often, kansas.own) == (-14, 1.0, 1, False)
-    assert (kansas.held, kansas.how, kansas.back, kansas.out) == (0, None, None, None)
+    assert (kansas.earlier, kansas.how, kansas.back, kansas.out) == (0, None, None, None)
     # Missouri has its own number, and says so.
     assert (found[MISSOURI].own, percent(found[MISSOURI], advisory=True)) == (True, 62)
     out = AdvisoryOut(over=False, seen=NOW)
@@ -152,7 +152,7 @@ def test_each_such_morning_with_school_held_lowers_the_next() -> None:
     found = [on(day, week, held=days)[KANSAS] for day in days]
     assert [percent(one, advisory=True) for one in found] == [56, 34, 24, 19, 16]
     assert [percent(one) for one in found] == [10, 7, 5, 5, 4]
-    assert [(one.held, one.back) for one in found] == [(0, None), (1, 1), (2, 1), (3, 1), (4, 1)]
+    assert [(one.earlier, one.back) for one in found] == [(0, None), (1, 1), (2, 1), (3, 1), (4, 1)]
     assert {one.how for one in found[1:]} == {"list"}
     # One nobody knows of lowers nothing and ends nothing, and one that is not that cold is none.
     assert percent(on(THU, week, held=(TUE,))[KANSAS]) == 7
@@ -169,7 +169,7 @@ def test_a_closing_ends_the_spell_and_so_do_five_days() -> None:
     assert on(NEXT_TUE, four, held=(FRI,))[KANSAS].back == 4
     assert percent(on(NEXT_TUE, five, held=(THU,))[KANSAS]) == 10
     # The gap is counted from each cold morning to the next.
-    assert on(NEXT_TUE, week, held=tuple(week))[KANSAS].held == 6
+    assert on(NEXT_TUE, week, held=tuple(week))[KANSAS].earlier == 6
 
 
 def test_a_cold_warning_day_with_school_lowers_it_as_a_warning_day() -> None:
@@ -181,7 +181,7 @@ def test_a_cold_warning_day_with_school_lowers_it_as_a_warning_day() -> None:
     assert (percent(plain, advisory=True), percent(warned, advisory=True)) == (34, 23)
     # Its class is known though its feel never was.
     blind = on(WED, {WED: -14}, held=(TUE,), warned=(TUE,))[KANSAS]
-    assert blind.held == 1
+    assert blind.earlier == 1
     assert blind.back is None  # nobody knows that it was as cold
 
 
@@ -193,7 +193,7 @@ def test_the_word_that_school_was_open_needs_a_morning_as_cold() -> None:
     # Only the last such morning is named.
     assert on(THU, {TUE: -14, WED: 2, THU: -14}, held=(TUE, WED))[KANSAS].back is None
     monday = on(THU, {MON: -14, THU: -14}, held=(MON,))[KANSAS]
-    assert (monday.back, monday.held) == (3, 1)
+    assert (monday.back, monday.earlier) == (3, 1)
 
 
 def test_the_day_before_yesterday_s_unread_lists_leave_the_number() -> None:
@@ -240,8 +240,8 @@ def test_a_neighbor_s_word_lowers_the_number_but_never_says_school_was_open(
         cold_spell, "_near", lambda _p, _l, asked, _held, _closed: {i for i in asked if i == UTAH}
     )
     found = on(WED, {TUE: -14, WED: -14})
-    assert (found[UTAH].held, found[UTAH].how, found[UTAH].back) == (1, "near", None)
-    assert found[KANSAS].held == 0
+    assert (found[UTAH].earlier, found[UTAH].how, found[UTAH].back) == (1, "near", None)
+    assert found[KANSAS].earlier == 0
 
 
 # --- the feels the private state keeps ------------------------------------------------------------

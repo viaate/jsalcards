@@ -50,7 +50,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -76,6 +76,7 @@ from snowlight.predict.alerts_live import LiveEvent, UgcIndex
 from snowlight.predict.anchor import Anchor
 from snowlight.predict.artifact import ModelArtifact
 from snowlight.predict.calendar import is_school_day
+from snowlight.predict.cold_morning import Morning, Out
 from snowlight.predict.cold_start import FIRST
 from snowlight.predict.config import PIPELINE_ROOT, PredictConfig, live_score_sha256
 from snowlight.predict.exposure import Exposure
@@ -2335,12 +2336,14 @@ def frozen_day_world(  # noqa: PLR0913, PLR0915 - the inputs and the steps of on
     (made 00:30Z and 06:30Z, the later read from 05:00Z), and the real recorder
     (:func:`snowlight.predict.frozen.record`) at 30-minute passes from 23:07Z to 17:37Z taking
     every zone's four freezes into ``folder``, with the live switch's shadows and heads at the
-    committed defaults. ``runs`` 2: passes from 05:00Z read a 09:00Z run in which half the
-    storm districts' snow moved; 3: the :37 passes from 11:00Z (the 06:30 freezes) also read
-    an 11:00Z run moved the same way from it. Seeded: ``default_rng(7)`` draws the points, the
-    classes and the forecasts in that order, ``default_rng(23)`` the newer runs. The day is
-    measured as each kind it is kept as: the district day (kind ``frozen``) and the shadow
-    arms' day (kind ``frozen_es``, each-school P6a) the same passes write beside it with
+    committed defaults. Every district's morning is also a very cold one with nothing alike in
+    any two (:func:`cold_mornings_worst`), more than any real day has. ``runs`` 2: passes from
+    05:00Z read a 09:00Z run in which half the storm districts' snow moved; 3: the :37 passes
+    from 11:00Z (the 06:30 freezes) also read an 11:00Z run moved the same way from it. Seeded:
+    ``default_rng(7)`` draws the points, the classes and the forecasts in that order,
+    ``default_rng(23)`` the newer runs, ``default_rng(31)`` the very cold mornings of each run.
+    The day is measured as each kind it is kept as: the district day (kind ``frozen``) and the
+    shadow arms' day (kind ``frozen_es``, each-school P6a) the same passes write beside it with
     :func:`es_worst` moving every arm at each freeze."""
     from snowlight.predict import cli  # noqa: PLC0415 - cli imports this module at its top
 
@@ -2435,6 +2438,8 @@ def frozen_day_world(  # noqa: PLR0913, PLR0915 - the inputs and the steps of on
         if runs >= THREE_RUNS
         else morning
     )
+    icy = np.random.default_rng(31)
+    mornings = [cold_mornings_worst(n, icy) for _ in range(THREE_RUNS)]
     events: list[LiveEvent] = []
     reached: dict[str, npt.NDArray[np.int64]] = {}
     for code, kind in (
@@ -2487,9 +2492,11 @@ def frozen_day_world(  # noqa: PLR0913, PLR0915 - the inputs and the steps of on
     no_zones = np.zeros(0, dtype=np.int64)
     at = datetime(2027, 1, 11, 23, 7, tzinfo=UTC)
     while at <= datetime(2027, 1, 12, 17, 37, tzinfo=UTC):
-        base, read = (early, first) if at < MORNING_RUN else (late, morning)
+        base, read, felt = (
+            (early, first, mornings[0]) if at < MORNING_RUN else (late, morning, mornings[1])
+        )
         if runs >= THREE_RUNS and at >= THIRD_RUN and at.minute == THIRD_RUN_MINUTE:
-            base, read = latest, third
+            base, read, felt = latest, third, mornings[2]
         frozen_record.record(
             frozen_record.PassInputs(
                 made=base.model_copy(update={"generated_at": at}),
@@ -2511,6 +2518,7 @@ def frozen_day_world(  # noqa: PLR0913, PLR0915 - the inputs and the steps of on
                 shadows=shadows,
                 heads=heads,
                 es=es,
+                mornings=felt,
             ),
             folder,
         )
@@ -2537,6 +2545,22 @@ def frozen_day_world(  # noqa: PLR0913, PLR0915 - the inputs and the steps of on
         es_log_loss=es.log_loss,
         es_brier=es.brier,
     )
+
+
+def cold_mornings_worst(n: int, draw: np.random.Generator) -> dict[tuple[int, int], Morning]:
+    """A very cold morning at every district of the frozen day's file, as wild as its fields can be:
+    each its own feel, count, start, advisory, mornings before and how they are known."""
+    outs: tuple[Out | None, ...] = (None, "advisory", "over")
+    hows: tuple[Literal["list", "near"], ...] = ("list", "near")
+    found = {}
+    for i in range(n):
+        feels, out, earlier, how = (int(x) for x in draw.integers((-50, 0, 0, 0), (6, 3, 6, 2)))
+        p = float(draw.uniform(0.01, 0.62))
+        found[i, 0] = Morning(
+            p=p, start=p, feels=feels, n=float(draw.uniform(0, 40)), out=outs[out],
+            earlier=earlier, how=hows[how] if earlier else None,
+        )  # fmt: skip
+    return found
 
 
 ES_GIVE_UP: Final = "a"

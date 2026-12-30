@@ -7,6 +7,7 @@ import json
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Final
 
 import pytest
@@ -78,9 +79,10 @@ class Evening:
         config: PredictConfig = ON,
         at: str = TUESDAY_EVENING,
         state: State | None = None,
+        folder: Path | None = None,
     ) -> None:
         self.host, self.clock = MemoryHost(), Clock(at)
-        self.run = cold_pass(self.host, self.clock, config=config, state=state)
+        self.run = cold_pass(self.host, self.clock, config=config, state=state, folder=folder)
 
     def __call__(
         self,

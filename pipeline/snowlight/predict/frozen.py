@@ -44,6 +44,7 @@ from snowlight.output import write_bytes_atomic
 from snowlight.predict import trial_guard
 from snowlight.predict.alerts_live import LiveEvent
 from snowlight.predict.calendar import is_school_day
+from snowlight.predict.cold_morning import Morning
 from snowlight.predict.cold_start import NO_COLD, Before, ColdBefore, ColdDay, ColdNote
 from snowlight.predict.config import PIPELINE_ROOT
 from snowlight.predict.exposure import CLASS_OF_WEATHER, CLASSES
@@ -71,6 +72,7 @@ from snowlight.predict.why import ALERT_KIND, DAYS_OFF_STORM
 from snowlight.schemas.predictions import (
     AfterHighBase,
     ClassBase,
+    ColdMorningBase,
     ColdStartBase,
     DaysOffBase,
     Forecast,
@@ -112,6 +114,10 @@ SNOW_ROUND: Final = 2
 tenths)."""
 ICE_ROUND: Final = 3
 """Decimals of the forecast ice read (thousandths of an inch: finer than its hundredths)."""
+MORNINGS_ROUND: Final = 1
+"""Decimals of the school mornings a winter (``cm``)."""
+START_ROUND: Final = 3
+"""Decimals of where a very cold morning starts (``cm``): a tenth of the point the page shows."""
 CLAMPED: Final = 1e-12
 """A term the bounds moved by more than this was clamped."""
 ROW_KEYS: Final[Mapping[str, str]] = {
@@ -142,6 +148,13 @@ ROW_KEYS: Final[Mapping[str, str]] = {
     "of its run with school held, 1 after a day with no school else 0, the feel at 7 AM it was "
     "served with (null: none read), where the day started before that feel (null: its state's "
     "record serves it)]",
+    "cm": "a morning forecast to feel 5 F or colder, with cold_morning on, a cold warning day too: "
+    "[that feel at 7 AM, the school mornings a winter that cold there or colder (tenths), the "
+    "chance of no school from it as if a cold weather advisory were out (its mornings before "
+    "counted, 3 decimals), 1 with one out, 2 with one that was out and is over, 0 with none, the "
+    "mornings before it that lowered it (school held on each), how the last of them is known: list "
+    "or near (null: none)]. On a day whose base is cold_morning pr, qr and prb are absent and v is "
+    "null: no fit and no score reads the cold's chance as the model's",
     "sa": "1 when the district said school is on",
     "fr": "the forecast adjustment's read: none, read or kept (or before, in older rows: until "
     "the change of Dec 21, 2026 a class day waited for its 9 PM snapshot); "
@@ -490,6 +503,9 @@ class PassInputs:
     holds the cold starts."""
     bare: BareDays = field(default_factory=BareDays)
     """The file's days without the districts' own parts (a row's ``prb``)."""
+    mornings: Mapping[tuple[int, int], Morning] = field(default_factory=dict)
+    """The very cold mornings by district index and the day's place among the file's days, those
+    under an extreme cold warning too (a row's ``cm``)."""
 
 
 class EsArms(Protocol):
@@ -817,6 +833,18 @@ def _cold_fields(
     return found, [int(kind.first), kind.went, int(closed), feels, start]
 
 
+COLD_OUT: Final[Mapping[str | None, int]] = {None: 0, "advisory": 1, "over": 2}
+"""How a row's ``cm`` says the cold weather advisory (``Morning.out``)."""
+
+
+def _morning_fields(morning: Morning) -> list[object]:
+    """A very cold morning as its row keeps it (:data:`ROW_KEYS` ``cm``)."""
+    return [
+        morning.feels, _r(morning.n, MORNINGS_ROUND), _r(morning.start, START_ROUND),
+        COLD_OUT[morning.out], morning.earlier, morning.how,
+    ]  # fmt: skip
+
+
 def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, each where it applies
     inputs: PassInputs,
     i: int,
@@ -893,12 +921,18 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
             if started is None
             else (started.level, (1.0 - item.p_no_school) * started.q_rate)
         )
-    bare = _bare(inputs, model.plain, (i, k, day), started) if regular else None
+    by_cold = isinstance(base, ColdMorningBase)
+    if by_cold:
+        p_raw = q_raw = None  # the cold's chance, never the model's: nothing learns from it
+    bare = _bare(inputs, model.plain, (i, k, day), started) if regular and not by_cold else None
     if bare is not None:
         if bare.p_raw is None:
             p_raw = None  # not known without the part: no fit or score is given it with the part
         elif p_raw is not None and _r(bare.p_raw) != _r(p_raw):
             row["prb"] = _r(bare.p_raw)
+    morning = inputs.mornings.get((i, d))
+    if morning is not None:
+        row["cm"] = _morning_fields(morning)
     klass = CLASS_OF_WEATHER.get(int(weather), "none")
     row.update(p=item.p_no_school, q=item.p_delay, pr=_r(p_raw), qr=_r(q_raw))
     row.update(sit=situation.key, c=klass, ak=ALERT_KIND.get(weather), b=item.why.base.kind)
@@ -936,10 +970,11 @@ def _row(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one district's fields, e
         for shadow, models, other in arms:
             if klass not in shadow.classes:
                 continue
-            # The arms stand on the class's levels: a day from its state's own has none.
+            # The arms stand on the class's levels: a day from its state's own, or from its very
+            # cold morning, has none.
             values = (
                 None
-                if models is None or model.own_level
+                if models is None or model.own_level or by_cold
                 else _arm_values(
                     inputs, shadow, models, bare.detail if bare else detail, (i, k, day), other
                 )
@@ -1631,6 +1666,21 @@ def restore(folder: Path, store: Store, now: datetime, *, es: bool = False) -> l
 
 
 @dataclass(frozen=True, slots=True)
+class ColdMorningNote:
+    """What a row keeps of its very cold morning (:data:`ROW_KEYS` ``cm``): what this rule is
+    judged by, whatever the day was served from."""
+
+    feels: int
+    n: float
+    start: float
+    """As if a cold weather advisory were out."""
+    advisory: bool | None
+    """Out; ``None``: it was out and is over."""
+    earlier: int
+    how: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class FrozenRow:
     """One district's frozen chance at one freeze, with its freeze's fields (typed)."""
 
@@ -1680,6 +1730,8 @@ class FrozenRow:
     day, its feel, and where it started (``cd``), with the chance as published."""
     p_with: float | None = None
     """As served before publishing rounds it, the district's own part in it (``pr``)."""
+    morning: ColdMorningNote | None = None
+    """On a morning forecast to feel 5 F or colder, with ``cold_morning`` on (``cm``)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1752,6 +1804,22 @@ def _make_row(header: Mapping[str, Any], row: Mapping[str, Any]) -> FrozenRow:
         cold=_cold_read(row.get("cd"), row.get("p")),
         switch=dict(header.get("switch") or {}),
         p_with=_float(row.get("pr")),
+        morning=_morning_read(row.get("cm")),
+    )
+
+
+def _morning_read(value: object) -> ColdMorningNote | None:
+    """A row's ``cm``; ``None`` where it has none."""
+    if not isinstance(value, list) or len(value) != 6:  # noqa: PLR2004 - its six fields
+        return None
+    feels, n, start, out, earlier, how = value
+    return ColdMorningNote(
+        feels=int(feels),
+        n=float(n),
+        start=float(start),
+        advisory=None if out == COLD_OUT["over"] else out == COLD_OUT["advisory"],
+        earlier=int(earlier),
+        how=how,
     )
 
 

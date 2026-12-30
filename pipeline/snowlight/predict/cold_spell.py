@@ -350,7 +350,7 @@ def mornings(  # noqa: PLR0913 - the rule, the model, the days and what is known
                 out=None if out is None else "over" if out.over else "advisory",
                 seen=None if out is None else out.seen,
                 back=back if back is not None and back <= line.run_gap else None,
-                held=len(spell.starts),
+                earlier=len(spell.starts),
                 how=spell.how,  # type: ignore[arg-type]
                 warned=int(classes[i, d]) == int(WeatherClass.COLD),
             )

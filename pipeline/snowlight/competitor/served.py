@@ -5,7 +5,9 @@ district's ``p_no_school`` for the day asked, where the day is a school day of t
 (``state: forecast``), and whether that day's base counted an alert class (``why.base.kind`` is
 ``class``: a winter advisory, warning or cold day as the pass saw the alerts; or
 ``state_record`` naming an alert or a weather: such a day from a state's own record; or
-``cold_start``: an extreme cold warning day where it starts).
+``cold_start``: an extreme cold warning day where it starts; or ``cold_morning`` naming an alert or
+a weather: a snow alert's day where a very cold morning gives the greater chance. A very cold
+morning with no such alert out is a day with no alert here, a cold weather advisory out or not).
 
 Ours on every board is A, the chance without the trial (stage 2): a day the pass served C on
 carries the trial's step, which :func:`ours_on` takes off, so the pairs, the live board and the
@@ -26,6 +28,7 @@ CLASS_BASE: Final = "class"
 COLD_START_BASE: Final = "cold_start"
 STATE_RECORD_BASE: Final = "state_record"
 AFTER_HIGH_BASE: Final = "after_high"
+COLD_MORNING_BASE: Final = "cold_morning"
 TRIAL_KIND: Final = "trial"
 
 
@@ -86,9 +89,9 @@ def ours_on(found: Mapping[str, Any], day: date, districts: int | None = None) -
         base = entry.get("why", {}).get("base", {})
         # An alert day from a state's own record, or at the floor its forecast high gives it,
         # names its alert or weather; the day after a closing names neither (that day has no
-        # alert class).
+        # alert class). So does a snow alert's day that starts at its very cold morning.
         alert[k] = base.get("kind") in {CLASS_BASE, COLD_START_BASE} or (
-            base.get("kind") in {STATE_RECORD_BASE, AFTER_HIGH_BASE}
+            base.get("kind") in {STATE_RECORD_BASE, AFTER_HIGH_BASE, COLD_MORNING_BASE}
             and (base.get("alert") or base.get("weather")) is not None
         )
     return Ours(p=p, alert=alert, delay=delay)

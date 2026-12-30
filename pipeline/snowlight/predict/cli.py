@@ -2294,6 +2294,7 @@ def _record_frozen(  # noqa: PLR0913, PLR0917 - the pass, what it served and mad
             trial_a=kept,
             cold=built.cold,
             bare=built.bare,
+            mornings=built.mornings.districts,
         )
         started = time.monotonic()
         taken = frozen.record(inputs, run.frozen)
@@ -4000,7 +4001,7 @@ def _cold_mornings(  # noqa: PLR0913, PLR0917 - the pass, its model, days, class
     _out(
         f"predict: cold mornings: {len(mine):,} district-days at 5 F or colder with no cold "
         f"warning, {sum(one.out is not None for one in mine):,} with an advisory, "
-        f"{sum(one.held > 0 for one in mine):,} after such days with school, "
+        f"{sum(one.earlier > 0 for one in mine):,} after such days with school, "
         f"{sum(one.p >= 0.095 for one in mine):,} at 10% or more"  # noqa: PLR2004 - as shown
     )
     return cold_spell.pass_mornings(found, model, kept, days, last_file)
