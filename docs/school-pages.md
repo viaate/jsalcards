@@ -361,10 +361,12 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   and change it; developers.google.com/search/docs, "Understand the JavaScript SEO basics".)
   Once the app's services start, the page has exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
   made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
-  shown (at a school's or a district's own address, `…/?privacy`, it stays that page's own), and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over
-  the directory of Dec 27 the address the panels give is a page the build writes for all 118,211
-  schools and all 18,227 districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler
-  finds at each kind of address of a finished build: title, canonical address and links.
+  shown (at a school's or a district's own address, `…/?privacy`, it stays that page's own), and
+  `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day, an id that is no
+  school's and no district's, once the directory has said so). Over the directory of Dec 27 the
+  address the panels give is a page the build writes for all 118,211 schools and all 18,227
+  districts. `node scripts/crawler-view.mjs <dist>` prints what a crawler finds at each kind of
+  address of a finished build: title, canonical address and links.
 - **`/404.html`** (`site-files.ts` `notFoundPage`, some 1,900 B), which GitHub Pages serves for every
   address with no file. Its markup says how to find a school: first, for a person, the live map
   and then the states (`/schools/`), each a link; under "For apps and other tools:", by name

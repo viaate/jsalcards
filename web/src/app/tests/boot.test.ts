@@ -146,6 +146,7 @@ function start(
     national: late.national ?? false,
     ready: new Promise<void>(() => undefined),
     showSchools: () => undefined,
+    controlsChanged: () => undefined,
   } as unknown as Basemap;
   const options: BootOptions = {
     links,
@@ -516,6 +517,35 @@ describe('search', () => {
     }, WAIT);
     expect(services.pins.school).toBeNull();
     controller.abort();
+  });
+
+  it('names the front page for a link to a school or a district there is none of, and no page before it knows', async () => {
+    const canonical = (): string | null =>
+      document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? null;
+    const address = `https://snow.test/?school=${WRENWOOD_HILL}`;
+    const { services, links, controller } = start(address, NO_DATA);
+    expect(canonical()).toBeNull();
+    const views: unknown[] = [];
+    services.watchSchool(WRENWOOD_HILL, null, (view) => views.push(view));
+    await vi.waitFor(() => {
+      expect(views).toEqual([null]);
+    }, WAIT);
+    expect(canonical()).toBe('https://snowlightmap.com/');
+    // The map moved under it changes nothing.
+    links.setView({ lat: 39, lon: -95, zoom: 9 });
+    expect(canonical()).toBe('https://snowlightmap.com/');
+    // Another one, looked for next, names none again until it is known.
+    links.select({ kind: 'school', id: '010000500870' });
+    expect(canonical()).toBeNull();
+    controller.abort();
+    expect(canonical()).toBeNull();
+
+    const none = start('https://snow.test/?district=2099990', withDirectory());
+    expect(canonical()).toBeNull();
+    await vi.waitFor(() => {
+      expect(canonical()).toBe('https://snowlightmap.com/');
+    }, WAIT);
+    none.controller.abort();
   });
 
   it('asks for the panel’s and the menu’s code only once the formatters they import are in', async () => {

@@ -91,6 +91,21 @@ describe('the page’s canonical address', () => {
     expect(canonical()).toBe('https://snowlightmap.com/?terms');
   });
 
+  it('is the page’s own once a link by id under a full-screen page has become that page’s address', () => {
+    history.replaceState(null, '', '/?district=2011640&how');
+    stops.push(startPageLink(), startLegal(null));
+    placeShown(true);
+    expect(canonical()).toBe('https://snowlightmap.com/?how');
+    // The address store hears which page it is, and gives the address the page's (url-store.ts).
+    const store = (): void => {
+      history.replaceState(null, '', `${window.snowlightPanel ?? ''}?how`);
+    };
+    window.addEventListener(PANEL_PAGE, store, { once: true });
+    stops.push(panelPageShown(DISTRICT));
+    expect(location.pathname).toBe(DISTRICT);
+    expect(canonical()).toBe(`https://snowlightmap.com${DISTRICT}`);
+  });
+
   it('takes over the front page’s own, which index.html adds', () => {
     const served = document.createElement('link');
     served.rel = 'canonical';

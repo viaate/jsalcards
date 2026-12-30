@@ -1133,6 +1133,23 @@ test.describe('the open site', () => {
       ]);
       await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     }
+    // A made-up id is no school's and no district's: once that is known, what shows is the front page.
+    for (const none of ['/?school=209999909999', '/?at=38.99,-94.63,9&district=2099990']) {
+      await page.goto(`${site}${none}`);
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://snowlightmap.com/',
+        { timeout: 60_000 },
+      );
+      await expect(page.locator('aside.detail')).toHaveCount(0);
+    }
+    // How Snowlight guesses, at a link by id: it becomes a part of that place's page.
+    await page.goto(`${site}/?district=2011640&how`);
+    await expect(page).toHaveURL(`${site}${DISTRICT}?how`, { timeout: 60_000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${DISTRICT}`,
+    );
     // A view of the map and a ZIP code's are the front page's, from the first moment on.
     for (const view of ['/?at=38.991234,-94.631234,13', '/?zip=66208']) {
       await page.goto(`${site}${view}`, { waitUntil: 'commit' });

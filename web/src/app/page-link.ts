@@ -6,7 +6,8 @@
  * place (src/pages/takeover.ts): while a panel is open, the canonical address is its page's, and so
  * is the address bar's (state/url-store.ts `named`, which hears it from here: PANEL_PAGE). A link
  * by id (?school=, ?district=) names no canonical address until its panel has named its page, so it
- * never says it is the front page. Anything else on the map, a view of it (?at=) and a ZIP code's
+ * never says it is the front page, unless there is no such school or district here: what it shows is
+ * the front page then. Anything else on the map, a view of it (?at=) and a ZIP code's
  * (?zip=) too, names the front page. The privacy policy, the terms and How Snowlight guesses
  * (?privacy, ?terms, ?how) are pages of the front page's own, and each names itself; opened over a
  * school's or a district's own page, at an address that is served as that page, they are a part of
@@ -138,7 +139,7 @@ export function putWords(words: HTMLElement): void {
   document.body.insertBefore(words, links?.parentNode === document.body ? links : null);
 }
 
-/** Whether a school or a district is open, its panel's page known yet or not. */
+/** Whether a school or a district there is is open, its panel's page known yet or not. */
 export function placeShown(open: boolean): void {
   placed = open;
   const words = window.snowlightPage?.words;
@@ -159,6 +160,9 @@ export function panelPageShown(path: string): () => void {
   write();
   window.snowlightPanel = path;
   dispatchEvent(new Event(PANEL_PAGE));
+  // Once more: a link by id has become the page's own address now, and what is shown full-screen over
+  // it a part of that page.
+  write();
   return () => {
     panels = panels.filter((open) => open !== panel);
     write();
