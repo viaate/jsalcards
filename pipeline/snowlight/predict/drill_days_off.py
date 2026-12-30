@@ -125,7 +125,7 @@ class DaysOffStory:
         ]
         for story in STORIES:
             off, on = (
-                ", ".join(_span(at) for at in self.chances[(story.key, serve)])
+                ", ".join(span(at) for at in self.chances[(story.key, serve)])
                 for serve in (False, True)
             )
             found.append(f"  {NAMES[story.key]:<22} switched off: {off}; switched on: {on}")
@@ -133,7 +133,7 @@ class DaysOffStory:
         return found
 
 
-def _span(values: Sequence[int | None]) -> str:
+def span(values: Sequence[int | None]) -> str:
     known = sorted({value for value in values if value is not None})
     if not known:
         return "no chance"
@@ -225,14 +225,14 @@ def run(
         for story in STORIES:
             zone, group = world.tz_of[story.key], world.of(story.key)
             chances[(story.key, serve)] = tuple(
-                _read(host, drill.local(zone, day + timedelta(days=ahead), at), day, group)
+                read_at(host, drill.local(zone, day + timedelta(days=ahead), at), day, group)
                 for ahead, at in READS
             )
     passes = sum(1 for line in lines if line.startswith("predict: pass "))
     return DaysOffStory(day, storm, chances, passes, dark, tuple(lines))
 
 
-def _read(
+def read_at(
     host: drill.DrillHost, at: datetime, day: date, group: Sequence[int]
 ) -> tuple[int | None, ...]:
     """The group's chances for ``day`` in the file the host held at ``at``, in whole percent."""

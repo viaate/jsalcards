@@ -1917,6 +1917,13 @@ def test_the_cold_start_changes_only_extreme_cold_days_and_a_start_held_at_the_l
                 if a == b:
                     continue
                 is_, was = a["why"]["base"], b["why"]["base"]
+                if is_["kind"] == "cold_morning":
+                    # With that rule on (it goes off with the cold start): just as cold, on the
+                    # days beside the warning's and on that day until the warning is out.
+                    assert i in cold, when
+                    assert was["kind"] != "class", when
+                    assert a["p_no_school"] > b["p_no_school"], when
+                    continue
                 if i in cold:
                     assert (is_["kind"], was["kind"], was["weather"]) == (
                         "cold_start",

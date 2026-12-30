@@ -6745,7 +6745,7 @@ and not under way (from 7:30 AM, or once its buses ran where the file says when)
 rounded as the panel rounds it (a half up); then `^41` (up from 41%), `v41` (down from) or `=41`
 (same as) when the panel would show its move line, then the base's letter (`C` class, `P`
 pooled, `A` alert, `D` day after, `S` similar days, `O` a storm over the days off, `E` an extreme
-cold warning day's own start), `b` when the base is borrowed, `f` when a forecast line shows and `a`
+cold warning day's own start, `F` a very cold morning's with no such warning), `b` when the base is borrowed, `f` when a forecast line shows and `a`
 when the district closed for weather the
 day before (the drill's own reading of the day timeline the host held). `--` is no number (no
 file yet, or one over 90 minutes old, as the panel shows nothing then); `n/a` is a day not in the file; `off` is a moment
@@ -6831,6 +6831,14 @@ advisory or a storm warning over the days off just before DATE, over by the even
 Missouri zones and a Kansas one, served with `model.days_off` off and then on. It prints the
 chance for DATE at 8 PM the evening before, 5 AM and 6:30 AM. DATE has to be a school day with a day off
 just before it.
+
+**A very cold morning** (`--cold`, alone). Cold and no storm: Tuesday is forecast to feel like -14 F, with
+no cold warning, and at 9 PM on Monday a cold weather advisory comes out for four districts each of
+Pennsylvania, Ohio and North Dakota, and for none of four in Virginia. The same loop with `cold_morning`
+off and then on ("A very cold morning with no warning"). On Dec 30, 2026, at 8 PM, 9:30 PM and 6:30 AM: 1%
+everywhere with the switch off; with it on, 10%, 56%, 56% in Pennsylvania, 10%, 10%, 10% in Virginia, 8% to
+11% and then 41% to 61% in Ohio, and 1% in North Dakota whatever is out. The nine stories say nothing of the
+rule but at the `extcold` districts, as cold on Monday and Wednesday with no warning, and on Tuesday until theirs is out.
 
 **The storm-size night** (`--size`). Every district of the committed model and every private
 school it holds, on a 6-mile lattice of made-up points; a winter weather advisory over a share of

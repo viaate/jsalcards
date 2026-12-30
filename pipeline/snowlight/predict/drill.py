@@ -22,6 +22,9 @@ then the frozen day's size.
 **A storm over days off** (``--day``): a storm on the days off just before a school day and none
 after, run on its own (:mod:`snowlight.predict.drill_days_off`).
 
+**A very cold morning** (``--cold``): one with no cold warning out, a cold weather advisory from the
+evening before, run on its own (:mod:`snowlight.predict.drill_cold`).
+
 **The real-sized frozen day** (``--frozen-day``, predict-next FORECAST-ERROR G-SIZE r4). The
 non-repeating every-district day (:func:`frozen_day_world`) through the real recorder, each
 frozen kind's xz against its budget (:func:`budget_xz`): exit 4 when one is over.
@@ -363,7 +366,7 @@ def build_world(
 ) -> World:
     """The story's world (What 3): the picks on made-up points, one zone a story. The nine
     stories, their picks (:func:`pick`) and their products, or another story's own
-    (:mod:`snowlight.predict.drill_days_off`)."""
+    (:mod:`snowlight.predict.drill_days_off`, :mod:`snowlight.predict.drill_cold`)."""
     leaids: list[str] = []
     stories: list[Story] = []
     picks: list[int] = []
@@ -1145,6 +1148,7 @@ BASE_LETTERS: Final = {
     "after_high": "H",
     "days_off": "O",
     "cold_start": "E",
+    "cold_morning": "F",
 }
 NO_NUMBER: Final = "--"
 NOT_IN_FILE: Final = "n/a"
@@ -2649,7 +2653,8 @@ def frozen_day_lines(day: FrozenDay) -> list[str]:
 LEGEND: Final = (
     "legend: NN% the chance; ^MM up from, vMM down from, =MM same as (the panel's move line); "
     "C class, P pooled, A alert, D day after, S similar days, R a state's record of the day "
-    "after, H that day by its forecast high (the base); b a borrowed base; f a forecast line; "
+    "after, H that day by its forecast high, E an extreme cold warning day's own start, F a very "
+    "cold morning's with no such warning (the base); b a borrowed base; f a forecast line; "
     "a the day after a weather closing; "
     "-- no number (no file or over 90 minutes old); n/a the day not in the file; off the panel "
     "heads another day"
@@ -2834,7 +2839,8 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
             "clock, publishing to a host in memory; --size adds the storm-size night; "
             "--frozen-day builds the real-sized frozen day and judges each kind's budget (alone, "
             "without the story); --day runs another storm alone, over the days off just before a "
-            "school day, with Missouri's record of them (model.days_off) off and on."
+            "school day, with Missouri's record of them (model.days_off) off and on; --cold runs a "
+            "very cold morning alone, with no cold warning out (cold_morning) off and on."
         ),
     )
     parser.add_argument(
@@ -2843,6 +2849,9 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
         default=None,
         metavar="YYYY-MM-DD",
         help="alone: a storm over the days off just before this school day, none after",
+    )
+    parser.add_argument(
+        "--cold", action="store_true", help="alone: a very cold morning with no cold warning out"
     )
     parser.add_argument("--size", action="store_true", help="add the 37%% worst-case world")
     parser.add_argument(
@@ -2867,24 +2876,32 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
     parser.set_defaults(handler=run_drill)
 
 
+def _refused(args: argparse.Namespace) -> str | None:
+    """Why the command does not run what was asked (``None``: it does)."""
+    alone = [name for name, asked in (("--day", args.day), ("--cold", args.cold)) if asked]
+    if alone and (len(alone) > 1 or args.size or args.frozen_day or args.json or args.against):
+        return f"{alone[0]} runs alone"
+    if args.full and not args.size:
+        return "--full needs --size"
+    if (args.mix is not None or args.runs is not None) and not args.frozen_day:
+        return "--mix and --runs need --frozen-day"
+    if args.frozen_day and not args.size and args.against is not None:
+        return "--against needs the story (--frozen-day alone runs none)"
+    return None
+
+
 def run_drill(args: argparse.Namespace) -> int:
     """Run ``predict drill``: 0 when the story ran and every frozen kind fits, 3 when the gate's
     world failed (with ``--size``), 4 when a frozen day is over its kind's budget (with
     ``--frozen-day``; also when the gate's world failed too, both said), 1 on an error. With
-    ``--day``: 0, or 3 when a pass went dark."""
-    if args.day is not None and (args.size or args.frozen_day or args.json or args.against):
-        _out("predict drill: --day runs alone")
-        return 1
-    if args.full and not args.size:
-        _out("predict drill: --full needs --size")
-        return 1
-    if (args.mix is not None or args.runs is not None) and not args.frozen_day:
-        _out("predict drill: --mix and --runs need --frozen-day")
-        return 1
-    if args.frozen_day and not args.size and args.against is not None:
-        _out("predict drill: --against needs the story (--frozen-day alone runs none)")
+    ``--day`` or ``--cold``: 0, or 3 when a pass went dark."""
+    refused = _refused(args)
+    if refused is not None:
+        _out(f"predict drill: {refused}")
         return 1
     try:
+        if args.cold:
+            return run_cold(args)
         return _run(args) if args.day is None else run_days_off(args)
     except Exception as error:  # the command's own exit code for any failure
         _out(f"predict drill: error: {type(error).__name__}: {error}")
@@ -3056,6 +3073,19 @@ def run_days_off(args: argparse.Namespace) -> int:
     with tempfile.TemporaryDirectory(prefix="snowlight-drill-") as name:
         labels = args.labels or Path(name)
         story = drill_days_off.run(config, artifact.load(), exposure.load(), labels, args.day)
+    for line in [*(story.out if args.verbose else ()), *story.lines()]:
+        _out(line)
+    return SIZE_EXIT if story.dark else 0
+
+
+def run_cold(args: argparse.Namespace) -> int:
+    """``--cold``: the very cold morning, alone (:mod:`snowlight.predict.drill_cold`)."""
+    from snowlight.predict import artifact, drill_cold, exposure  # noqa: PLC0415 - as _run
+
+    config = PredictConfig.load(args.config)
+    with tempfile.TemporaryDirectory(prefix="snowlight-drill-") as name:
+        labels = args.labels or Path(name)
+        story = drill_cold.run(config, artifact.load(), exposure.load(), labels)
     for line in [*(story.out if args.verbose else ()), *story.lines()]:
         _out(line)
     return SIZE_EXIT if story.dark else 0
