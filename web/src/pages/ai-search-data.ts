@@ -234,15 +234,22 @@ export const QUESTION_KINDS: readonly QuestionKind[] = Object.freeze([
 /** Questions of the smaller test: blind-*.md, the table, rows 1, 2, 5 and 6, and rows 3 and 4. */
 export const SMALL_TEST = Object.freeze({ named: 4, unnamed: 2 });
 
-/** The front page as a reader gets it that runs no script. */
+/**
+ * The front page as a reader gets it that runs no script. A word is what spaces part and has a letter
+ * or a digit in it, so a sign that stands alone is none.
+ */
 export const FRONT_PAGE = Object.freeze({
-  /** numbers/before.json, pages[] with path "/", `words`; the tab's title is counted too. */
-  before: Object.freeze({ day: '2026-12-29', words: 24 }),
+  /**
+   * numbers/before.json, pages[] with path "/", `words`, which is 24, less the lone "|" in the tab's
+   * title; the title's words are counted too.
+   */
+  before: Object.freeze({ day: '2026-12-29', words: 23 }),
   /**
    * As the newest round read it (`readInUpdate`): the live page of December 30, 9:16 AM EST, counted
-   * the same way. It is the page of 641bf4f52, which both tries read a quarter of an hour before.
+   * the same way: 306 pieces, less a lone "|" and a lone ":". It is the page of 641bf4f52, which both
+   * tries read a quarter of an hour before.
    */
-  now: Object.freeze({ words: 306, readInUpdate: 4 }),
+  now: Object.freeze({ words: 304, readInUpdate: 4 }),
 });
 
 /**

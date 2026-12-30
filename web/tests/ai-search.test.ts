@@ -139,7 +139,9 @@ const textOf = (rounds: readonly Round[]): string =>
 const said = (n: number): string =>
   'zero one two three four five six seven eight nine'.split(' ')[n] ?? String(n);
 const orNone = (n: number): string => (n === 0 ? 'none' : said(n));
-const wordsIn = (text: string): number => text.split(/\s+/u).filter((word) => word !== '').length;
+/** How many words a text has: a sign that stands alone, such as "|", is none. */
+const wordsIn = (text: string): number =>
+  text.split(/\s+/u).filter((piece) => /[\p{L}\p{N}]/u.test(piece)).length;
 
 describe('the numbers of /ai-search/ (src/pages/ai-search-data.ts)', () => {
   it('are those of the records, counted a second time: right, named, not named, ours', () => {
@@ -290,7 +292,7 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
       `All ${String(before.words)} words the chatbot could get. Our front page on December 29.`,
     );
     expect(later.querySelector('.sub')?.textContent).toContain(`its ${String(now.words)} words.`);
-    // All of the first day's words are there, a word as the count takes it: what spaces part.
+    // All of the first day's words are there, a word as the count takes it: with a letter or a digit.
     expect(wordsIn(texts(then, 'blockquote p').join(' '))).toBe(before.words);
     // Of the words now, some; the line under them says how many are left out.
     const quote = texts(later, 'blockquote p').join(' ');
@@ -419,10 +421,10 @@ describe.each(CASES)('the graphs of /ai-search/ and the numbers beside them, %s'
       `With it, a search showed us ${said(shown)} times in ${String(tries.length * HALF)},`,
       `Without our address, ${said(rightOf(unnamed))} of ${String(unnamed.length)} answers were right. In ${said(countOf(unnamed, 'told'))} of those, the chatbot knew the address`,
       `could have had ${said(low)} to ${said(high)} right.`,
-      'The seven wrong answers ',
-      ' were about websites, not closings: five said we don’t show a school that we do.',
+      // With wrong answers of later rounds on top, those before the link are the first ones.
+      `The ${falseOf(since) > 0 ? 'first ' : ''}seven wrong answers were about websites, not closings: five said our site can’t show one school, but it can.`,
       // The smaller test, before and after each update.
-      `In a smaller test of four questions, it got none right at first, then ${small.join(', ')} and ${lastSmall}.`,
+      `In a smaller test, four of six questions had our web address. It got none of those right at first, then ${small.join(', ')} and ${lastSmall}.`,
     ];
     for (const sentence of sentences) expect(text).toContain(sentence);
     // How often no page of ours was opened, where that happened.
@@ -472,7 +474,7 @@ const HOLDS: readonly (readonly [
   sentence: string,
   holds: (rounds: readonly Round[]) => boolean,
 ])[] = [
-  [aiSearchCopy.headline, () => plain(FRONT_PAGE.before.words) === 24],
+  [aiSearchCopy.headline, () => plain(FRONT_PAGE.before.words) === 23],
   // In every try of the newest round, half of the answers with our address at least are from our site.
   [
     aiSearchCopy.turn,

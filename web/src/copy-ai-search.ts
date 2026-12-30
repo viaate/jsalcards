@@ -53,9 +53,9 @@ export const aiSearchCopy = /* @__PURE__ */ Object.freeze({
   title: `${QUESTION} | ${copy.appName}`,
   link: QUESTION,
   description:
-    'A small chatbot saw only 24 words on the front page of our snow day site. We changed it, and asked the same 24 questions after each update.',
+    'A small chatbot saw only 23 words on the front page of our snow day site. We changed it, and asked the same 24 questions after each update.',
   /** The heading, in two parts: how it was, and how it is. */
-  headline: 'A chatbot saw only 24 words on our front page.',
+  headline: 'A chatbot saw only 23 words on our front page.',
   turn: 'Now it finds answers there.',
 
   /** What each sign in the graphs says. */
@@ -263,7 +263,7 @@ function roundsTitle(rounds: readonly Round[]): string {
   return `From ${String(before)} right ${plural(before, 'answer', 'answers')} to ${series(rightsOf(newest))}.`;
 }
 /** And under it what a bar counts, and one of the questions, but for the name in it. */
-const ROUNDS_LEAD = `Right answers out of ${String(HALF)}. “Check snowlightmap.com: is [a school] closed?” was one of the questions.`;
+const ROUNDS_LEAD = `Right answers out of ${String(HALF)}. “Check snowlightmap.com: is [a school] closed?” was one question.`;
 
 /**
  * What an update did, with our address in the question: "From 1 to 5 right", "Still 5 right", "From 7
@@ -306,7 +306,7 @@ function problem(): Chapter {
     heading: 'The problem: a map it couldn’t see',
     parts: [
       text(
-        'Our front page is a map drawn by a script, which is code that runs in a browser. The chatbot’s tools run no scripts, so they got a title and a few labels. Each school had a plain page, but the chatbot opened none.',
+        'Our front page is a map drawn by a script, which is code that runs in a browser. The chatbot’s tools run no scripts, so they got a title and a few labels. Each school on our map had a plain page, but the chatbot opened none.',
       ),
       { kind: 'before' },
     ],
@@ -334,7 +334,7 @@ function tried(rounds: readonly Round[]): Chapter {
             'It now knew more names, but the chatbot never opened it.',
           ]),
           step(3, 'We said who the answer is for', [
-            `The page now says that its answer is for every school. But a page tool sums it up for the chatbot, and all ${said(SUMMARIES.all - SUMMARIES.every)} summaries left that out. One new right answer came from another website, and one from our new count of schools.`,
+            `The page now says its answer is for every school. But a page tool sums it up for the chatbot, and all ${said(SUMMARIES.all - SUMMARIES.every)} summaries left that out. One new right answer came from another website, and one from our new count of schools.`,
           ]),
         ],
       },
@@ -423,8 +423,8 @@ function tested(rounds: readonly Round[]): Chapter {
           'For each question, the chatbot could search or open a page up to three times. A second chatbot checked its answers against our pages.',
           `Right means true on that day: mostly “no closing posted”, even on winter break. The one real closing, on ${dayOf(first.day)}, it missed.`,
           `With a stricter or kinder judge, the last ${newest.tries.length > 1 ? `${said(newest.tries.length)} tries` : 'try'} could have had ${said(fewest)} to ${said(most)} right.`,
-          `The ${said(WRONG.all)} wrong answers${wrong === 0 ? '' : ` before update ${String(LINK.update)}`} were about websites, not closings: ${said(WRONG.notShown)} said we don’t show a school that we do.${wrong === 0 ? '' : ` Since then there ${plural(wrong, 'was', 'were')} ${said(wrong)} more.${closings === 0 ? '' : ` ${wrong === 1 ? 'It' : `${capital(said(closings))} of these`} had a school closed or open when it was not.`}`}`,
-          `In a smaller test of ${said(SMALL_TEST.named)} questions, it got ${orNone(first.small.named)} right at first, then ${series(rounds.slice(1).map(({ small: { named } }) => said(named)))}.`,
+          `The ${wrong === 0 ? '' : 'first '}${said(WRONG.all)} wrong answers were about websites, not closings: ${said(WRONG.notShown)} said our site can’t show one school, but it can.${wrong === 0 ? '' : ` Since then there ${plural(wrong, 'was', 'were')} ${said(wrong)} more.${closings === 0 ? '' : ` ${wrong === 1 ? 'It' : `${capital(said(closings))} of these`} had a school closed or open when it was not.`}`}`,
+          `In a smaller test, ${said(SMALL_TEST.named)} of ${said(SMALL_TEST.named + SMALL_TEST.unnamed)} questions had our web address. It got ${orNone(first.small.named)} of those right at first, then ${series(rounds.slice(1).map(({ small: { named } }) => said(named)))}.`,
         ],
       },
     ],
@@ -490,7 +490,9 @@ function kindsLead(rounds: readonly Round[]): string {
   return `The ${String(HALF)} questions with our address${again}.${never === 0 ? '' : ` ${capital(said(never))} never got a right answer.`}`;
 }
 
-const wordCount = (line: string): number => line.split(/\s+/u).filter((word) => word !== '').length;
+/** How many words a text has: what spaces part, where it holds a letter or a digit. A lone "|" is none. */
+const wordCount = (line: string): number =>
+  line.split(/\s+/u).filter((piece) => /[\p{L}\p{N}]/u.test(piece)).length;
 
 /** The figures of the front page: the first day's, and as the newest round read it. */
 const front = Object.freeze({
