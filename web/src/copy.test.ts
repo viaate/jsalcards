@@ -28,6 +28,7 @@ import { getCopy } from './copy-get';
 import { postCopy } from './copy-post';
 import { answerCopy } from './copy-answer';
 import { aboutCopy } from './copy-about';
+import { aiSearchCopy } from './copy-ai-search';
 import { frontLinksCopy } from './copy-front-links';
 import { laterCopy, laterFormat } from './copy-later';
 import { legalCopy } from './copy-legal';
@@ -4710,6 +4711,8 @@ ${aliases}
         copyLeaves(answerCopy).length +
         // The page /about/'s (src/copy-about.ts).
         copyLeaves(aboutCopy).length +
+        // The report /ai-search/'s (src/copy-ai-search.ts).
+        copyLeaves(aiSearchCopy).length +
         // The page /snow-day-chance/'s (src/copy-snow-day.ts).
         copyLeaves(snowDayCopy).length +
         copyLeaves(legalCopy).length +

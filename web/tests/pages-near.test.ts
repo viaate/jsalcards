@@ -926,9 +926,13 @@ describe('a state’s page says what is closed', () => {
       const data = JSON.parse(
         /<script type="application\/ld\+json">(.*?)<\/script>/u.exec(html)?.[1] ?? '{}',
       ) as { url?: string };
-      const list = ['schools/', 'snow-day-chance/', 'schools/ks/', 'schools/ks/private/'].find(
-        (address) => file === `${address}index.html`,
-      );
+      const list = [
+        'schools/',
+        'snow-day-chance/',
+        'ai-search/',
+        'schools/ks/',
+        'schools/ks/private/',
+      ].find((address) => file === `${address}index.html`);
       expect(data.url, file).toBe(
         list === undefined ? undefined : `https://snowlightmap.com/${list}`,
       );
@@ -1467,8 +1471,9 @@ describe('titles and first sentences answer the question', () => {
   it('answers nothing without the live files, nor from old ones', () => {
     for (const change of [{ closings: null }, { builtAt: new Date('2026-12-01T13:31:00Z') }]) {
       for (const [file, html] of small({ [TODAY]: [{ school: 0, status: 0 }] }, change)) {
-        // /about/ says what the site is, the same whatever the live files hold.
-        if (file === 'about/index.html') expect(html).toBe(storm.get(file));
+        // /about/ says what the site is and /ai-search/ is a report, the same whatever the live files hold.
+        if (file === 'about/index.html' || file === 'ai-search/index.html')
+          expect(html).toBe(storm.get(file));
         // What /snow-day-chance/ says then: tests/snow-day.test.ts.
         else if (file === 'snow-day-chance/index.html') continue;
         else expect(answerIn(html), file).toBeNull();

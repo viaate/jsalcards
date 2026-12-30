@@ -9,6 +9,7 @@
  */
 
 import { aboutCopy, aboutFormat } from '../copy-about.ts';
+import { aiSearchCopy } from '../copy-ai-search.ts';
 import { developersCopy } from '../copy-developers.ts';
 import { developersKeysCopy } from '../copy-developers-keys.ts';
 import { copy } from '../copy.ts';
@@ -16,7 +17,15 @@ import { legalLinksCopy } from '../copy-legal-links.ts';
 import { pagesCopy } from '../copy-pages.ts';
 import { shortKey } from './changes.ts';
 import { escapeHtml, isoOf, page, row, rowList } from './render.ts';
-import { ABOUT_PATH, ASK_EXAMPLE, INDEX_PATH, SITE, SNOW_DAY_PATH, askAddress } from './slug.ts';
+import {
+  ABOUT_PATH,
+  AI_SEARCH_PATH,
+  ASK_EXAMPLE,
+  INDEX_PATH,
+  SITE,
+  SNOW_DAY_PATH,
+  askAddress,
+} from './slug.ts';
 
 /** The site's own accounts: the service, the name there, and its address. */
 export const ACCOUNTS = [
@@ -45,6 +54,7 @@ export function aboutKey({ schools, states }: AboutCounts, developers: boolean):
     aboutCopy,
     aboutFormat.schools(schools, states),
     ACCOUNTS,
+    aiSearchCopy.link,
     ...(developers ? DEVELOPERS : []),
   ]);
 }
@@ -116,6 +126,7 @@ export function aboutPage(
           [
             row('/', pagesCopy.liveMap, null, ''),
             row(INDEX_PATH, pagesCopy.schoolsByState, null, ''),
+            row(AI_SEARCH_PATH, aiSearchCopy.link, null, ''),
           ],
           true,
         ),

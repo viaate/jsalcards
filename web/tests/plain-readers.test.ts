@@ -94,6 +94,7 @@ describe('the words a plain reader gets', () => {
     [
       ['the front page', () => front, 120, 110],
       ['/about/', () => fileOf('/about/index.html'), 200, 150],
+      ['/ai-search/', () => fileOf('/ai-search/index.html'), 1000, 700],
       ['/snow-day-chance/', () => fileOf('/snow-day-chance/index.html'), 250, 200],
       ['/schools/', () => fileOf('/schools/index.html'), 90, 80],
       ['a state', () => fileOf('/schools/ks/index.html'), 30, 10],

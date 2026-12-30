@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { measure } from '../src/app/tests/plain-reading';
 import { copy } from '../src/copy';
 import { aboutCopy, aboutFormat } from '../src/copy-about';
+import { aiSearchCopy } from '../src/copy-ai-search';
 import { developersCopy } from '../src/copy-developers';
 import { developersKeysCopy } from '../src/copy-developers-keys';
 import { frontLinksCopy } from '../src/copy-front-links';
@@ -183,6 +184,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       askAddress(ASK_EXAMPLE),
       '/',
       '/schools/',
+      '/ai-search/',
       ...ACCOUNTS.map(({ url }) => url),
     ]);
   });
@@ -196,12 +198,24 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       .map(([name]) => name)
       .filter((name) => name.endsWith('.html') && name !== PAGE);
     expect(linking.sort()).toEqual([
+      'ai-search/index.html',
       'schools/index.html',
       'schools/ks/index.html',
       'schools/mo/index.html',
       'snow-day-chance/index.html',
     ]);
     expect(files.get('llms.txt')).toContain(`](${SITE}/about/)`);
+  });
+
+  it('alone leads to the report on chatbots, by the question it answers', () => {
+    const { files } = build();
+    const linking = [...files].filter(
+      ([name, text]) => name.endsWith('.html') && /href="?\/ai-search\//u.test(text),
+    );
+    expect(linking.map(([name]) => name)).toEqual([PAGE]);
+    const link = parse(html(files)).querySelector('main a[href="/ai-search/"]');
+    expect(link?.textContent).toBe(aiSearchCopy.link);
+    expect(read('web/index.html')).not.toContain('/ai-search/');
   });
 
   it('names the page for developers, and so does the sitemap, only once that page is built', () => {
@@ -217,7 +231,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
     const { grade, longest } = measure(developersCopy.intro, READ_AS_ONE);
     expect([grade === null || grade <= 8.5, longest <= 20]).toEqual([true, true]);
     expect(on.files.get('sitemaps/hubs-1.xml')).toContain(
-      `<url><loc>${SITE}/about/</loc></url>\n<url><loc>${SITE}/developers/</loc></url>`,
+      `<url><loc>${SITE}/about/</loc></url>\n<url><loc>${SITE}/ai-search/</loc></url>\n<url><loc>${SITE}/developers/</loc></url>`,
     );
     // A link that appears is a change of the page.
     let kept: ChangesFile | null = null;
@@ -240,6 +254,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
     );
     const lists = [
       PAGE,
+      'ai-search/index.html',
       'snow-day-chance/index.html',
       'schools/index.html',
       'schools/ks/index.html',

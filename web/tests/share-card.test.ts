@@ -157,9 +157,14 @@ describe('the pages beside the map', () => {
     (name, content) => files.set(name, content),
   );
   const pages = [...files].filter(([name]) => name.endsWith('/index.html'));
-  const lists = ['about', 'snow-day-chance', 'schools', 'schools/ks', 'schools/mo'].map(
-    (at) => `${at}/index.html`,
-  );
+  const lists = [
+    'about',
+    'ai-search',
+    'snow-day-chance',
+    'schools',
+    'schools/ks',
+    'schools/mo',
+  ].map((at) => `${at}/index.html`);
 
   it('/about/ and the lists show the same picture, under their own title', () => {
     expect(PREVIEW_PICTURE).toBe(`/${script.PICTURE}`);

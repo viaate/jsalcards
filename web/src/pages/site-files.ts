@@ -5,8 +5,8 @@
  *
  * - /sitemap.xml, a sitemap index naming each sitemap with its lastmod;
  *   /sitemaps/schools-<n>.xml (SITEMAP_URLS a file), /sitemaps/districts-<n>.xml and
- *   /sitemaps/hubs-1.xml (the map, /schools/, /snow-day-chance/, /about/, each state and each
- *   state's private schools, and /developers/ once it is there).
+ *   /sitemaps/hubs-1.xml (the map, /schools/, /snow-day-chance/, /about/, /ai-search/, each state
+ *   and each state's private schools, and /developers/ once it is there).
  *   Search engines have read them by these names since Dec 1, so the names stay: another name
  *   leaves an engine that asks for the old one with a 404.
  *   A page's lastmod is when it last really changed (changes.ts; its JSON-LD dateModified); a page

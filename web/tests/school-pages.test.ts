@@ -13,6 +13,7 @@ import { chanceView } from '../src/app/chance';
 import type { WhyView } from '../src/app/chance';
 import { districtView } from '../src/app/district';
 import { ownSchool, schoolView } from '../src/app/school';
+import { aiSearchCopy } from '../src/copy-ai-search';
 import { chanceCopy, chanceFormat } from '../src/copy-chance';
 import { format } from '../src/copy-format';
 import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
@@ -334,6 +335,7 @@ describe('the gate: pages only on the open site (tools/school-pages.ts siteOpen)
     expect(builder.PAGE_CSS).toBe(PAGE_CSS);
     expect(PAGE_PATHS).toEqual([
       'about',
+      'ai-search',
       'snow-day-chance',
       'schools',
       'districts',
@@ -461,7 +463,13 @@ describe('a school page (src/pages/render.ts)', () => {
     expect(star).not.toContain(pagesCopy.chanceMissing);
     for (const [file, html] of HTML(files)) {
       // One heading names tomorrow, as titles do: every line under it has its date.
-      const said = visible(html).replaceAll(snowDayCopy.heading, '');
+      // /ai-search/ quotes the front page of a named day, whose heading and answer say "today".
+      const said = [
+        snowDayCopy.heading,
+        ...(file === 'ai-search/index.html'
+          ? [aiSearchCopy.frontNow.heading, aiSearchCopy.frontNow.answer]
+          : []),
+      ].reduce((text, quoted) => text.replaceAll(quoted, ''), visible(html));
       expect(said, file).not.toMatch(/\b(?:today|tomorrow)\b/iu);
     }
   });
@@ -1591,12 +1599,14 @@ describe('JSON-LD', () => {
         url: `${SITE}/`,
       });
       for (const value of strings) expect(visible(html), `${file} ${value}`).toContain(value);
-      // Its own address is the canonical one. The lists say it in their data too: /schools/, /snow-day-chance/, each
-      // state and its private schools. A school's and a district's page leave that to the link.
+      // Its own address is the canonical one. The lists say it in their data too: /schools/, /snow-day-chance/,
+      // /ai-search/, each state and its private schools. A school's and a district's page leave that to the link.
       const url = `${SITE}/${file.replace(/index\.html$/u, '')}`;
       expect(html).toContain(`<link rel=canonical href="${url}">`);
       const list =
-        /^(?:snow-day-chance\/|schools\/)(?:[a-z]{2}\/(?:private\/)?)?index\.html$/u.test(file);
+        /^(?:ai-search\/|snow-day-chance\/|schools\/)(?:[a-z]{2}\/(?:private\/)?)?index\.html$/u.test(
+          file,
+        );
       expect(data.url, file).toBe(list ? url : undefined);
       lists += list ? 1 : 0;
       // dateModified is the page's sitemap lastmod, or neither has one.
@@ -1608,9 +1618,9 @@ describe('JSON-LD', () => {
       expect(entry, url).toBeDefined();
       expect(entry?.[1]).toBe(data.dateModified);
     }
-    // /schools/, /snow-day-chance/, Kansas and Missouri (tests/pages-near.test.ts has a list of
-    // private schools).
-    expect(lists).toBe(4);
+    // /schools/, /snow-day-chance/, /ai-search/, Kansas and Missouri (tests/pages-near.test.ts has a
+    // list of private schools).
+    expect(lists).toBe(5);
     const school = jsonLd(schoolOf(files, SHAWNEE_MISSION_EAST));
     expect(school.dateModified).toBe('2026-12-01T12:00:00Z');
     expect((school.about as Record<string, unknown>)['@type']).toBe('HighSchool');
@@ -1831,13 +1841,14 @@ describe('sitemaps, links and titles', () => {
       [...(files.get(name) ?? '').matchAll(/<loc>([^<]+)<\/loc>/gu)].map(([, url]) =>
         (url ?? '').slice(SITE.length),
       );
-    // The map, the list of states, what the site is, and each state's (no private school is in the
+    // The map, the list of states, what the site is, its report on chatbots, and each state's (no private school is in the
     // fixture).
     expect(paths('sitemaps/hubs-1.xml')).toEqual([
       '/',
       '/schools/',
       '/snow-day-chance/',
       '/about/',
+      '/ai-search/',
       '/schools/ks/',
       '/schools/mo/',
     ]);
@@ -1890,6 +1901,8 @@ describe('sitemaps, links and titles', () => {
     }
     for (const page of written) {
       if (page === '/schools/' || page === '/about/' || page === '/snow-day-chance/') continue;
+      // Linked from /about/ alone: tests/about-page.test.ts.
+      if (page === '/ai-search/') continue;
       const from = [...(linked.get(page) ?? [])].filter((source) => source !== page);
       expect(from.length, page).toBeGreaterThan(0);
     }

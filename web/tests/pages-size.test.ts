@@ -55,6 +55,8 @@ function files(inputs: RawInputs, make = buildPages): Map<string, string> {
 }
 
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
+/** The pages with a <style> of their own, whose rows to open have no script. */
+const OWN_RULES: readonly string[] = ['snow-day-chance/index.html', 'ai-search/index.html'];
 const isPage = ([file]: [string, string]): boolean => file.endsWith('index.html');
 const isSchool = (file: string): boolean => /^schools\/[a-z]{2}\/(?!private\/)[^/]+\//u.test(file);
 
@@ -102,8 +104,8 @@ describe('a page’s markup without the bytes HTML does not need (src/pages/tigh
       }
     }
     // Twelve schools and a private one, six districts, /schools/, the state and its private schools,
-    // /about/ and /snow-day-chance/.
-    expect(compared).toBe(3 * 24);
+    // /about/, /ai-search/ and /snow-day-chance/.
+    expect(compared).toBe(3 * 25);
   });
 
   it('leaves no element open: every start tag has its own end tag', () => {
@@ -145,16 +147,17 @@ describe('a page with its head and body apart, and no class on its first lines',
       );
       const { head, body } = parse(html);
       const tags = [...head.children].map((element) => element.tagName);
-      // Rules of its own on the one page with a box to type in (snow-day.ts).
-      const own = file === 'snow-day-chance/index.html' ? ['STYLE'] : [];
+      // Rules of its own on the one page with a box to type in (snow-day.ts), and on the one with
+      // graphs (ai-search.ts).
+      const own = OWN_RULES.includes(file) ? ['STYLE'] : [];
       expect(new Set(tags), file).toEqual(new Set(['META', 'SCRIPT', 'TITLE', 'LINK', ...own]));
       expect(head.querySelector('link[rel=canonical]'), file).not.toBeNull();
       expect(head.querySelector('script[type="application/ld+json"]'), file).not.toBeNull();
       expect(body.firstElementChild?.tagName, file).toBe('HEADER');
       expect(body.querySelector('meta,title,link,script[type]'), file).toBeNull();
       // One script may stand there, as the last thing on a page with rows to open: it opens them again.
-      // /snow-day-chance/ has rows to open and no script at all.
-      const folds = body.querySelector('details') !== null && file !== 'snow-day-chance/index.html';
+      // /snow-day-chance/ and /ai-search/ have rows to open and no script at all.
+      const folds = body.querySelector('details') !== null && !OWN_RULES.includes(file);
       const scripts = [...body.querySelectorAll('script')];
       expect(scripts.length, file).toBe(folds ? 1 : 0);
       if (folds) expect(scripts[0], file).toBe(body.lastElementChild);
@@ -191,8 +194,8 @@ describe('a page with its head and body apart, and no class on its first lines',
       }
     }
     expect(count.own).toBeGreaterThan(15);
-    // /schools/, the state, its private schools, /about/, /snow-day-chance/ and 404.html.
-    expect(count.list).toBe(6);
+    // /schools/, the state, its private schools, /about/, /ai-search/, /snow-day-chance/ and 404.html.
+    expect(count.list).toBe(7);
   });
 });
 

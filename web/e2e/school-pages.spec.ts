@@ -748,6 +748,7 @@ test.describe('the open site', () => {
       STAR,
       '/schools/ks/',
       '/districts/ks/shawnee-mission-public-schools-2011640/',
+      '/ai-search/',
       // The 404 page, its addresses written out in full.
       '/no-such-page/',
     ]) {
@@ -766,6 +767,7 @@ test('the locked site serves no school page, list, sitemap, llms.txt or 404 page
 }) => {
   for (const address of [
     '/about/',
+    '/ai-search/',
     '/snow-day-chance/',
     '/schools/',
     EAST,

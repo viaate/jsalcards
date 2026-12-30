@@ -11,6 +11,7 @@
  *   every district (and the public schools outside one), with its private schools on a list of
  *   their own; /schools/, listing every state: so every school page is linked from another page;
  * - /about/, which says what the site is (about.ts);
+ * - /ai-search/, how the site was made readable for chatbots (ai-search.ts);
  * - /snow-day-chance/, where a snow day is most likely (snow-day.ts);
  * - one plain-text list of names per state and the first two letters of a name
  *   (/schools/<st>/names/<ab>.txt, site-files.ts nameLists), so a tool finds a school's page by
@@ -43,6 +44,7 @@ import type { DirectoryStamp, LocalDate } from '../types/generated/index.ts';
 import { chanceNow, unitKey } from '../data/answer.ts';
 import type { AnswerPlaces } from '../data/answer.ts';
 import { aboutKey, aboutPage, DEVELOPERS_PATH } from './about.ts';
+import { aiSearchKey, aiSearchPage } from './ai-search.ts';
 import { builtAnswer, frontAnswer, NOW_FILE, stateChances, unitChances } from './answer.ts';
 import type { UnitChance } from './answer.ts';
 import { snowDayOf, snowDayPage } from './snow-day.ts';
@@ -88,6 +90,7 @@ import type {
 } from './render.ts';
 import {
   ABOUT_PATH,
+  AI_SEARCH_PATH,
   SNOW_DAY_PATH,
   districtPath,
   INDEX_PATH,
@@ -820,6 +823,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     chance: null,
     facts: aboutKey(counts, developers),
   });
+  const aiSearchModified = changes.see('ai-search', AI_SEARCH_PATH, {
+    status: null,
+    chance: null,
+    facts: aiSearchKey(),
+  });
 
   raw.keep?.(changes.file(), changes.changed);
 
@@ -854,10 +862,12 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     { path: INDEX_PATH, modified: null },
     { path: SNOW_DAY_PATH, modified: null },
     { path: ABOUT_PATH, modified: aboutModified },
+    { path: AI_SEARCH_PATH, modified: aiSearchModified },
     // A build of its own writes that page, after this one, so its day is not known here.
     ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
   write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
+  write(fileOf(AI_SEARCH_PATH), aiSearchPage(aiSearchModified, css));
   // A district has its town only where its state has another of its name, as in the state's list.
   const listTowns = new Map(districts.map(({ path, listTown }) => [path, listTown]));
   const snowUnit = (unit: UnitChance['unit']): UnitFacts => {

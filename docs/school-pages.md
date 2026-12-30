@@ -16,10 +16,11 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`, then what is posted for the school, if anything is; over them the day and time, how many have something posted, and when chances are back (below); a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                                                                                    |
 | `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below)                                                                                                                                                                                                                                                                            |
+| `/ai-search/`                       | "Can a chatbot tell if your school is closed?": a report on how the site was made readable for chatbots, measured before and after each update, with graphs (below)                                                                                                                                                                                                                                                 |
 | `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                                                                                            |
 | `/pages/now.json`                   | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap)                                                                                                                                                                                                                                                                                                          |
 | `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                                                                                                                                                                                 |
-| `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                                                                                               |
+| `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/`, `/ai-search/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                                                                                |
 | `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                                                                                                                                                                    |
 | `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                                                                                                                                                                     |
 | `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
@@ -321,6 +322,18 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   bytes. It loads no script. While the API for other people's programs is on (docs/open-api.md) it
   ends with a row to `/developers/`, and `hubs-1.xml` lists that page: a build of its own writes it,
   so it has no lastmod.
+- **`/ai-search/`** (`src/pages/ai-search.ts`, words in `src/copy-ai-search.ts`, numbers in
+  `src/pages/ai-search-data.ts`) is a report: what a small chatbot could say about school closings
+  before and after each update of the site, what helped, what did not and what is still weak. A row
+  of `/about/` and the sitemap lead to it. It loads no script; its graphs are HTML squares with their
+  numbers beside them in words and in a table, and it alone of these pages has a light look too.
+  - _To add a round_, write one more entry at the end of `ROUNDS` in the data module. The graphs, the
+    tables and the sentences made of the rounds follow. `web/tests/ai-search.test.ts` then names each
+    fixed sentence that the new numbers made untrue (`HOLDS`): write that sentence anew, not the test.
+    `FRONT_PAGE.now` says what the front page gives now and which round read it.
+  - _Every number_ has its file and field beside it there. Those records are not in the repository,
+    as they hold the names of real schools; the page, its data and its test name none, nor a company,
+    a chatbot or another site.
 - **`/snow-day-chance/`** (`src/pages/snow-day.ts`, words in `src/copy-snow-day.ts`, its heading and
   title in `HEADING` there alone) is for whoever asks how likely a snow day is tomorrow. One big
   number comes first: the highest chance on the map, with its day and its place in the same sentence,
@@ -345,7 +358,7 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
     a ZIP code stays on the device. With scripts off the box sends nothing and opens the front page's
     words. The front page, `/schools/`, each state's page and `/about/` lead to it. It has no lastmod,
     as what it says moves with every forecast.
-- **The picture of a link.** `/about/`, `/snow-day-chance/` and the lists (`/schools/`, a state's, its private schools')
+- **The picture of a link.** `/about/`, `/ai-search/`, `/snow-day-chance/` and the lists (`/schools/`, a state's, its private schools')
   name the front page's picture (`og:image`, `PREVIEW_PICTURE` in `render.ts`; docs/live.md, "The
   picture of a link") under their own title, so a phone shows it when their link is texted. The
   136,000 school and district pages do not, for the bytes. It counts as no change of a page
@@ -414,7 +427,8 @@ first found the page saying something new:
   having no chance yet, so its first chance counts too, also where the record starts in a break;
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters);
-- for `/about/`, its words, the row to `/developers/` among them, or its count of schools.
+- for `/about/`, its words, the row to `/developers/` among them, or its count of schools; for
+  `/ai-search/`, its words or its numbers.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
