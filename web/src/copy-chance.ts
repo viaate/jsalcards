@@ -2001,6 +2001,8 @@ function coldApart(cold: ColdStartInput): readonly string[] {
  * docs/predict.md, "A very cold morning with no warning").
  */
 export interface ColdMorningInput {
+  /** Where the day starts, in whole percent (its whole chance). */
+  readonly points: number;
   /** How cold it is forecast to feel at 7 AM, or null where the file left it out for room. */
   readonly feels: number | null;
   /** On how many school mornings a winter it gets this cold there (0: under half a one), or null. */
@@ -2032,7 +2034,9 @@ export interface ColdMorningSaid {
 }
 
 /** The coldest feel at 7 AM (F) that school mornings were counted at (pipeline/snowlight/predict/
- * cold_places.py): of a colder one no count is said. */
+ * cold_places.py): of a colder one no count is said. It is one of the coldest mornings of its place
+ * only where the day starts over 1%: at 1% cold near that comes there about six mornings a winter or
+ * more, or it is North Dakota. */
 const COLD_COUNTED = -24;
 
 /** The snow or ice that raised a day with no alert of its own. */
@@ -2321,7 +2325,7 @@ const headline = {
               ? 'A cold weather advisory is out for that day.'
               : 'A cold weather advisory is out, not a warning.',
       often === null
-        ? feels !== null && feels < COLD_COUNTED
+        ? feels !== null && feels < COLD_COUNTED && cold.points > 1
           ? 'This is one of the coldest mornings here.'
           : null
         : often === 0
@@ -2603,8 +2607,8 @@ const row = {
    * snow alert beside it would do, and what lowers it. One that starts as low as any day does
    * (North Dakota's own number, and cold that a place gets often) says only that. None out is said
    * of the morning alone: one may be out right now for today, or start later on the day. */
-  coldMorning: (day: string, cold: ColdMorningInput, points: number): string => {
-    if (points <= 1) return 'No day starts lower than this.';
+  coldMorning: (day: string, cold: ColdMorningInput): string => {
+    if (cold.points <= 1) return 'No day starts lower than this.';
     const named = cold.alert ?? cold.weather ?? null;
     return [
       'The rarer such cold is here, the higher this day starts.',

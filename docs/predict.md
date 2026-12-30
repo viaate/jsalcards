@@ -3336,7 +3336,8 @@ Under the chance, in this order, each line only where its case is there (`chance
    out.";
 5. "It gets this cold here about one school morning a winter.", "... about 3 school mornings a winter.", "Cold
    like this is very rare here on school mornings." (under half a morning), or below -24 F, where nobody
-   counted, "This is one of the coldest mornings here.";
+   counted, "This is one of the coldest mornings here.", but only where the day starts over 1%: at 1% cold
+   near that comes there about six mornings a winter or more (or it is North Dakota), and nothing is said;
 6. "School was open on Monday, and it was just as cold then.", by the district's own list;
 7. "We don't know yet how often schools here close for cold like this.", in every state but the four with
    their own number, and not beside a snow alert.

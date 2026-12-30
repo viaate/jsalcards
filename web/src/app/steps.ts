@@ -1218,7 +1218,7 @@ function coldMorningView(
         number: plain.startLabel(base.points),
         points: base.points,
         title: build.startColdMorning,
-        text: row.coldMorning(input.day, base, base.points),
+        text: row.coldMorning(input.day, base),
         parts: null,
       },
     ],
