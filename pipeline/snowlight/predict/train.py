@@ -32,6 +32,7 @@ from snowlight.predict.alerts_history import (
     read_season,
     school_day_classes,
     school_day_winds,
+    with_first_ends,
 )
 from snowlight.predict.artifact import (
     SITUATION_KEYS,
@@ -217,6 +218,9 @@ class HistoryPlaces:
     outline_requests: int = 0
     """The IEM outline requests its zone book planned (each a cached fetch; the wind record's
     counts report the wind book's beside the class book's)."""
+    first_ends: bool = False
+    """Read every alert with its first end alone (:func:`~snowlight.predict.alerts_history.
+    with_first_ends`): the signed state test's history, nothing else."""
 
 
 def history_places(
@@ -379,11 +383,12 @@ class SchoolClasses:
 
 def history_rows(places: HistoryPlaces) -> list[HistoryRow]:
     """The class rows of ``places``' season files."""
-    return [
+    rows = [
         row
         for season, path in sorted(places.files.items())
         for row in read_season(path.read_text(encoding="utf-8"), season)
     ]
+    return with_first_ends(rows) if places.first_ends else rows
 
 
 def history_classes(

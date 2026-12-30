@@ -111,20 +111,74 @@ def test_a_product_issued_after_the_snapshot_is_ignored() -> None:
     assert row_classes(early, CHICAGO, WINDOW) == [(date(2025, 1, 6), WeatherClass.SNOW_WARNING)]
 
 
-def test_the_first_products_window_counts_and_an_early_end_once_known() -> None:
-    extended = read_season(
+def longer(first_end: str, last_end: str, status: str = "EXP") -> HistoryRow:
+    """A Winter Storm Warning issued on the evening of Jan 5 (Chicago) from midnight on, made
+    longer: its first product's end and its last."""
+    return read_season(
         season_csv(
             [
                 row(
+                    utc_prodissue="2025-01-06 01:00",
                     utc_issue="2025-01-06 06:00",
-                    utc_init_expire="202501061200",
-                    utc_expire="2025-01-08 18:00",  # extended later: not used
+                    utc_init_expire=at(first_end).strftime("%Y%m%d%H%M"),
+                    utc_expire=at(last_end).strftime("%Y-%m-%d %H:%M"),
+                    status=status,
                 )
             ]
         ),
         2024,
     )[0]
-    assert [day for day, _ in row_classes(extended, CHICAGO, WINDOW)] == [date(2025, 1, 6)]
+
+
+def days_of(item: HistoryRow) -> list[date]:
+    return [day for day, _ in row_classes(item, CHICAGO, WINDOW)]
+
+
+def test_an_alert_made_longer_counts_for_the_days_added() -> None:
+    # First to 06:00 on the 6th, then to noon on the 8th (Chicago). An alert is made longer before
+    # its end comes, so by 21:00 on the 6th it was known that it went on past the first end.
+    item = longer("2025-01-06T12:00:00", "2025-01-08T18:00:00")
+    assert days_of(item) == [date(2025, 1, 6), date(2025, 1, 7), date(2025, 1, 8)]
+    assert item.event(at("2025-01-06T11:59:00")).end == at("2025-01-06T12:00:00")
+    assert item.event(at("2025-01-06T12:00:00")).end == at("2025-01-08T18:00:00")
+
+
+def test_a_longer_end_is_not_known_while_the_first_one_stands() -> None:
+    # First to 17:00 on the 7th, then to noon on the 8th. At 21:00 on the 6th only the first end
+    # is known, and the 7th counts by it; at 21:00 on the 7th the alert has outlived it.
+    item = longer("2025-01-07T23:00:00", "2025-01-08T18:00:00")
+    seen = {day: item.event(WINDOW.snapshot(day, CHICAGO)).end for day in days_of(item)}
+    assert seen == {
+        date(2025, 1, 6): at("2025-01-07T23:00:00"),
+        date(2025, 1, 7): at("2025-01-07T23:00:00"),
+        date(2025, 1, 8): at("2025-01-08T18:00:00"),
+    }
+
+
+def test_an_alert_made_longer_and_ended_before_six_counts_for_no_day_after() -> None:
+    # Longer to 17:59 on the 6th: over before the 7th's window opens at 18:00, as it is when it
+    # was made longer still and called off at 17:59.
+    for status in ("EXP", "CAN"):
+        assert days_of(longer("2025-01-06T12:00:00", "2025-01-06T23:59:00", status)) == [
+            date(2025, 1, 6)
+        ]
+    # A minute into the window it counts, as an alert whose first end that is does.
+    assert days_of(longer("2025-01-06T12:00:00", "2025-01-07T00:01:00"))[-1] == date(2025, 1, 7)
+
+
+def test_an_alert_made_longer_and_taken_back_by_the_snapshot_adds_no_day() -> None:
+    # Called off, or upgraded, at 20:59 on the 6th: at 21:00 it is out no more.
+    for status in ("CAN", "UPG"):
+        gone = longer("2025-01-06T12:00:00", "2025-01-07T02:59:00", status)
+        assert days_of(gone) == [date(2025, 1, 6)]
+        # Two minutes later it was still out at the snapshot.
+        assert days_of(longer("2025-01-06T12:00:00", "2025-01-07T03:01:00", status)) == [
+            date(2025, 1, 6),
+            date(2025, 1, 7),
+        ]
+
+
+def test_an_early_end_counts_once_known() -> None:
     cancelled = read_season(
         season_csv(
             [

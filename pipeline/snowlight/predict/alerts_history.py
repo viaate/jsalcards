@@ -8,9 +8,17 @@ Source: the IEM VTEC season files the weights build caches
 * ``issued``: ``utc_prodissue``, when the product that put the zone in the event was
   issued. A row issued after a day's snapshot (21:00 local on D-1) does not count
   for D: no later product leaks into the past.
-* the span: ``[utc_issue, utc_init_expire)``, the first product's window, so a later
-  extension does not leak. A row cancelled or upgraded early (its final
-  ``utc_expire`` before its first end) ends there for a snapshot made after it.
+* the span: from ``utc_issue`` to the end as it was known at the moment asked about
+  (:meth:`HistoryRow.known_end`). While the first product's end (``utc_init_expire``) stands,
+  that is the end: an alert made longer later does not leak. Once it has passed, the end is the
+  final ``utc_expire``: an alert is made longer before its end comes, so one still out past its
+  first end had been made longer by then. The files do not say when, nor the ends between the
+  first and the last. A snapshot needs neither: an alert in effect after 18:00 on D-1 was made
+  longer before it got there, and that is all the class of D asks. One made longer and called
+  off or upgraded by the snapshot was out no more, and adds no day. (Before Dec 30, 2026 the
+  first end stood for ever, and the days added counted as days with no alert.)
+  A row cancelled or upgraded early (its final ``utc_expire`` before its first end) ends
+  there for a snapshot made after it.
   Tropical warnings run "until further notice" (no end), ended by the product that
   ended them (:func:`snowlight.weights.archive.close_open_tropical`'s rule for a row
   no product ended).
@@ -30,7 +38,7 @@ import csv
 import io
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
@@ -88,13 +96,13 @@ class HistoryRow:
         return self.final_end if self.status in WITHDRAWING else None
 
     def event_issued(self, as_of: datetime) -> Event:
-        """The event at ``as_of`` under rule D2 (spec-f s. 3): a withdrawn row keeps the first
-        product's window and stops counting from its withdrawal; any other row ends early once
-        its ending product was out, as :meth:`event` has it."""
+        """The event at ``as_of`` under rule D2 (spec-f s. 3): a withdrawn row keeps the end it
+        had (:meth:`known_end`) and stops counting from its withdrawal; any other row ends early
+        once its ending product was out, as :meth:`event` has it."""
         withdrawn = self.withdrawn_at
         if withdrawn is None:
             return self.event(as_of)
-        return Event(self.code, self.issued, self.start, self.end, withdrawn)
+        return Event(self.code, self.issued, self.start, self.known_end(as_of), withdrawn)
 
     def counting(
         self, day: date, zone: str, window: Window
@@ -102,24 +110,40 @@ class HistoryRow:
         """The moments ``[from, until)`` at which the row counts for ``day`` under rule D2
         (:func:`~snowlight.predict.situations.issued_counts` of :meth:`event_issued`), ``until``
         ``None`` for ever; ``None`` when it never counts. One interval per day, so a sweep
-        gives every sample hour of a night at once."""
+        gives every sample hour of a night at once. A day only the longer end of a row made
+        longer reaches counts from its first end on (:meth:`known_end`)."""
+        since = self.issued
         open_span = Event(self.code, self.issued, self.start, self.end)
         if not issued_counts(open_span, day, zone, window, self.issued):
-            return None
+            if self.end is None or self.final_end <= self.end:
+                return None
+            open_span = Event(self.code, self.issued, self.start, self.final_end)
+            if not issued_counts(open_span, day, zone, window, self.issued):
+                return None
+            since = max(self.issued, self.end)
         withdrawn = self.withdrawn_at
         if withdrawn is not None:
-            return (self.issued, withdrawn) if withdrawn > self.issued else None
+            return (since, withdrawn) if withdrawn > since else None
         if self.end is not None and self.final_end >= self.end:
-            return self.issued, None
+            return since, None
         cut = Event(self.code, self.issued, self.start, self.final_end)
         if issued_counts(cut, day, zone, window, max(self.issued, self.final_end)):
             return self.issued, None
         return (self.issued, self.final_end) if self.final_end > self.issued else None
 
+    def known_end(self, as_of: datetime) -> datetime | None:
+        """The end the row had at ``as_of``, an early end aside: its first product's while that
+        stands, its final one once the first has passed (the module docstring says why). A row
+        made longer and taken back by then is out no more, so it has its first end alone."""
+        withdrawn = self.withdrawn_at
+        if self.end is None or as_of < self.end or (withdrawn is not None and withdrawn <= as_of):
+            return self.end
+        return self.final_end
+
     def event(self, as_of: datetime) -> Event:
-        """The event as it was known at ``as_of``: ended early only once the ending product
-        was out."""
-        end = self.end
+        """The event as it was known at ``as_of``: made longer only once its first end had
+        passed, ended early only once the ending product was out."""
+        end = self.known_end(as_of)
         if self.final_end <= as_of and (end is None or self.final_end < end):
             end = self.final_end
         return Event(self.code, self.issued, self.start, end)
@@ -196,6 +220,16 @@ def _close_tropical(item: tuple[HistoryRow, str], ends: Mapping[str, datetime]) 
     )  # fmt: skip
 
 
+def with_first_ends(rows: Iterable[HistoryRow]) -> list[HistoryRow]:
+    """``rows`` with no alert made longer, as this reader had them before Dec 30, 2026. For the
+    signed state test alone, whose rows were registered on that reading (docs/predict.md, "No
+    alert, right after a storm: the test on other states' files")."""
+    return [
+        row if row.end is None else replace(row, final_end=min(row.final_end, row.end))
+        for row in rows
+    ]
+
+
 def no_school_day(day: date) -> bool:
     """A day that is no school day (a weekend, a holiday, the summer)."""
     return not is_school_day(day)
@@ -234,8 +268,8 @@ def row_classes(
 def row_left_days(row: HistoryRow, zone: str, window: Window) -> list[date]:
     """The school days a winter alert ``row`` would have counted for in ``zone`` by its first
     product, and no longer did at the day's snapshot: called off, upgraded or ended early by
-    then. Such a day's class says nothing of the alert. Tropical warnings are left out: their
-    first product gives no end."""
+    then. Such a day's class says nothing of the alert. A day only a later, longer end reached is
+    not one of them. Tropical warnings are left out: their first product gives no end."""
     if row.code in TROPICAL:
         return []
     first = Event(row.code, row.issued, row.start, row.end)

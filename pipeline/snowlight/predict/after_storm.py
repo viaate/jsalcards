@@ -252,6 +252,11 @@ def read_history(weather: Path, state: str) -> tuple[History, dict[str, str]]:
         kept = json.loads((folder / state_history.COUNTS).read_text(encoding="utf-8"))
         if weather.name != state_history.DISTRICTS or kept["state"] != state:
             raise StateTestError(f"{state}: the alert history is not this state's weather.parquet")
+        if kept.get(state_history.FIRST_ENDS, True) is not True:
+            raise StateTestError(
+                f"{state}: the test was signed on alerts read with their first end alone; make the"
+                " alert history again with --first-ends"
+            )
         names = (state_history.DISTRICTS, state_history.OFF, state_history.LEFT)
         sha256 = {n: hashlib.sha256((folder / n).read_bytes()).hexdigest() for n in names}
         if any(kept["sha256"].get(name) != digest for name, digest in sha256.items()):

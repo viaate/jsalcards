@@ -33,6 +33,10 @@ rule of ``config/predict.yaml``'s ``weather`` block. What differs is what they a
 
 Every request goes through the pipeline's own client and cache, at most one a second.
 
+An alert made longer counts for the days added (:mod:`snowlight.predict.alerts_history`). The
+state test was registered before the reader did so and keeps the reading it was signed on:
+``--first-ends`` makes its history, and ``predict state-test`` takes no other.
+
 Codes, dates and counts only. No file of it is ever committed: the command writes outside the
 repository or under ``out/internal/``.
 """
@@ -95,6 +99,9 @@ DISTRICTS, CHARTERS, OFF, LEFT = (
 )
 COUNTS: Final = "history.json"
 FILES: Final = (DISTRICTS, CHARTERS, OFF, LEFT, COUNTS)
+FIRST_ENDS: Final = "first_ends"
+"""In ``history.json``: whether every alert was read with its first end alone (``--first-ends``). A
+history made before Dec 30, 2026 has no such line: it was."""
 
 
 class StateHistoryError(RuntimeError):
@@ -251,15 +258,18 @@ class StateHistory:
     """The counts behind them, for ``history.json``."""
 
 
-def build(
+def build(  # noqa: PLR0913 - the inputs of one history
     cache: WeightsCache,
     schools: pl.DataFrame,
     config: PredictConfig,
     seasons: Sequence[int],
     of: Sequence[str],
+    *,
+    first_ends: bool = False,
 ) -> StateHistory:
     """The history of ``schools`` over the school years ``seasons``, from the rows of the offices
-    ``of`` (see the module docstring).
+    ``of`` (see the module docstring). ``first_ends`` reads every alert with its first end alone,
+    as the signed state test was registered.
 
     Raises:
         snowlight.sources.nws.http.FetchError: a file did not arrive.
@@ -276,6 +286,7 @@ def build(
 
     counties = zones.load_counties(cache)
     places = train.places_from_files(cache, counties, files, schools, settle)
+    places.first_ends = first_ends
     classes = train.history_classes(places, schools, config)
     weather, _, _, charter = train.weather_history(places, schools, config, classes)
     off_classes = train.history_classes(places, schools, config, no_school_day)
@@ -302,6 +313,7 @@ def build(
             "charter_leas": train.charter_lea_schools(schools)["district_id"].n_unique(),
             "district_days": {year: {**counts} for year, counts in by_year(weather).items()},
             "charter_days": {year: {**counts} for year, counts in by_year(charter).items()},
+            FIRST_ENDS: first_ends,
         },
     )
 
@@ -396,6 +408,11 @@ def register(actions: "argparse._SubParsersAction[argparse.ArgumentParser]") -> 
         "--site-data", type=Path, default=None, help="read meta.json and points.bin here instead"
     )
     parser.add_argument("--weights-cache", type=Path, default=train.TrainPaths().weights_cache)
+    parser.add_argument(
+        "--first-ends",
+        action="store_true",
+        help="read no alert as made longer: for the signed state test alone",
+    )
     parser.set_defaults(handler=run)
 
 
@@ -426,7 +443,7 @@ def run(args: argparse.Namespace) -> int:
         with HttpCache(client) as http:
             cache = WeightsCache(http, root=args.weights_cache, siblings=())
             of = offices(cache, state)
-            found = build(cache, schools, config, seasons, of)
+            found = build(cache, schools, config, seasons, of, first_ends=args.first_ends)
     except (StateHistoryError, DarkError, FetchError, OSError, ValueError) as error:
         sys.stderr.write(f"predict state-history: {type(error).__name__}: {error}\n")
         return 1

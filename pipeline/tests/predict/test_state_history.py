@@ -523,6 +523,33 @@ def test_the_command_writes_the_history_and_prints_counts_only(
     assert not [leaid for leaid in DISTRICTS if leaid in json.dumps(kept)]
 
 
+def test_an_alert_made_longer_counts_and_the_signed_test_s_reading_leaves_it_out(
+    server: Server, site: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The advisory of a Wednesday, midnight to noon, made longer to noon on Friday.
+    friday_noon = datetime(2025, 1, 10, 18, tzinfo=UTC)
+    longer = [alert("WW.Y", "MOZ002", SAME_ZONE, wfo="LSX", ended=friday_noon)]
+    server.files[archive.year_url(NEW, offices=("EAX", "LSX"))] = season_csv(longer)
+    monkeypatch.setattr(state_history, "make_client", server.client)
+    monkeypatch.setattr(state_history, "Pace", lambda: Pace(gap=0.0))
+    shared = ["--site-data", str(site), "--weights-cache", str(tmp_path / "cache")]
+    days: dict[bool, list[date]] = {}
+    for first_ends in (False, True):
+        out = tmp_path / f"out-{first_ends}"
+        args = ["--state", "MO", "--out", str(out), *shared]
+        flag = ["--first-ends"] if first_ends else []
+        assert main(["predict", "state-history", *args, *flag]) == 0
+        weather = pl.read_parquet(out / "weather.parquet")
+        mine = weather.filter((pl.col("district") == B) & (pl.col("day") > date(2025, 1, 1)))
+        days[first_ends] = mine["day"].to_list()
+        kept = json.loads((out / "history.json").read_text(encoding="utf-8"))
+        assert kept["first_ends"] is first_ends
+    assert days == {
+        False: [SAME_ZONE, date(2025, 1, 9), date(2025, 1, 10)],
+        True: [SAME_ZONE],
+    }
+
+
 def test_the_command_says_why_it_cannot(
     server: Server,
     site: Path,

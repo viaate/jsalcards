@@ -209,6 +209,25 @@ def test_the_counting_interval_is_the_rule_at_every_moment() -> None:
             _counting_matches_the_rule(item, day)
 
 
+def test_a_night_only_the_longer_end_reaches_counts_from_the_first_end_on() -> None:
+    # First to 14:00 the day before, then to noon on the day: known to go on once 14:00 passed.
+    item = row(
+        "WS.W", local("06:00"), local("08:00"), local("14:00"),
+        final_end=local("12:00", before=False),
+    )  # fmt: skip
+    assert item.counting(DAY, KC, WINDOW) == (local("14:00"), None)
+    assert state([item], local("13:15"))[0] is WeatherClass.NONE
+    for moment in (local("16:15"), local("21:00"), morning_record(DAY, KC)):
+        assert state([item], moment)[0] is WeatherClass.SNOW_WARNING
+    # Called off at 22:00 after all: it stops there, as an alert never made longer does.
+    called_off = row(
+        "WS.W", local("06:00"), local("08:00"), local("14:00"),
+        final_end=local("22:00"), status="CAN",
+    )  # fmt: skip
+    assert called_off.counting(DAY, KC, WINDOW) == (local("14:00"), local("22:00"))
+    assert state([called_off], local("22:15"))[0] is WeatherClass.NONE
+
+
 # --- the sweep ----------------------------------------------------------------------------------
 
 

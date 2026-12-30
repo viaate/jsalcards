@@ -697,9 +697,12 @@ def _moved(name: str) -> Callable[[Path], None]:
     return edit
 
 
-def _another_state(folder: Path) -> None:
-    kept = json.loads((folder / "history.json").read_text("utf-8"))
-    (folder / "history.json").write_text(json.dumps(kept | {"state": "VA"}), "utf-8")
+def _kept(**changes: object) -> Callable[[Path], None]:
+    def edit(folder: Path) -> None:
+        kept = json.loads((folder / "history.json").read_text("utf-8"))
+        (folder / "history.json").write_text(json.dumps(kept | changes), "utf-8")
+
+    return edit
 
 
 @pytest.mark.parametrize(
@@ -714,7 +717,8 @@ def _another_state(folder: Path) -> None:
         (_moved("weather.parquet"), "changed since"),
         (_moved("weather-off.parquet"), "changed since"),
         (_moved("weather-left.parquet"), "changed since"),
-        (_another_state, "not this state's"),
+        (_kept(state="VA"), "not this state's"),
+        (_kept(first_ends=False), "make the alert history again with --first-ends"),
         (lambda folder: (folder / "weather-left.parquet").unlink(), "does not read"),
         (lambda folder: (folder / "days.csv").unlink(), "day file does not read"),
     ],
@@ -731,6 +735,14 @@ def test_a_file_that_is_not_what_it_must_be_is_refused_and_leaves_no_receipt(
     assert not bench.receipts()
     # Put right, it is scored: nothing was seen.
     assert bench.run(west, south)[0] == 0
+
+
+def test_a_history_made_as_the_test_was_signed_is_taken(bench: Bench) -> None:
+    west, south = known_answers()
+    args = [west.write(bench.root), south.write(bench.root)]
+    for state in ("WV", "NM"):
+        _kept(first_ends=True)(bench.root / state)
+    assert bench.run(*args)[0] == 0
 
 
 def test_a_day_file_whose_districts_are_not_the_history_s_is_refused(bench: Bench) -> None:

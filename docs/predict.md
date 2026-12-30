@@ -5399,7 +5399,7 @@ cause 6 below, or a write whose answer was lost after the commit), 1 an error.
 | `uv run snowlight predict alert-levels --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of its alert days (`model.alert_levels`: advisory, snow warning and cold, first and later days) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by class and school year (ice storm and blizzard warning days too, never served) and the config's lines; exits 1 when first and later days apart are not better held out, and with `--check` when the config differs (see "Missouri's alert days from its own record"). Counts by class and school year only. |
 | `uv run snowlight predict day-after-level --weather out/internal/predict/weather.parquet [--check]` | Counts Missouri's record of the day after a winter closing (`model.day_after`) from the committed `mo-days-ed1.csv.gz` and the labels run's class history, prints the held-out check by school year and the config's lines; `--check` exits 1 when the config differs (see "The day after a winter closing in Missouri"). Counts by school year only. |
 | `uv run snowlight predict day-after-high --weather out/internal/predict/weather.parquet [--check]` | Counts the two constants of the day after a winter closing by its forecast high (`model.day_after_high`) from the committed `mo-days-ed1.csv.gz` and `mo-highs.csv.gz` and Missouri's class history, prints the scores held out by storm and by school year beside the flat numbers, the chance at each high and the config's lines; exits 1 when the rule is not better held out than every flat number, and with `--check` when the config or a file's digest differs (see "The day after a winter closing, by the forecast high"). Totals only. |
-| `uv run snowlight predict state-history --state MO --out DIR [--site-data DIR] [--weights-cache DIR]` | Makes one state's alert-class history again from public data: the deployed school directory (or `meta.json` and `points.bin` in `--site-data`), the alert archive's rows of the state's own weather offices, the zone outlines and the rules of `predict labels`. Writes `weather.parquet`, `weather-charter.parquet`, `weather-off.parquet` (the days that are no school days), `weather-left.parquet` (the school days an alert left before the 9 PM snapshot) and `history.json` (the counts behind them) into DIR, which must be outside the repository or under `out/internal/`: none is ever committed. `day-after-level` and `alert-levels` read the first without `--check` (see "One state's alert history, rebuilt from public data"). Prints counts by class and school year only. |
+| `uv run snowlight predict state-history --state MO --out DIR [--first-ends] [--site-data DIR] [--weights-cache DIR]` | Makes one state's alert-class history again from public data: the deployed school directory (or `meta.json` and `points.bin` in `--site-data`), the alert archive's rows of the state's own weather offices, the zone outlines and the rules of `predict labels`. Writes `weather.parquet`, `weather-charter.parquet`, `weather-off.parquet` (the days that are no school days), `weather-left.parquet` (the school days an alert left before the 9 PM snapshot) and `history.json` (the counts behind them) into DIR, which must be outside the repository or under `out/internal/`: none is ever committed. `day-after-level` and `alert-levels` read the first without `--check` (see "One state's alert history, rebuilt from public data"). `--first-ends` reads every alert with its first end alone, as before Dec 30, 2026: the signed state test's files are made with it, and `state-test`, `state-highs` and `state-test-levels` refuse a file made without it (see "An alert that was made longer"). Prints counts by class and school year only. |
 | `uv run snowlight predict state-highs --state WV --weather DIR/weather.parquet --out DIR [--accept-gaps] [--site-data DIR]` | Reads the forecast highs `state-test` needs from the public forecast archive, before any closing is read: for each district with a winter alert on one school day and none on the next, the next day's high as of 9 PM the evening before. Writes `highs.parquet` and `highs.json` (its SHA-256, and why a day has no high) into DIR, outside the repository or under `out/internal/`. At most one request a second; a run that was stopped goes on where it was. Prints counts by school year only. |
 | `uv run snowlight predict state-test --state WV --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet --state NM --days FILE --weather DIR/weather.parquet --highs DIR/highs.parquet` | Scores Missouri's numbers for a school day with no alert right after a storm, and the rule by the forecast high, once, on other states' files (see "No alert, right after a storm: the test on other states' files"). `--without-highs` in place of the `--highs` leaves that rule unjudged. Refuses a changed rule file, a state or file scored before, Missouri, North Dakota, Illinois and every other state read before the rule, and any day the rule does not allow. Writes its receipt to `~/.snowlight/state-test` before it says a result. Counts by state, question and school year only. |
 | `uv run snowlight predict state-test-levels --weather DIR/weather.parquet [--check]` | Counts the four numbers that test asks about from Missouri's committed record and its rebuilt alert history, with the held-out check by school year; `--check` exits 1 when the frozen rule file (`pipeline/data/predict/state-test.json`) says something else. |
@@ -9109,6 +9109,58 @@ school day's is; and `weather-left.parquet`, the school days a winter alert over
 district would have counted for by its first message and had left by the 9 PM snapshot (called off,
 upgraded or ended early). The first two files are the same bytes as before.
 
+### An alert that was made longer (Dec 30, 2026: the reader of past alerts repaired)
+
+**The fault.** The reader of past alerts (`pipeline/snowlight/predict/alerts_history.py`) gave an alert the
+end of its first message for ever, so that nothing sent later could leak into the past. An alert that was
+made longer, often days before, then counted as no alert on the days added. On Jan 16, 2024 most of
+Illinois had a wind chill warning, and the history said none. The site reads live alerts with their newest
+end, so the past and the live day were not read alike.
+
+**The rule now** (`HistoryRow.known_end`). While the first end stands, it is the end. Once it has passed,
+the end is the last one the archive has: an alert is made longer before it runs out, so one that is still
+out after its first end had been made longer by then. The archive says neither when nor what stood
+between, and the 9 PM snapshot needs neither: what counts for a day was in effect after 6 PM the evening
+before. An alert that was made longer and then called off or replaced by 9 PM adds no day.
+
+**Checked against the messages themselves**, which carry their time: every message of 566 alerts was read
+(166 in Missouri, Illinois, Ohio and North Dakota, and 400 drawn at random from the rest of the country).
+Those alerts add 4,151 days to a forecast zone, and all 4,151 were really out at 9 PM the evening before, by
+a message sent at least 3 hours earlier (half of them 17 hours or more). 1,546 alerts change a district's
+day: 539 of them were read, the other 1,007 rest on the rule.
+
+**How much it moves** (school years 2015-16 to 2025-26, alerts only): 39,154 school days of 10,453 districts
+take another class, 38,737 of them from no alert. None goes down.
+
+| Class | Before | Now |
+|---|---|---|
+| Advisory | 596,972 | 624,231 (+4.6%) |
+| Extreme cold or wind chill warning | 51,305 | 56,610 (+10.3%) |
+| Winter storm warning | 216,188 | 221,178 (+2.3%) |
+| Blizzard warning | 22,561 | 23,203 (+2.8%) |
+| Lake effect snow warning | 9,660 | 9,917 (+2.7%) |
+| Ice storm warning | 7,433 | 7,717 (+3.8%) |
+| Tropical warning | 7,932 | 7,932 |
+
+**Who reads it.** `predict labels` and `predict train` (the class history, and with it `predict exposure`,
+`forecast-climate`, `alert-levels`, `day-after-level` and `day-after-high`), the wind record,
+`state-history`, the outlook's heads-ups (off), the tuning checks and the stations' wind days: all of them
+get the longer end. No pass reads it, so no chance moves until a file is built again.
+
+**What keeps the first ends.** The signed test on West Virginia and New Mexico (`state-history
+--first-ends`; its note of Dec 30 below). Missouri's counts in the config, Ohio's and North Dakota's levels
+and each district's own part are pinned to the files they were counted from and stand.
+
+**Before `predict exposure` writes its file again**, the start of an extreme cold day needs a ruling ("Where
+an extreme cold warning day starts"). Its edges, 0.8 and 2.0 such days a winter, were ruled on days counted
+with the first ends: 0.8 was the most any district of Missouri, Illinois and Ohio had, 2.0 the lower quarter
+of North Dakota's. Counted with the longer ends the same two are 0.9 and 2.3. New days on the old edges
+would lower such a day's start by up to 31 points in a few places, for a change of unit and not for a
+closing seen.
+
+**Still open.** An alert called off between 6 and 9 PM still counts for the next day, as before. A later
+message can move an alert's start, and the archive then has only the last start.
+
 ### No alert, right after a storm: the test on other states' files (registered Dec 24, 2026: nothing scored, no chance moves)
 
 **What it asks.** What should we say on a school day with **no** winter alert that comes right after
@@ -9235,12 +9287,13 @@ scores were committed; nothing was changed after the first count). All four are 
 - **The frozen file** is `pipeline/data/predict/state-test.json`: the limits, the numbers and the
   SHA-256 of the files they were counted from. Its own SHA-256, which the scorer checks, is
   `9c45120981cc0f50830b9b86616f615ae6aedbc3b026605312a36d0d85016c40`. The alert history is not
-  committed; `state-history --state MO` makes it again, and `state-test-levels --check` then compares.
+  committed; `state-history --state MO --first-ends` makes it again, and `state-test-levels --check` then
+  compares.
 
 **What to run when a file arrives** (from `pipeline/`; `DIR` is outside the repository):
 
-1. `uv run snowlight predict state-history --state WV --out DIR/WV`: the state's alerts, about a
-   minute. It reads no closing.
+1. `uv run snowlight predict state-history --state WV --first-ends --out DIR/WV`: the state's alerts, about
+   a minute. It reads no closing. (`--first-ends` since Dec 30, 2026: the note at the end of this section.)
 2. `uv run snowlight predict state-test --state WV --days WV.csv --weather DIR/WV/weather.parquet
    --state NM --days NM.csv --weather DIR/NM/weather.parquet`: the score, once. From Jan 26 one state
    alone is taken.
@@ -9399,6 +9452,13 @@ predict state-test: NM and WV take the level of Missouri's record; the level of 
 `tests/predict/test_state_test_high.py` and `test_state_highs.py` hold the rest on made-up states: each
 answer, too few rows, highs that are missing, numbers that stay hidden, changed files, a stopped fetch, and
 the registered answers alike with this and without.
+
+**Added Dec 30, 2026: its alert history is made with `--first-ends`.** Until that day the reader of past
+alerts gave an alert the end of its first message for ever, also when it was made longer days before ("An
+alert that was made longer"). The rule above was registered, and its numbers were counted, on that
+reading. What was signed stands, so the test keeps it: `state-history --first-ends` reads as before, and
+`state-highs`, `state-test` and `state-test-levels` refuse a history made without it. A history made before
+Dec 30, 2026 is taken as it is. No word, number, limit or file of the rule moves, and no closing was read.
 
 ### A storm over the days off (Dec 24, 2026: the pass keeps them; a Missouri chance from them is built, switched off)
 
@@ -9711,7 +9771,7 @@ the schools each wind row reaches. How far the two placements sit apart is count
 `weather-wind-stats.json` (`placement`: the eligible schools whose time zone differs, those
 some class zone version reaches in one book and not the other, the class versions that differ,
 each book's IEM outline requests and the weights-cache bytes the second book added). Each wind
-row is read as a class row is: issued by the snapshot (9 PM the evening before), its first product's span overlapping
+row is read as a class row is: issued by the snapshot (9 PM the evening before), its span as known then overlapping
 6 PM to 9 AM, each school in the time zone it is classed in.
 
 **`weather-wind.parquet`** (internal, beside `weather.parquet`; never committed). One row per
@@ -10074,7 +10134,7 @@ before, all from products issued before the snapshot (none from a later one):
   (PHI) had replaced the warning for NJZ008 with an advisory (WW.Y NEW) at 20:30 EDT.
 - 1 (open) on 2019-02-04 the history counts as a day with no alert: Seattle (SEW) had extended
   the WAZ503 advisory at 15:36 PST to 22:00, past 21:00, where the first product ended it at
-  18:00.
+  18:00. (Since Dec 30, 2026 the history counts it: "An alert that was made longer".)
 
 Whether these labels are relabeled is rule D2's call (S7-F, lane F2): the training labels keep
 the history's class until then.
@@ -10310,7 +10370,8 @@ folder named with `--out`), except the model file below.
 yet taken back, its span is not empty and the span overlaps the day's window (18:00 the day
 before to 09:00). History reads a row whose final action is a cancel or an upgrade as taken
 back at its final `utc_expire`, and before that as its first product gave it; any other row
-ends early once its ending product was out, as before. Watches and cold advisories count by
+ends early once its ending product was out, as before. A row that was made longer has the longer
+end from its first end on (since Dec 30, 2026: "An alert that was made longer"). Watches and cold advisories count by
 the same rule. The shipped pass is unchanged, and its live memory does not follow this rule: it
 drops a cancelled or upgraded alert only when a pass reads the take-back, on some passes and
 not on others ("The alert is over" above). Its 21:00 training snapshot keeps the shipped rule
