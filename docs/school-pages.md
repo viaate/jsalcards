@@ -547,12 +547,12 @@ built, or, a district's, its file's `Last-Modified` does.
 
 ## The map on the page
 
-**Four states so far.** `ONE_ADDRESS_STATES` in `web/src/one-address.ts` is the one list: North
-Carolina, Tennessee, Alabama and Ohio. Everything below holds for a school or a district there.
-Anywhere else its page is as it always was: a script in its head sends a person on to
+**Every state.** `ONE_ADDRESS_STATES` in `web/src/one-address.ts` is the one switch, and it says
+`'all'`: everything below holds for each school and district with a page. That line is also the way
+back: a list of states in its place (`['nc', 'oh']`) keeps it to them, an empty one turns it off.
+In a state left out a page is as it was before: a script in its head sends a person on to
 `/?school=<id>` (a district's: `/?district=<id>`), crawlers stay, and the address bar, Share and
-`/post` give the address by id. A state is turned on by adding its code to the list, all of them by
-`'all'`, and off by taking it out. The build says how many pages it made of each kind
+`/post` give the address by id. The build says how many pages it made of each kind
 (`oneAddress` and `sentOn` in its last line). `SNOWLIGHT_ONE_ADDRESS=ks` (or `all`, or empty) builds
 with another list, for tests alone; no workflow sets it.
 

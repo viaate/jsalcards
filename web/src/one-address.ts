@@ -10,7 +10,7 @@
  */
 export type AddressStates = readonly string[] | 'all';
 
-export const ONE_ADDRESS_STATES: AddressStates = ['nc', 'tn', 'al', 'oh'];
+export const ONE_ADDRESS_STATES: AddressStates = 'all';
 
 /** Whether a school's or a district's page in `state` ("NC", "nc") is its one address. */
 export function oneAddress(state: string, states: AddressStates = ONE_ADDRESS_STATES): boolean {
