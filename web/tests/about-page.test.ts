@@ -19,7 +19,7 @@ import type { PagesSummary, RawInputs } from '../src/pages/build';
 import { ACCOUNTS, LOGO_PATH } from '../src/pages/about';
 import type { ChangesFile } from '../src/pages/changes';
 import { LIST_GAP, PAGE_CSS } from '../src/pages/render';
-import { SITE } from '../src/pages/slug';
+import { ASK_EXAMPLE, SITE, askAddress } from '../src/pages/slug';
 import { NO_FIXES, detailsIndex, meta, shard } from './fixtures/school-pages';
 
 const WEB = path.resolve(import.meta.dirname, '..');
@@ -180,6 +180,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
     expect(hrefs).toEqual([
       '/?how',
       '/snow-day-chance/',
+      askAddress(ASK_EXAMPLE),
       '/',
       '/schools/',
       ...ACCOUNTS.map(({ url }) => url),

@@ -92,7 +92,7 @@ describe('the map in words', () => {
     start();
     await wait(50);
     expect(said()).toBe(
-      'Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today (Tue, Dec 8) in 2 states: Kansas (1 district or school) and Virginia (1). More can come in these 2 and in Vermont: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8), and the snow day chance for today (Tue, Dec 8) and tomorrow (Wed, Dec 9) is 5% or less. Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.',
+      'Tue, Dec 8, 2026, 6:40 AM EST. Closings or delays are posted for today (Tue, Dec 8) in 2 states: Kansas (1 district or school) and Virginia (1). More can come in these 2 and in Vermont: open the state’s page. In every other state on the map, Snowlight has found no closing, delay or remote day so far for today (Tue, Dec 8), and the snow day chance for today (Tue, Dec 8) and tomorrow (Wed, Dec 9) is 5% or less. Each of the 5 schools on Snowlight has its own answer on its own page. Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.',
     );
     expect(
       [...document.querySelectorAll('#words a')].map((link) => link.getAttribute('href')),
@@ -102,7 +102,9 @@ describe('the map in words', () => {
   it('asks for no directory while nothing is listed', async () => {
     start();
     await wait(50);
-    expect(said()).toContain('Snowlight has found no closings or delays so far for today');
+    expect(said()).toContain(
+      'Snowlight has found no closing, delay or remote day so far for today',
+    );
     expect(directory).not.toHaveBeenCalled();
   });
 
@@ -121,7 +123,7 @@ describe('the map in words', () => {
     await wait(50);
     served = { closings: null, facts: null };
     await wait(80 * 60_000);
-    expect(said()).toContain('Snowlight has found no closings or delays');
+    expect(said()).toContain('Snowlight has found no closing');
     await wait(10 * 60_000);
     expect(said()).toBe('');
   });

@@ -46,6 +46,7 @@ import {
   sitemapFiles,
 } from '../src/pages/site-files';
 import {
+  ASK,
   districtPath,
   idKey,
   idsPath,
@@ -914,13 +915,15 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
   it('lists every school once by state and the first two letters of its name, linked from llms.txt', () => {
     const files = build();
     const lists = [...files.entries()].filter(([file]) => file.includes('/names/'));
-    const lines = lists.flatMap(([, text]) => text.split('\n').slice(1, -1));
+    // Under the first line, two on what is posted and on the chances (tests/name-lists.test.ts).
+    const lines = lists.flatMap(([, text]) => text.split('\n').slice(3, -1));
     expect(lines).toHaveLength(ROWS.length);
-    expect(files.get(namesPath('KS', 'sh').slice(1))).toBe(
+    const [first, , , ...rest] = (files.get(namesPath('KS', 'sh').slice(1)) ?? '').split('\n');
+    expect([first, ...rest].join('\n')).toBe(
       [
         'Schools in Kansas whose names start with SH. Each line: name | city | grades | Public or Private | page',
-        `Shawnee Mission East High | Prairie Village | 9–12 | Public | ${SITE}${address(files, SHAWNEE_MISSION_EAST)}`,
-        `Shawnee Mission North High | Overland Park | 9–12 | Public | ${SITE}${address(files, NORTH)}`,
+        `Shawnee Mission East High | Prairie Village | 9–12 | Public | ${SITE}${address(files, SHAWNEE_MISSION_EAST)} | Closed Tue, Dec 1 · Winter storm · Posted Tue, Dec 1, 5:10\u00a0AM CST`,
+        `Shawnee Mission North High | Overland Park | 9–12 | Public | ${SITE}${address(files, NORTH)} | Delayed start Wed, Dec 2 · 2-hour delay · Posted Tue, Dec 1, 5:45\u00a0AM CST`,
         '',
       ].join('\n'),
     );
@@ -951,8 +954,10 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
       path: '/schools/ny/the-lakeview-school-300000000000/',
     };
     const written = new Map<string, string>();
-    nameLists([school] as unknown as Parameters<typeof nameLists>[0], (file, text) =>
-      written.set(file, text),
+    nameLists(
+      [school] as unknown as Parameters<typeof nameLists>[0],
+      { read: null, next: null },
+      (file, text) => written.set(file, text),
     );
     expect([...written.keys()].sort()).toEqual([
       'schools/ny/names/la.txt',
@@ -974,8 +979,10 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     }));
     many.push({ ...many[0], name: 'P.S.', path: '/schools/ny/p-s-200000000000/' } as never);
     const written = new Map<string, string>();
-    const found = nameLists(many as unknown as Parameters<typeof nameLists>[0], (file, text) =>
-      written.set(file, text),
+    const found = nameLists(
+      many as unknown as Parameters<typeof nameLists>[0],
+      { read: null, next: null },
+      (file, text) => written.set(file, text),
     );
     expect(found.files).toBe(written.size);
     expect(found.most).toBeLessThanOrEqual(NAME_LIST_BYTES);
@@ -1439,7 +1446,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
 });
 
 describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
-  it('says how to find a school in its markup: a person the live map first, then the states; tools the two address patterns under that', () => {
+  it('says how to find a school in its markup: a person the live map first, then the states; tools the address patterns under that', () => {
     const html = build().get(NOT_FOUND) ?? '';
     const text = visible(html);
     expect(html).toContain('<title>Page not found | Snowlight</title>');
@@ -1452,7 +1459,7 @@ describe('the 404 page (src/pages/site-files.ts notFoundPage)', () => {
     // What a person reads first, from the heading on: the map, then the list of states.
     const main = /<main class="list">(.*?)<\/main>/u.exec(html)?.[1] ?? '';
     expect(main).toMatch(
-      /^<h1>Page not found<\/h1><p>There is no page at this address\. You can find your school on the live map, or by its state\.<\/p><p class="map"><a href="\/">Live map<\/a><\/p><p class="map"><a href="\/schools\/">Schools by state<\/a><\/p><p>For apps and other tools:<\/p><ul><li>By name: [^<]+<\/li><li>By NCES id: [^<]+<\/li><\/ul>$/u,
+      /^<h1>Page not found<\/h1><p>There is no page at this address\. You can find your school on the live map, or by its state\.<\/p><p class="map"><a href="\/">Live map<\/a><\/p><p class="map"><a href="\/schools\/">Schools by state<\/a><\/p><p>For apps and other tools:<\/p><ul><li>By name, with the answer in plain words: [^<]+<\/li><li>By name: [^<]+<\/li><li>By NCES id: [^<]+<\/li><\/ul>$/u,
     );
     expect(text).not.toMatch(
       /source:|\bcit(?:e|ation)|credit|attribution|licen[cs]e|courtesy of|\b(?:today|tomorrow)\b/iu,
@@ -1859,9 +1866,12 @@ describe('sitemaps, links and titles', () => {
     const written = new Set(HTML(files).map(([file]) => `/${file.replace(/index\.html$/u, '')}`));
     for (const [file, html] of HTML(files)) {
       for (const [, href = ''] of html.matchAll(/<a href="?([^">]+)"?>/gu)) {
-        if (href.endsWith('.txt')) {
-          // The lists for tools, at the foot of /schools/ alone.
-          expect(file).toBe('schools/index.html');
+        if (href.startsWith(ASK)) {
+          // How to ask about one school: the lists and /about/ alone, not a school's own page.
+          expect(file).toMatch(/^(?:schools|schools\/[a-z]{2}|about)\/index\.html$/u);
+        } else if (href.endsWith('.txt')) {
+          // The lists for tools, at the foot of /schools/, and a state's own on its page.
+          expect(file).toMatch(/^schools\/(?:[a-z]{2}\/)?index\.html$/u);
           expect(files.has(href.slice(1)), href).toBe(true);
         } else if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
           expect(written.has(href), `${file} ${href}`).toBe(true);

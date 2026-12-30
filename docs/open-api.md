@@ -121,8 +121,8 @@ Your plan, and the calls and finds used and left.
 
 `not_in_plan`, for everyone but the project's owner ("The owner's plan"). A program that wants one
 school's chance does not need it: the site's public search answers a school's name with its closing and
-its chance, and takes no key (docs/ask.md). Its address is not `<root>`: it stands in
-<https://snowlightmap.com/llms.txt>, under "Search by name".
+its chance, and takes no key (docs/ask.md). Its address:
+`https://api.snowlightmap.com/ask?q=<name>&format=json`.
 
 ## What the words mean
 

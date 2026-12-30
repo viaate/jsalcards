@@ -46,6 +46,16 @@ function stateFolder(state: string): string {
   return state.toLowerCase();
 }
 
+/** Where a school's answer is asked for by its name, as a page of plain words (docs/ask.md). */
+export const ASK = 'https://api.snowlightmap.com/ask';
+/** The question every page shows as its example. */
+export const ASK_EXAMPLE = 'Hollywood Senior High Los Angeles CA';
+
+/** The address of a question: "…/ask?q=Hollywood+Senior+High". */
+export function askAddress(question: string): string {
+  return `${ASK}?q=${encodeURIComponent(question).replace(/%20/gu, '+')}`;
+}
+
 /** "/schools/". */
 export const INDEX_PATH = '/schools/';
 

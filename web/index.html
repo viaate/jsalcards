@@ -2638,42 +2638,45 @@
     <!-- waitlist:off:start -->
     <!--
       The map in words: whether schools are closed today or tomorrow and the chance of a snow day,
-      then what the site is and how to find a school. The build writes the answer in the marker's
-      place, with its time (tools/front-answer.ts), and the running map keeps it current from the
+      then how to ask about one school, what the site is and how to find a school. The build writes
+      the answer in the marker's place, with its time (tools/front-answer.ts), and the running map keeps it current from the
       live files (src/app/words.ts). It is one text for everyone: a screen reader reads it after
       the map, the menu shows it, and a reader that runs no script (a plain page reader, an AI
-      assistant, a person with scripts off) has it in the page. .plain-words is for the last alone:
-      how other tools find a school.
+      assistant, a person with scripts off) has it in the page. .plain-words is for the last alone,
+      right after the answer: many of them open this page and no other.
 
-      The script sets it apart for a screen reader and takes those last out where scripts run, and the answer where it is older than it may be
+      The script sets it apart for a screen reader and takes .plain-words out where
+      scripts run, and the answer where it is older than it may be
       (src/data/answer.ts ANSWER_FRESH_MS): the page the service worker keeps has the words of the
       day it was kept, and offline nothing newer comes. Its paragraph stays, empty, for the map.
     -->
     <section id="words">
       <h2>%copy.links.answerHeading%</h2>
       <!-- answer -->
+      <div class="plain-words" data-nosnippet>
+        <p>
+          %copy.links.ask%
+          <a
+            href="https://api.snowlightmap.com/ask?q=Hollywood+Senior+High+Los+Angeles+CA"
+            rel="nofollow"
+            >%copy.links.askOne%</a
+          >
+        </p>
+        <p>
+          %copy.links.covers%
+          <a href="/about/#chance">%copy.links.how%</a>
+        </p>
+      </div>
       <p>%copy.links.what%</p>
       <p><a href="/snow-day-chance/">%copy.links.chancePage%</a></p>
       <p>%copy.links.find% <a href="/schools/">%copy.links.schools%</a></p>
-      <div class="plain-words" data-nosnippet>
-        <p>
-          %copy.links.page%
-          <a href="/schools/ca/hollywood-senior-high-062271003088/">%copy.links.pageOne%</a>
-        </p>
-        <p>%copy.links.byName% <a href="/schools/ca/names/ho.txt">%copy.links.byNameOne%</a></p>
-        <p>%copy.links.byId% <a href="/schools/ids/0622710.txt">%copy.links.byIdOne%</a></p>
-        <p>
-          <a href="/about/">%copy.links.about%</a>
-          <a href="/llms.txt">%copy.links.guide%</a>
-        </p>
-      </div>
     </section>
     <script>
       (function () {
         var words = document.getElementById('words');
         var answer = words.querySelector('[data-at]');
         words.className = 'sr-only';
-        words.lastElementChild.remove();
+        words.querySelector('div').remove();
         if (answer && Date.now() - Date.parse(answer.dataset.at) > 54e5) answer.textContent = '';
         // What was typed on /snow-day-chance/: as if typed here, and the map finds it.
         var find = location.hash.split('#find=')[1];

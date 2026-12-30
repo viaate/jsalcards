@@ -144,6 +144,18 @@ describe('the page for developers (developers.html, vite.developers.config.ts)',
     expect(page).not.toContain('workers.dev');
   });
 
+  it('says first that one school’s answer needs no key, with an address that works', () => {
+    const link =
+      /<a\s+href="?(https:\/\/api\.snowlightmap\.com\/ask[^">\s]*)"?[^>]*>([^<]*)<\/a\s*>/u.exec(
+        page,
+      );
+    expect(link?.[1]).toBe(link?.[2]?.replace('Example: ', ''));
+    expect(link?.[1]).toContain('?q=Hollywood+Senior+High&amp;state=ca&amp;format=json');
+    expect(page.indexOf(developersCopy.noKey)).toBeLessThan(
+      page.indexOf(developersCopy.first.heading),
+    );
+  });
+
   it('says nothing of any plan but the free one', () => {
     for (const plan of Object.keys(PLANS).filter((name) => name !== 'free')) {
       expect(page.toLowerCase()).not.toContain(plan);

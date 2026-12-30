@@ -119,13 +119,13 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
 /** "Mon, Jan 4". */
-function dayText(day: string): string {
+export function dayText(day: string): string {
   const at = new Date(`${day}T00:00:00Z`);
   return `${DAYS[at.getUTCDay()]!}, ${MONTHS[at.getUTCMonth()]!} ${at.getUTCDate()}`;
 }
 
 /** "2:05 PM", from minutes since midnight. */
-function clockText(minute: number): string {
+export function clockText(minute: number): string {
   const hour = Math.floor(minute / 60);
   return `${hour % 12 === 0 ? 12 : hour % 12}:${String(minute % 60).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 }

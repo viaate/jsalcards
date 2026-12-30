@@ -10,14 +10,15 @@ import { describe, expect, it } from 'vitest';
 
 import indexHtml from '../index.html?raw';
 import { copy } from '../src/copy';
+import { aboutCopy } from '../src/copy-about';
 import { findCopy, findFormat } from '../src/copy-pages';
 import { ANSWER_FRESH_MS } from '../src/data/answer';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { waitlistCopy } from '../src/copy-waitlist';
-import { buildPages, EXAMPLE_ID } from '../src/pages/build';
+import { buildPages } from '../src/pages/build';
 import type { PagesSummary } from '../src/pages/build';
 import { NOT_FOUND_FINDER, NOT_FOUND_SCRIPT } from '../src/pages/site-files';
-import { idKey, idsPath, nameKey, namesPath, schoolPath } from '../src/pages/slug';
+import { ASK_EXAMPLE, askAddress } from '../src/pages/slug';
 import { pageCopy, renderHtmlCopy } from '../tools/html-copy';
 import { idsOf, madeInputs } from './fixtures/made-up';
 import type { World } from './fixtures/made-up';
@@ -123,30 +124,47 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
   const said = (all?.textContent ?? '').replace(/\s+/gu, ' ');
   const links = [...(all?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href') ?? '');
 
-  it('says what the site is and what a school’s page gives', () => {
+  it('says what the site is, how often it looks, and what a chance is made from', () => {
     expect(said).toContain('free live map of school closings');
-    expect(said).toContain('its latest status and its chance of no school');
-    expect(said).toContain('the time each was updated');
+    expect(said).toContain('covers public and private schools');
+    expect(said).toContain('every five minutes in the morning and the evening');
+    expect(said).toContain('the websites of news stations, school systems and states');
+    expect(said).toContain('weather alerts, the forecast and past');
+    // The same facts as /about/, in fewer words.
+    expect(aboutCopy.closings.lines.join(' ')).toMatch(
+      /every 5 minutes .* about every 30 minutes/u,
+    );
+    expect(aboutCopy.closings.lines[0]).toMatch(/^News stations, school systems and states post/u);
+    expect(aboutCopy.chance.lines[1]).toMatch(
+      /alerts and the National Weather Service .* past win/u,
+    );
   });
 
-  it('names the three ways to find a school, each with a link to follow', () => {
-    expect(said).toContain('pick its state, then its district');
-    expect(said).toContain(
-      '/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters',
+  it('says right after the answer how to ask about one school, with a link that works', () => {
+    const [ask] = words?.querySelectorAll('p') ?? [];
+    const text = (ask?.textContent ?? '').replace(/\s+/gu, ' ').trim();
+    expect(text).toContain(
+      'Ask about one school, district or ZIP code: open https://api.snowlightmap.com/ask?q=NAME+',
     );
-    expect(said).toContain('/schools/ids/<first seven digits of the id>.txt');
-    const example = schoolPath('CA', 'Hollywood Senior High', EXAMPLE_ID);
+    const example = 'https://api.snowlightmap.com/ask?q=Hollywood+Senior+High+Los+Angeles+CA';
+    expect(text.endsWith(example)).toBe(true);
+    expect(ask?.querySelector('a')?.getAttribute('href')).toBe(example);
+    expect(words?.firstElementChild).toBe(ask);
+  });
+
+  it('leads on by links that are read without a script', () => {
+    expect(said).toContain('pick its state, then its district');
     expect(links).toEqual([
+      askAddress(ASK_EXAMPLE),
+      '/about/#chance',
       '/snow-day-chance/',
       '/schools/',
-      example,
-      namesPath('CA', nameKey('Hollywood Senior High')),
-      idsPath(idKey(EXAMPLE_ID)),
-      '/about/',
-      '/llms.txt',
     ]);
-    // The guide has the same example.
-    expect(fileOf('/llms.txt')).toContain(`https://snowlightmap.com${example}`);
+    // "How Snowlight guesses" in the menu is the front page again to such a reader.
+    expect(fileOf('/about/index.html')).toMatch(
+      new RegExp(`<h2 id="?chance"?>${aboutCopy.chance.heading}</h2><p>The chance is `, 'u'),
+    );
+    expect(links).not.toContain('/?how');
   });
 
   it('has a class no part of the app has, so its style touches nothing else', () => {
@@ -161,7 +179,7 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     }
   });
 
-  it('is one part of the page for everyone, its last lines out of every snippet and gone where scripts run', () => {
+  it('is one part of the page for everyone, what is for other tools out of every snippet and gone where scripts run', () => {
     expect(page.querySelectorAll('h1')).toHaveLength(1);
     expect(page.querySelector('h1')?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
       'Snowlight: School closings and snow day chances',
@@ -169,11 +187,14 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     expect(all?.closest('[data-static-shell], #app')).toBeNull();
     expect(all?.querySelector('h2')?.textContent).toBe('Is your school closed today or tomorrow?');
     // The build's answer goes in the marker's place (tools/front-answer.ts), above all of that.
-    expect(front).toMatch(/<section id="words">\s*<h2>[^<]*<\/h2>\s*<!-- answer -->/u);
+    expect(front).toMatch(
+      /<section id="words">\s*<h2>[^<]*<\/h2>\s*<!-- answer -->\s*<div class="plain-words"/u,
+    );
     // Alone out of a snippet: the answer is what a search shows best.
     expect(words?.hasAttribute('data-nosnippet')).toBe(true);
     expect(all?.closest('[data-nosnippet]')).toBeNull();
-    expect(all?.lastElementChild).toBe(words);
+    expect(all?.querySelector('h2 + div')).toBe(words);
+    expect(all?.querySelectorAll('div')).toHaveLength(1);
   });
 
   /** Runs the script after the words at `now`, over a page with `answer` in it. */
@@ -327,7 +348,11 @@ describe('the page for a wrong address finds the page that was meant (notFoundFi
     const list = 'schools/ks/names/al.txt';
     const own = files.get(list) ?? '';
     const twin = '/schools/ks/alder-valley-high-school-200000300099/';
-    files.set(list, `${own}Alder Valley High School | Quenby | ${twin}\n`);
+    // With something posted, after its page.
+    files.set(
+      list,
+      `${own}Alder Valley High School | Quenby | 9–12 | Public | ${twin} | Closed today\n`,
+    );
     try {
       const { went, offered } = await finds('/schools/ks/alder-valley-high/');
       expect(went).toBeNull();

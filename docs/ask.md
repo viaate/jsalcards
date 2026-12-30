@@ -3,15 +3,41 @@
 "Is Lincoln High School in Tacoma closed, and what is its chance of a snow day?" is one request. The name goes
 in as people say it, today's answer comes out: a sentence to read out, and the same thing in typed fields.
 
-There are three doors, all on the accounts Worker (`snowlight-api`), with one finder behind them:
+There are four doors, all on the accounts Worker (`snowlight-api`), with one finder behind them:
 
 | Door                                          | For                                                  | Key  | Switch                                         |
 | --------------------------------------------- | ---------------------------------------------------- | ---- | ---------------------------------------------- |
+| `GET /ask?q=<name>`                           | anyone, and AI tools that open one page: plain words | none | none                                           |
 | `GET /v1/search?q=<name>&state=<state>`       | anyone, any program                                  | none | none                                           |
 | `POST /mcp`                                   | AI models that use tools                             | none | `MCP` in `api/wrangler.toml`, `"off"` as built |
 | `GET /open/v1/find?name=<name>&state=<state>` | programs with a key: only the ids (docs/open-api.md) | yes  | `OPEN_API`                                     |
 
-The Worker's own address stands in <https://snowlightmap.com/llms.txt>, under "Search by name".
+The address handed out is <https://api.snowlightmap.com/ask>, through the door of docs/open-door.md. The Worker answers
+`/ask` at its own address too, which works on but is written nowhere on the site.
+
+## The page at /ask
+
+A small, fast AI model opens one page, runs no script and answers from the first lines. So
+`https://api.snowlightmap.com/ask?q=<whatever somebody types>` gives the answer as a page of a few plain sentences
+(`api/src/ask-page.ts`):
+
+- First the ready sentence (`answer`, below). Then each match with its status, day and time, its chance or when the next
+  one shows, and the link of its own page. Under `several`, which one is meant is for the person to say. Under `none`,
+  how to ask better. After that, that no closing posted does not mean open.
+- `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
+- `format=json` gives the very answer of `/v1/search`.
+- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state.
+- It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the same with the
+  tags gone. A plain text file would do for a program, but a reader that follows links finds none in it.
+- No search engine keeps it (`X-Robots-Tag: noindex`). `robots.txt` there asks crawlers to stay off `/ask`, and lets in
+  what opens a page because a person asked. A copy is good for a minute. No cookie, nothing logged.
+- Its limits are those of `/mcp` (below), counted apart. One over them gets 429 in plain words with `Retry-After`, a bit
+  slower each time.
+- When the lists can't be read it is a 503 that says so, says nothing of any school and has the address of the list of
+  schools. So does the door when the Worker is gone.
+
+A question that is only cached somewhere, or an AI tool that opens no address it made up itself, never gets here: for
+those the front page, the states' pages and the name lists lead on by links (docs/school-pages.md).
 
 ## What a name can be
 
@@ -216,11 +242,12 @@ open with `initialize`, 2025-11-25, 2025-06-18 and 2025-03-26. The answer is the
 **On:** `MCP = "on"` in `api/wrangler.toml`, push to the live branch. **Off:** `MCP = "off"`, push. The Worker deploys
 in a few minutes. Off, `/mcp` is an unknown address.
 
-**Its limits** (`LIMITS` in `api/src/mcp.ts`): 60 requests a minute and 2,000 a day for one network, 10,000 a day for
+**Its limits** (`LIMITS` in `api/src/brake.ts`, for `/ask` too, each counted apart): 60 requests a minute and 2,000 a day for one network, 10,000 a day for
 all. A question over the limit gets a polite "ask again in 20 seconds", which a model can read. The counts are in one
 running copy of the Worker alone, as a question never writes to the database, and Cloudflare can run several copies and
-start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. If somebody
-does harm, switch it off.
+start new ones. So they are a brake, not a wall. A refused request still counts toward the 100,000. A question at `/ask` through the door can count as two
+(docs/open-door.md), so 10,000 there are 20,000 at most. If somebody
+does harm, switch it off. `/ask` has no switch: take its line out of `api/src/index.ts`.
 
 An IPv6 network is counted by its /48, as one connection can have all of that. Somebody with five networks can still use
 up everybody's day in one copy.
@@ -229,19 +256,20 @@ An AI service asks for all its users from a few networks. If its users are refus
 
 ## Where things are
 
-| File                                          |                                                                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `web/src/search/said.ts`                      | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
-| `web/src/search/filed.ts`, `find-format.ts`   | under which words a name is filed, and the files                                                       |
-| `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.4 MB, about 4 seconds           |
-| `api/src/question.ts`                         | takes the question off a name                                                                          |
-| `api/src/part.ts`                             | a name without its campus or part                                                                      |
-| `web/src/search/short-names.ts`               | the letters and short names, for the finder and `/post`                                                |
-| `web/tools/zip-places.ts`                     | the districts and schools of a ZIP code                                                                |
-| `api/src/short.ts`                            | letters, a city and a ZIP code in a text                                                               |
-| `api/src/finder.ts`                           | reads the files and picks what fits                                                                    |
-| `api/src/ask.ts`                              | the answer                                                                                             |
-| `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
+| File                                                         |                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `web/src/search/said.ts`                                     | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
+| `web/src/search/filed.ts`, `find-format.ts`                  | under which words a name is filed, and the files                                                       |
+| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.4 MB, about 4 seconds           |
+| `api/src/question.ts`                                        | takes the question off a name                                                                          |
+| `api/src/part.ts`                                            | a name without its campus or part                                                                      |
+| `web/src/search/short-names.ts`                              | the letters and short names, for the finder and `/post`                                                |
+| `web/tools/zip-places.ts`                                    | the districts and schools of a ZIP code                                                                |
+| `api/src/short.ts`                                           | letters, a city and a ZIP code in a text                                                               |
+| `api/src/finder.ts`                                          | reads the files and picks what fits                                                                    |
+| `api/src/ask.ts`                                             | the answer                                                                                             |
+| `api/src/brake.ts`                                           | the limits of `/mcp` and `/ask`                                                                        |
+| `api/src/ask-page.ts`, `search.ts`, `mcp.ts`, `open/find.ts` | the four doors                                                                                         |
 
 The Worker and the site deploy apart. Until the site has its new files, a search with a state answers as it did
 before and one without a state says `try_again`. Letters, New York City and ZIP codes are parts of the same files,

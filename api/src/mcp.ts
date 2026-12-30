@@ -7,12 +7,12 @@
  * clients that still open with `initialize` the ones before it. Which one a request is in, the
  * request itself says: only the new one has its version in `params._meta`.
  *
- * Its brakes are in this running copy of the Worker alone, as those of open/slow.ts: a question
- * never writes to the database, and so no count is shared by all copies.
+ * Its limits are those of brake.ts, counted in this running copy of the Worker alone.
  */
 import { ask, stateGiven, type Asked } from './ask';
+import { Brake, askerOf } from './brake';
 import { TEXT_MOST } from './finder';
-import { HttpError, clientIp, networkOf, readText } from './http';
+import { HttpError, clientIp, readText } from './http';
 import { Unreadable } from './open/answer';
 import { plainName } from './search';
 
@@ -36,45 +36,7 @@ const MOST_BODY = 16_384;
 /** The most messages of one batch (only 2025-03-26 has those), and only one may be a question. */
 const MOST_BATCH = 10;
 
-// --- The brakes -----------------------------------------------------------------------------------
-
-/**
- * A network's requests a minute and a day, and everybody's a day. An AI service asks for all its
- * users from a few networks, so theirs are wide; the last is a tenth of the site's free 100,000.
- */
-export const LIMITS = { minute: 60, day: 2_000, all: 10_000 };
-const MOST_NETWORKS = 2_000;
-const DAY_MS = 86_400_000;
-
-/** Whom a brake counts as one. IPv6 is given out by the /48, which has 65,536 of networkOf's /64. */
-export const askerOf = (ip: string): string =>
-  networkOf(ip).replace(/^([^:]+:[^:]+:[^:]+):[^:]+::\/64$/u, '$1::/48');
-
-let day = -1;
-let all = 0;
-const networks = new Map<string, { minute: number; now: number; today: number }>();
-
-/** Counts one request; the seconds until the next may come where this one is too many, or null. */
-export function tooMany(network: string, now: number): number | null {
-  const today = Math.floor(now / DAY_MS);
-  if (today !== day || networks.size > MOST_NETWORKS) networks.clear();
-  if (today !== day) all = 0;
-  day = today;
-  const minute = Math.floor(now / 60_000);
-  const had = networks.get(network) ?? { minute, now: 0, today: 0 };
-  if (had.minute !== minute) {
-    had.minute = minute;
-    had.now = 0;
-  }
-  networks.set(network, had);
-  const tomorrow = Math.ceil(((today + 1) * DAY_MS - now) / 1000);
-  if (all >= LIMITS.all || had.today >= LIMITS.day) return tomorrow;
-  if (had.now >= LIMITS.minute) return Math.ceil(((minute + 1) * 60_000 - now) / 1000);
-  had.now++;
-  had.today++;
-  all++;
-  return null;
-}
+const brake = new Brake();
 
 // --- The tool ------------------------------------------------------------------------------------
 
@@ -469,7 +431,7 @@ export async function mcp(request: Request, now: number): Promise<Response> {
       errorOf(undefined, new Refused(405, INVALID_REQUEST, 'This address takes only POST')),
       { Allow: 'POST, OPTIONS' },
     );
-  const wait = tooMany(askerOf(clientIp(request)), now);
+  const wait = brake.tooMany(askerOf(clientIp(request)), now);
   const later: Record<string, string> = wait === null ? {} : { 'Retry-After': String(wait) };
   let sent: unknown;
   try {

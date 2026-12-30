@@ -23,7 +23,7 @@ import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
 import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { ABOUT_PATH, INDEX_PATH, SITE, SNOW_DAY_PATH } from './slug.ts';
+import { ABOUT_PATH, ASK, INDEX_PATH, namesPath, SITE, SNOW_DAY_PATH } from './slug.ts';
 import { tight } from './tight.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
@@ -1003,7 +1003,20 @@ function stateLines({ name, posted, highest }: StateEntry): string {
   return lines.join('');
 }
 
-export function statePage(state: StateEntry, css: string): string {
+/**
+ * How to find one school from a page that lists states or districts: the address that takes its
+ * name, near the top. On a state's page, its lists by name too.
+ */
+function askLine(address: string, one: string, at: string): string {
+  return `<p><a href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)}</p>`;
+}
+function nameFold({ code }: StateEntry, keys: readonly string[]): string {
+  const links = keys.map((key) => link(namesPath(code, key), key.toUpperCase())).join(' ');
+  return fold(stateFormat.byName, '', `<p class="abc">${links}</p>`);
+}
+
+/** `keys` are the letters of its lists by name (site-files.ts nameKeys). */
+export function statePage(state: StateEntry, css: string, keys: readonly string[] = []): string {
   const frame = {
     path: state.path,
     title: stateFormat.title(state.name),
@@ -1021,9 +1034,15 @@ export function statePage(state: StateEntry, css: string): string {
     `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
     postedTop(state.posted, false),
     stateLines(state),
+    askLine(
+      `${ASK}?state=${state.code.toLowerCase()}`,
+      stateFormat.askOne(state.name),
+      stateFormat.askAt(state.code),
+    ),
     AREA_BUTTON,
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
+    keys.length === 0 ? '' : nameFold(state, keys),
     fold(pagesCopy.districts, countMarkup(districts.length), pageRows(districts, first)),
     state.privates.length === 0
       ? ''
@@ -1166,6 +1185,7 @@ export function indexPage(
         ? `<p>${escapeHtml(pagesCopy.nearYouLine)}</p>`
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
+    askLine(ASK, findCopy.askOne, findCopy.askAt),
     AREA_BUTTON,
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
@@ -1234,6 +1254,8 @@ details details{margin-left:16px}
 .delayed{color:#ffc46b}
 .remote{color:#b79cff}
 .early{color:#fff}
+.abc{margin:0;padding:0 0 12px 16px}
+.abc a{display:inline-block;min-width:44px;padding:10px 0}
 .day{margin-top:24px}
 .all{margin-top:32px}
 .rows a,summary{-webkit-tap-highlight-color:#ffffff1f}

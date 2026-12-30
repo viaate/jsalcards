@@ -11,6 +11,7 @@
 
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
+import { ASK } from './pages/slug.ts';
 import type { StatusKey } from './copy.ts';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
@@ -211,7 +212,7 @@ function notFoundTitle(): string {
 
 /** How the 404 page says to find a school by its name, at `site`. */
 function notFoundByName(site: string): string {
-  return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits. Use small letters only, like ${site}/schools/ca/names/ho.txt. Each line ends with the school’s page.`;
+  return `By name: ${site}/schools/<state>/names/<first two letters of the name>.txt, with the state’s two letters and the name’s first two letters or digits. Use small letters only, like ${site}/schools/ca/names/ho.txt. Each line has the school’s page.`;
 }
 
 /** How the 404 page says to find a school by its NCES id, at `site`. */
@@ -375,14 +376,51 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
 
 export type PagesFormat = typeof pagesFormat;
 
+/** What the schools of a name list have posted, over them (namesPosted). */
+export interface NamesPosted {
+  readonly state: string;
+  /** The letters their names start with. */
+  readonly key: string;
+  readonly schools: number;
+  /** How many of them have something posted. */
+  readonly posted: number;
+  readonly days: readonly string[];
+  readonly at: Date;
+  readonly timeZone: string;
+}
+
 /**
- * The words of the id files and the 404 page, apart from pagesFormat, so the school page's live
+ * A name list's second line: "As of Tue, Dec 1, 5:50 AM CST: none of the 12 schools in Kansas whose
+ * names start with AL has a closing, delay or remote day posted for Tue, Dec 1. Some closings can be
+ * missing, so check with the school." Where some have one, it stands at the end of their own lines.
+ */
+function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesPosted): string {
+  const of = `the ${format.schools(schools)} in ${state} whose names start with ${key.toUpperCase()}`;
+  const on = days.map((day) => format.day(day)).join(' or ');
+  const others = posted === schools ? '' : `. The other schools have nothing posted for ${on}`;
+  const said =
+    posted === 0
+      ? `none of ${of} has a closing, delay or remote day posted for ${on}`
+      : `${format.number(posted)} of ${of} ${posted === 1 ? 'has' : 'have'} a closing or another change posted. It is at the end of the school’s line, with its day${others}`;
+  return `As of ${moment(at, timeZone)}: ${said}. Some closings can be missing, so check with the school.`;
+}
+
+/**
+ * The words of the lists by id and by name and of the 404 page, apart from pagesFormat, so the school page's live
  * refresh (src/pages/live.ts), which bundles pagesFormat whole, carries none of them.
  */
 export const lookupFormat = /* @__PURE__ */ deepFreeze({
   idsHeader,
+  namesPosted,
+  /** The same line where the closings could not be read. */
+  namesUnread:
+    'The closings could not be read when this list was made. Each school’s page has the latest.',
+  /** A name list's third line, where chances are given; else it says when the next one shows. */
+  namesChance: 'Each school’s page has its chance of a snow day.',
   linesAsOf,
   notFoundTitle,
+  /** How it says to ask about one school (docs/ask.md). */
+  notFoundAsk: `By name, with the answer in plain words: ${ASK}?q=NAME+CITY+STATE.`,
   notFoundByName,
   notFoundById,
 });
@@ -394,6 +432,9 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
  */
 export const findCopy = /* @__PURE__ */ deepFreeze({
   heading: 'How to find a school',
+  /** At the top of /schools/: a link, and the address with a name in it. */
+  askOne: 'Ask about one school',
+  askAt: `Put its name in this address: ${ASK}?q=NAME+CITY+STATE.`,
   pick: 'Pick a state, then a district, to see its schools. Each school has its own page, with its latest status and its chance of no school.',
   address: 'A school’s address ends with an id number, so take it from a list and never guess it.',
   tools:
@@ -541,6 +582,15 @@ function stateHighest(state: string, noSchool: number, day: string, where: strin
   return `Highest snow day chance in ${state}: ${format.chance(noSchool)} ${format.day(day)}${where === null ? '' : `, in ${where}`}.`;
 }
 
+/** Near the top of a state's page, which lists districts: how to find one school by its name. */
+function stateAskOne(state: string): string {
+  return `Ask about one school in ${state}`;
+}
+/** After that link: the address with a name in it, and the lists under it. */
+function stateAskAt(code: string): string {
+  return `Put its name in this address: ${ASK}?q=NAME+CITY&state=${code.toLowerCase()}. Or open the list with the first two letters of its name.`;
+}
+
 /** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */
 export const stateFormat = /* @__PURE__ */ deepFreeze({
   heading: stateHeading,
@@ -550,4 +600,8 @@ export const stateFormat = /* @__PURE__ */ deepFreeze({
   others: stateOthers,
   more: MORE_CAN,
   highest: stateHighest,
+  askOne: stateAskOne,
+  askAt: stateAskAt,
+  /** Over the lists by name, two letters each. */
+  byName: 'Schools by the first two letters of their names',
 });

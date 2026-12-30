@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { onRequest as ask } from '../../open-door/functions/ask.ts';
 import { onRequest } from '../../open-door/functions/open/v1/[question].ts';
 
 const file = (name: string): string =>
@@ -15,6 +16,7 @@ async function knock(
   path: string,
   init: RequestInit = {},
   worker: () => Response | Promise<Response> = () => new Response('{}'),
+  door = onRequest,
 ): Promise<{ answer: Response; asked: Request[] }> {
   const asked: Request[] = [];
   const API = {
@@ -24,7 +26,7 @@ async function knock(
     },
   };
   return {
-    answer: await onRequest({ request: new Request(ROOT + path, init), env: { API } }),
+    answer: await door({ request: new Request(ROOT + path, init), env: { API } }),
     asked,
   };
 }
@@ -111,14 +113,18 @@ describe('the door of the Snowlight API (open-door/)', () => {
     expect(await answer.json()).toMatchObject({ error: 'try_again', retry_after: 60 });
   });
 
-  it('sends only the four questions to the Function: the rest are files, which cost nothing', () => {
+  it('sends only the questions to the Functions: the rest are files, which cost nothing', () => {
     expect(JSON.parse(file('public/_routes.json'))).toEqual({
       version: 1,
-      include: QUESTIONS,
+      include: ['/ask', ...QUESTIONS],
       exclude: [],
     });
     const help = 'https://snowlightmap.com/developers/';
-    expect(JSON.parse(file('public/index.html'))).toEqual({ api: 'Snowlight', help });
+    expect(JSON.parse(file('public/index.html'))).toEqual({
+      api: 'Snowlight',
+      help,
+      ask: `${ROOT}/ask`,
+    });
     expect(JSON.parse(file('public/404.html'))).toMatchObject({ error: 'no_such_path', help });
     expect(file('public/_headers')).toContain('Content-Type: application/json');
   });
@@ -131,6 +137,71 @@ describe('the door of the Snowlight API (open-door/)', () => {
     expect(file('wrangler.toml')).toContain(
       `[[services]]\nbinding = "API"\nservice = "${worker?.[1] ?? ''}"\n`,
     );
-    expect(file('functions/open/v1/[question].ts')).not.toContain('console');
+    for (const code of ['functions/open/v1/[question].ts', 'functions/ask.ts', 'pass.ts'])
+      expect(file(code)).not.toContain('console');
+  });
+});
+
+describe('/ask at the door', () => {
+  const LIST = 'https://snowlightmap.com/schools/';
+
+  it('gives the Worker’s page back as it came, with the caller’s network and no cookie', async () => {
+    for (const method of ['GET', 'HEAD', 'OPTIONS'])
+      for (const status of [200, 429, 503]) {
+        const from = new Response(null, { status, headers: { 'X-Robots-Tag': 'noindex' } });
+        const headers = { 'CF-Connecting-IP': '203.0.113.9', Cookie: 'a=1' };
+        const path = '/ask?q=oak%20glen+school&state=mi&format=json';
+        const { answer, asked } = await knock(path, { method, headers }, () => from, ask);
+        expect(answer).toBe(from);
+        expect(asked[0]?.url).toBe(ROOT + path);
+        expect(asked[0]?.headers.get('X-Real-IP')).toBe('203.0.113.9');
+        expect(asked[0]?.headers.has('Cookie')).toBe(false);
+      }
+  });
+
+  it('says so in plain words where the Worker is gone or has no /ask yet', async () => {
+    for (const worker of [
+      () => Promise.reject(new Error('gone')),
+      () => new Response('{"error":"not_found"}', { status: 404 }),
+    ]) {
+      const { answer } = await knock('/ask?q=oak+glen', {}, worker, ask);
+      expect(answer.status).toBe(503);
+      expect(answer.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+      expect(answer.headers.get('Cache-Control')).toBe('no-store');
+      expect(answer.headers.get('X-Robots-Tag')).toBe('noindex');
+      const text = await answer.text();
+      expect(text).toContain('it can’t say if the school is closed');
+      expect(text).toContain(`<a href="${LIST}">${LIST}</a>`);
+      expect(text).not.toContain('oak');
+      // The file that Cloudflare serves once the day's requests are used up says the same.
+      expect(text).toBe(file('public/ask.html'));
+      const json = await knock('/ask?q=oak+glen&format=json', {}, worker, ask);
+      expect(await json.answer.json()).toMatchObject({ error: 'try_again', help: LIST });
+      const head = await knock('/ask?q=oak', { method: 'HEAD' }, worker, ask);
+      expect(await head.answer.text()).toBe('');
+    }
+  });
+
+  it('takes no other method', async () => {
+    const { answer, asked } = await knock('/ask', { method: 'POST' }, undefined, ask);
+    expect([answer.status, asked.length]).toEqual([405, 0]);
+  });
+
+  it('lets a reader ask, and keeps crawlers from walking endless questions', () => {
+    const groups = file('public/robots.txt')
+      .replace(/^#.*\n/gmu, '')
+      .trim()
+      .split('\n\n');
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toBe('User-agent: *\nAllow: /');
+    expect(groups[1]).toMatch(/^(?:User-agent: [\w-]+\n)+Disallow: \/ask$/u);
+    for (const crawler of ['Googlebot', 'Bingbot', 'GPTBot', 'ClaudeBot', 'CCBot'])
+      expect(groups[1]).toContain(`User-agent: ${crawler}\n`);
+    // Those that open a page because somebody asked them something.
+    for (const reader of ['ChatGPT-User', 'Claude-User', 'Perplexity-User', 'MistralAI-User'])
+      expect(file('public/robots.txt')).not.toContain(reader);
+    expect(file('public/_headers')).toMatch(
+      /\/robots\.txt\n {2}! Content-Type\n {2}Content-Type: text\/plain; charset=utf-8\n/u,
+    );
   });
 });

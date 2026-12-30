@@ -10,8 +10,9 @@ import { copy } from './copy.ts';
 import { answerCopy } from './copy-answer.ts';
 import { aboutCopy } from './copy-about.ts';
 import { legalLinksCopy } from './copy-legal-links.ts';
-import { findCopy, pagesCopy } from './copy-pages.ts';
+import { pagesCopy } from './copy-pages.ts';
 import { snowDayCopy } from './copy-snow-day.ts';
+import { ASK, ASK_EXAMPLE, askAddress } from './pages/slug.ts';
 
 export const frontLinksCopy = Object.freeze({
   /** To /schools/, the list of every state, its districts and its schools. */
@@ -24,23 +25,20 @@ export const frontLinksCopy = Object.freeze({
   headline: answerCopy.headline,
   answerHeading: answerCopy.heading,
   /**
-   * What the map in words (index.html's #words) says besides its answer: what the site is and how
-   * to find a school; and to a reader that runs no script (.plain-words), the other ways to find
-   * one. The same facts as /about/ and /llms.txt (pages/site-files.ts), and no digit in them:
-   * nothing in the page before the live files load may look like data (e2e/shell.spec.ts).
+   * What the map in words (index.html's #words) says besides its answer. First, to a reader that
+   * runs no script (.plain-words): how to ask about one school, and how
+   * the site knows what it says; then, for everyone, what the site is and how to find a school. The same
+   * facts as /about/ and /llms.txt (pages/site-files.ts), and no digit in them: nothing in the page
+   * before the live files load may look like data (e2e/shell.spec.ts).
    */
-  what: aboutCopy.description,
-  page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. On weekends and breaks, it says when the next chance shows. Example:',
-  pageOne: 'A school’s page',
+  ask: `Ask about one school, district or ZIP code: open ${ASK}?q=NAME+CITY+STATE. It says what is posted there and the chance of a snow day.`,
+  askOne: `Example: ${/* @__PURE__ */ askAddress(ASK_EXAMPLE)}`,
+  covers:
+    'Snowlight covers public and private schools and checks most sites every five minutes in the morning and the evening. Closings come from the websites of news stations, school systems and states. The chance comes from weather alerts, the forecast and past winters:',
   /** To /snow-day-chance/ (copy-snow-day.ts). */
   chancePage: snowDayCopy.link,
+  what: aboutCopy.description,
   find: 'To find a school, pick its state, then its district:',
-  byName:
-    'Apps and other tools can find a school by name at snowlightmap.com/schools/<two letters of the state>/names/<first two letters of the name>.txt, all in small letters. Example:',
-  byNameOne: 'A list by name',
-  byId: 'Or by its id from nces.ed.gov at snowlightmap.com/schools/ids/<first seven digits of the id>.txt, or the first five characters for a private school. Each line ends with the school’s page. Example:',
-  byIdOne: 'A list by id',
-  guide: findCopy.guide,
   /** The site's other name, for a search engine alone (index.html's WebSite block). */
   mapName: aboutCopy.mapName,
   /**

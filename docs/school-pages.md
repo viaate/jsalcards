@@ -6,23 +6,23 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 
 ## What is built
 
-| Address                             | What it is                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/schools/`                         | "School closings and delays near you": the day across the country in a few sentences ("The front page's answer", below), the button "Show my area" to `/?near` (below), then every state, those with something posted first, and at its foot how to find a school (below)                                                                       |
-| `/schools/<st>/`                    | a state: what is closed (below) and the same button, then, folded, its districts (and any public school outside one)                                                                                                                                                                                                                            |
-| `/schools/<st>/private/`            | a state's private schools: what is closed among them, then, folded, all of them                                                                                                                                                                                                                                                                 |
-| `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                                                                                                        |
-| `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                                                                                                            |
-| `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`; a list over 16,000 B points to longer ones by the next letter (in no sitemap)                                                                                |
-| `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                |
-| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below)                                                                                                                                                                                                        |
-| `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                        |
-| `/pages/now.json`                   | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap)                                                                                                                                                                                                                                      |
-| `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                                                                                                             |
-| `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                           |
-| `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                                                                                                |
-| `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                                                                                                 |
-| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request |
+| Address                             | What it is                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/schools/`                         | "School closings and delays near you": the day across the country in a few sentences ("The front page's answer", below), the button "Show my area" to `/?near` (below), then every state, those with something posted first, and at its foot how to find a school (below)                                                                                                                                           |
+| `/schools/<st>/`                    | a state: what is closed (below) and the same button, then, folded, its districts (and any public school outside one)                                                                                                                                                                                                                                                                                                |
+| `/schools/<st>/private/`            | a state's private schools: what is closed among them, then, folded, all of them                                                                                                                                                                                                                                                                                                                                     |
+| `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                                                                                                                                                                                |
+| `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`, then what is posted for the school, if anything is; over them the day and time, how many have something posted, and when chances are back (below); a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                                                                                    |
+| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below)                                                                                                                                                                                                                                                                            |
+| `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                                                                                            |
+| `/pages/now.json`                   | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap)                                                                                                                                                                                                                                                                                                          |
+| `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                                                                                                                                                                                 |
+| `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                                                                                               |
+| `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                                                                                                                                                                    |
+| `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                                                                                                                                                                     |
+| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -133,6 +133,9 @@ state's page, whenever the file was read. It ends with "How to find a school" (`
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
 
+Under the answer, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md).
+A state's page lists districts, not schools, so it also has a folded row of links to that state's own name lists.
+
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
 rows have none. Folding is the browser's own `<details>`, with no script, and every link is in the
 page either way. A few lines of script (`KEEP_FOLDS`) keep which rows are open with the page's place
@@ -212,7 +215,7 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.
 - **"Found none" is said only of states with none and with no chance over 5%.** The others are
-  named, at most 10 in a list (6 where the lists would have over 14 in all, for the page's 16,000 B), and sent to their pages: a copy read hours later must not tell anybody
+  named, at most 10 in a list (4 where the lists would have over 12 in all, for the page's 16,000 B), and sent to their pages: a copy read hours later must not tell anybody
   that a school in a storm is not closed. Where a list is cut, or the chances are not known, nothing
   is said of the other states.
 - **In a long break**, with no more than 3 districts or schools posted, it names each one (and how
@@ -222,8 +225,8 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
 
 It is there for everyone. Out of sight on the map, a screen reader reads it after the map; the
 menu shows it at its foot; the keyboard on one of its links brings it into sight. With no scripts it
-is below the still map, with `.plain-words`: the other ways to find a school, for tools, which a
-script takes out at once. The page's one main heading is the wordmark with "School closings and snow
+is below the still map, with `.plain-words` right after the answer: how to ask about one school, and
+what only tools need, which a script takes out at once. The page's one main heading is the wordmark with "School closings and snow
 day chances" after it for a screen reader.
 
 - **The build** writes the sentences in the marker's place (`tools/front-answer.ts`) after the
@@ -272,12 +275,15 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   letter either way, so a file whose key has a letter is written a second time with it small
   (`a1234.txt`): 253 files, 5.1 MB. A school's own page has one address alone, as its id is written.
 - **Words on the front page for a reader that runs no script** (`index.html` `.plain-words`, from
-  `src/copy-front-links.ts`): what the site is, what a school's page gives, and the three ways to
-  find one (the list of states, the name lists, the id files), each with a link to follow. Before
-  them such a reader got some 16 words there. What the site is and the list of states are for
+  `src/copy-front-links.ts`): right after the answer, "Ask about one school" with the address that
+  takes its name and one that works (docs/ask.md); how often the site looks, where and what
+  a chance is made from, with a link to that part of `/about/` (the menu's `/?how` is the front page
+  again without a script). The lists by name and by id are named in `/llms.txt` and linked from
+  the states' pages. The longest answers a day can have are measured in the page
+  (`web/tests/fixtures/longest-answer.ts`, `web/e2e/shell.spec.ts`). What the site is and the list of states are for
   everyone ("The front page's answer", above), with the line to `/snow-day-chance/`; the rest goes at once where scripts run, and
-  `data-nosnippet` keeps it out of a search engine's snippets. They hold no digit, as nothing on that page may
-  look like data. Their room in the page's 16,000 B comes from its markup written shorter
+  `data-nosnippet` keeps it out of a search engine's snippets. They hold no number of their own: the count of schools
+  stands in the answer, from the live file. Their room in the page's 16,000 B comes from its markup written shorter
   (`tools/page-comments.ts`, `tools/lean-lines.ts`, `shortRules` in `src/theme/page.ts`).
   `web/tests/plain-readers.test.ts` reads every kind of page as such a reader does and fails where
   one has too few words.
@@ -353,6 +359,24 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
 - **`/llms.txt`** names the id files beside the name lists, says where a capital letter matters, and
   says: "Never guess a page's
   address; take it from the name lists or the id files."
+
+## What a name list says of today
+
+An AI tool that opened a list of schools by name found a school there without a word on closings, and told its user
+nothing was posted, or that it was open. So each list says it itself (`nameLists`, words in `copy-pages.ts`
+`lookupFormat`), as old as the site's last deploy, like the pages:
+
+- The second line: the day and time of the reading, then "none of the 41 schools in ... whose names start with ... has a
+  closing, delay or remote day posted for" the day it would be asked for (from 3:30 PM the next school day), or how many
+  have something. It counts all schools of those letters, also where the list only points to longer ones.
+- A school with something posted has its page's own words at the end of its line, each with its day. They come after the
+  page's address, as the Worker and older tools take the address as the fifth part.
+- The third line: when chances are back, where all schools wait for the same day, or that each school's page has its
+  chance.
+- If the closings could not be read, the second line says that and nothing else.
+
+What is posted never changes which lists there are (their size is taken without it), and no list is in a sitemap, in the
+record of changed pages or told to a search engine.
 
 ## When a page last changed
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { copy } from '../src/copy';
 import { frontLinksCopy } from '../src/copy-front-links';
 import { waitlistCopy } from '../src/copy-waitlist';
+import { ASK_EXAMPLE, askAddress } from '../src/pages/slug';
 import { escapeHtml, pageCopy, renderHtmlCopy } from '../tools/html-copy';
 import indexHtml from '../index.html?raw';
 import privacyHtml from '../privacy.html?raw';
@@ -37,17 +38,16 @@ describe('renderHtmlCopy', () => {
     expect(indexHtml).toMatch(/<title>%copy\.meta\.title%<\/title>/);
     // The front page's own links, in the page as served (the menu shows them, ui/MenuPanel.svelte).
     expect(
-      [...rendered.matchAll(/<a href="(\/[^"]*)">([^<]*)<\/a>/gu)].map((link) => link.slice(1)),
+      [...rendered.matchAll(/<a\s+href="([^"]*)"(?:\s+rel="nofollow"\s*)?>([^<]*)<\/a\s*>/gu)].map(
+        (link) => link.slice(1),
+      ),
     ).toEqual([
-      // The map in words (#words): the first two for everyone, the rest for a reader that runs no
-      // script (tests/plain-readers.test.ts).
+      // The map in words (#words): what only a reader that runs no script gets, then what everyone
+      // does (tests/plain-readers.test.ts).
+      [askAddress(ASK_EXAMPLE), frontLinksCopy.askOne],
+      ['/about/#chance', 'How Snowlight guesses'],
       ['/snow-day-chance/', 'Snow day chances'],
       ['/schools/', 'Schools by state'],
-      ['/schools/ca/hollywood-senior-high-062271003088/', frontLinksCopy.pageOne],
-      ['/schools/ca/names/ho.txt', frontLinksCopy.byNameOne],
-      ['/schools/ids/0622710.txt', frontLinksCopy.byIdOne],
-      ['/about/', 'What is Snowlight Map?'],
-      ['/llms.txt', frontLinksCopy.guide],
       ['/schools/', 'Schools by state'],
       ['/?how', 'How Snowlight guesses'],
       ['/about/', 'What is Snowlight Map?'],

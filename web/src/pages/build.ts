@@ -56,7 +56,15 @@ import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
 import type { Block, ChanceUnit, LiveInputs } from './lines.ts';
 import { middleOf, NEAR_LISTED_MOST, NEAR_ON_SCHOOL, nearFinder } from './near.ts';
 import type { Spot } from './near.ts';
-import { districtBlock, postedByDay, postedKey, saidOf, statePosts, unitPosts } from './posted.ts';
+import {
+  answeredDays,
+  districtBlock,
+  postedByDay,
+  postedKey,
+  saidOf,
+  statePosts,
+  unitPosts,
+} from './posted.ts';
 import type { ListedUnit, StatePlace, UnitPosts } from './posted.ts';
 import {
   districtPage,
@@ -92,6 +100,7 @@ import {
 import {
   idLists,
   llmsText,
+  nameKeys,
   nameLists,
   NOT_FOUND_FINDER,
   notFoundFinder,
@@ -142,7 +151,7 @@ export interface RawInputs {
   readonly front?: (markup: string) => void;
 }
 
-/** The school whose page the front page links as its example (index.html .plain-words). */
+/** The school whose page /schools/ and the guide give as their example. */
 export const EXAMPLE_ID = '062271003088';
 
 /** The example at the foot of /schools/: that school, or the first there is where it is gone. */
@@ -888,17 +897,6 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
   );
   write(NOW_FILE, `${JSON.stringify(answer.facts)}\n`);
   raw.front?.(frontAnswer(answer, raw.builtAt));
-  let privateLists = 0;
-  for (const state of states) {
-    write(fileOf(state.path), statePage(state, css));
-    hubs.push({ path: state.path, modified: state.modified });
-    if (state.privates.length > 0) {
-      write(fileOf(state.privatePath), privatePage(state, css));
-      hubs.push({ path: state.privatePath, modified: state.privateModified });
-      privateLists++;
-    }
-  }
-
   // Each state's schools by the first letters of their names, one plain line a school.
   const byStateName = new Map<string, SchoolEntry[]>();
   for (const school of schools) {
@@ -907,8 +905,22 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     else list.push(school);
   }
   const names = { files: 0, most: 0, bytes: 0 };
-  for (const list of byStateName.values()) {
-    const found = nameLists(list.sort(byName), write);
+  let privateLists = 0;
+  for (const state of states) {
+    const own = byStateName.get(state.code) ?? [];
+    write(fileOf(state.path), statePage(state, css, nameKeys(own)));
+    hubs.push({ path: state.path, modified: state.modified });
+    if (state.privates.length > 0) {
+      write(fileOf(state.privatePath), privatePage(state, css));
+      hubs.push({ path: state.privatePath, modified: state.privateModified });
+      privateLists++;
+    }
+    const { posted, highest: chance } = state;
+    const day = {
+      read: posted === null ? null : { ...posted, days: answeredDays(posted) },
+      next: typeof chance === 'string' ? chance : null,
+    };
+    const found = nameLists(own.sort(byName), day, write);
     names.files += found.files;
     names.bytes += found.bytes;
     names.most = Math.max(names.most, found.most);

@@ -398,7 +398,7 @@ describe('the door', () => {
 
   it('answers a network that asks too much politely, and no other one', async () => {
     const ip = freshIp();
-    const { LIMITS } = await moduleOf<typeof import('../src/mcp.ts')>('mcp.ts');
+    const { LIMITS } = await moduleOf<typeof import('../src/brake.ts')>('brake.ts');
     for (let n = 0; n < LIMITS.minute; n++)
       assert.equal((await send('ping', {}, { meta: null, ip })).status, 200);
     const question = await send('tools/call', ask('Pine Hollow High School'), { ip });
@@ -413,14 +413,16 @@ describe('the door', () => {
   });
 
   it('counts everybody of one connection as one', async () => {
-    const { askerOf } = await moduleOf<typeof import('../src/mcp.ts')>('mcp.ts');
+    const { askerOf } = await moduleOf<typeof import('../src/brake.ts')>('brake.ts');
     assert.equal(askerOf('2001:db8:77:1::1'), askerOf('2001:db8:77:ffff::9'));
     assert.notEqual(askerOf('2001:db8:77:1::1'), askerOf('2001:db8:78:1::1'));
     assert.equal(askerOf('203.0.113.9'), '203.0.113.0/24');
   });
 
   it('has a most a day, for a network and for all', async () => {
-    const { LIMITS, tooMany } = await moduleOf<typeof import('../src/mcp.ts')>('mcp.ts');
+    const { Brake, LIMITS } = await moduleOf<typeof import('../src/brake.ts')>('brake.ts');
+    const brake = new Brake();
+    const tooMany = (network: string, now: number) => brake.tooMany(network, now);
     const start = ms('2027-02-01T00:00:00Z');
     let at = start;
     const next = () => (at += 1_100);

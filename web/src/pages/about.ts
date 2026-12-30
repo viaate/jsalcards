@@ -16,7 +16,7 @@ import { legalLinksCopy } from '../copy-legal-links.ts';
 import { pagesCopy } from '../copy-pages.ts';
 import { shortKey } from './changes.ts';
 import { escapeHtml, isoOf, page, row, rowList } from './render.ts';
-import { ABOUT_PATH, INDEX_PATH, SITE, SNOW_DAY_PATH } from './slug.ts';
+import { ABOUT_PATH, ASK_EXAMPLE, INDEX_PATH, SITE, SNOW_DAY_PATH, askAddress } from './slug.ts';
 
 /** The site's own accounts: the service, the name there, and its address. */
 export const ACCOUNTS = [
@@ -99,7 +99,8 @@ export function aboutPage(
         words([aboutCopy.what, aboutFormat.schools(counts.schools, counts.states)]),
         heading(closings.heading),
         words(closings.lines),
-        heading(chance.heading),
+        // Where the front page says how the chance is made, for a reader that runs no script.
+        `<h2 id="chance">${escapeHtml(chance.heading)}</h2>`,
         words(chance.lines),
         rowList(
           [
@@ -110,6 +111,7 @@ export function aboutPage(
         ),
         heading(find.heading),
         words(find.lines),
+        `<p>${escapeHtml(find.ask)} <a href="${askAddress(ASK_EXAMPLE)}" rel="nofollow">${askAddress(ASK_EXAMPLE)}</a></p>`,
         rowList(
           [
             row('/', pagesCopy.liveMap, null, ''),

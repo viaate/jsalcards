@@ -2,7 +2,7 @@
  * Snowlight accounts API (Cloudflare Worker, D1). Routes are all under /v1, but for the API for
  * other people's programs, which is under /open/v1 and has a switch of its own, OPEN_API in
  * wrangler.toml (src/open/, docs/open-api.md), and /mcp for AI models' tools, with its switch MCP
- * (mcp.ts, docs/ask.md).
+ * (mcp.ts, docs/ask.md), and /ask, one answer as a small page (ask-page.ts).
  *
  * CPU budget: the free plan allows 10 ms of CPU per request. Every route here
  * is a few D1 queries and at most a couple of SHA-256s over short inputs; the
@@ -14,6 +14,7 @@
 import * as account from './account';
 import * as admin from './admin';
 import * as google from './google';
+import { askPage } from './ask-page';
 import { mcp } from './mcp';
 import * as names from './names';
 import * as notify from './notify';
@@ -100,6 +101,9 @@ export async function handle(request: Request, env: Env, now = Date.now()): Prom
   if (openOn && open.isReading(url.pathname)) return open.openApi(request, env, now);
   // The same question as /v1/search for AI models' tools, open to any origin too (docs/ask.md).
   if (env.MCP === 'on' && url.pathname === '/mcp') return mcp(request, now);
+  // And as a page of plain words, for readers that open one page (ask-page.ts).
+  if (/^\/ask\/?$/u.test(url.pathname) && ['GET', 'HEAD', 'OPTIONS'].includes(request.method))
+    return askPage(request, now);
   const originHeader = request.headers.get('Origin');
   const origin = allowedOrigin(env, originHeader);
   const cors = corsHeaders(origin);

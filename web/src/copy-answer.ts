@@ -8,7 +8,9 @@
  * "Nothing posted" is said only of a state with no closing and no chance over 5%: a storm's list
  * grows all morning, and a page read at 7 AM says what was so at 6. Every other state is named, with
  * a link to its page. Where the names are too many to say, nothing is said of the states left out.
- * It is always what Snowlight has found, never what is so: the map knows only the lists it reads,
+ * With nothing posted anywhere it is said as the answer for each of the site's schools, since many
+ * a reader comes with one school in mind and opens this page alone; with something posted, that each
+ * school's own page has its answer. It is always what Snowlight has found, never what is so: the map knows only the lists it reads,
  * and the closings file does not say when one of them could not be read. Every day has its date and
  * every chance its day, since the sentences are quoted one at a time. Nothing here says that a
  * school is open.
@@ -24,9 +26,9 @@ export const ANSWER_ZONE = 'America/New_York';
 
 /** The most states one sentence names, and the most where the sentences would name over NAMED_ALL. */
 const NAMED_MOST = 10;
-const NAMED_FEW = 6;
+const NAMED_FEW = 4;
 /** The names the front page has room for: each has its link, its count or its chance. */
-const NAMED_ALL = 14;
+const NAMED_ALL = 12;
 
 /** The chance, in percent, a state is named over. */
 export const LOW_CHANCE = 5;
@@ -78,6 +80,8 @@ export interface AnswerInput {
   readonly days: readonly AnswerDay[];
   /** Null where the chances are not known. */
   readonly chance: AnswerChance | null;
+  /** How many schools the site knows. */
+  readonly schools: number;
 }
 
 export const answerCopy = /* @__PURE__ */ Object.freeze({
@@ -145,7 +149,7 @@ const STATE_NAMES: ReadonlyMap<string, string> = new Map(
  * school pages): days by their date alone, and no time, which the page has in a line of its own.
  */
 function answer(input: AnswerInput, kept = false): Piece[] {
-  const { at, today, days, chance } = input;
+  const { at, today, days, chance, schools } = input;
   const out: Piece[] = kept ? [] : [`${moment(at)}. `];
   const named = (day: string): string => dayWords(day, today, kept);
   const say = (...pieces: readonly Piece[]): void => {
@@ -191,6 +195,13 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     !isSchoolDay(today) &&
     posted.every((each) => each.named !== null);
 
+  /** Said as an answer for every school, so that a reader with one school in mind has its answer. */
+  const sayNothing = (other: boolean): void => {
+    say(
+      `Snowlight has found no ${other ? 'other ' : ''}closing, delay or remote day so far for ${orDays} at any of its ${format.schools(schools)}. So the answer for ${other ? 'every other school and district' : 'each school and district'} is: nothing found so far.`,
+    );
+  };
+
   if (chance !== null && over.length === 0 && (posted.length === 0 || few)) {
     for (const { day, named: units } of posted) {
       for (const [status, words] of Object.entries(LEADS)) {
@@ -208,13 +219,11 @@ function answer(input: AnswerInput, kept = false): Piece[] {
         );
       }
     }
-    say(
-      `Snowlight has found no ${posted.length > 0 ? 'other ' : ''}closing, delay or remote day so far for ${orDays} in any state on the map.`,
-    );
+    sayNothing(posted.length > 0);
     say(
       chance.none
         ? nextComes(next, today, kept)
-        : `The snow day chance for ${chanceFor('and')} is ${LOW} in all of them.`,
+        : `The snow day chance for ${chanceFor('and')} is ${LOW} in every state on the map.`,
     );
     out.push(LIMITS);
     return trimmed(out);
@@ -234,9 +243,14 @@ function answer(input: AnswerInput, kept = false): Piece[] {
       '.',
     );
   }
-  if (posted.length === 0) say(`Snowlight has found no closings or delays so far for ${orDays}.`);
+  if (posted.length === 0) {
+    sayNothing(false);
+    say('More can come.');
+  }
+  const own = `Each of the ${format.schools(schools)} on Snowlight has its own answer on its own page.`;
   if (chance === null) {
-    say('More can come. ', { text: 'Open your state’s page', href: '/schools/' }, '.');
+    if (posted.length > 0) say(`More can come. ${own}`);
+    say({ text: 'Open your state’s page', href: '/schools/' }, '.');
     out.push(LIMITS);
     return trimmed(out);
   }
@@ -281,6 +295,7 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     );
   }
   if (chance.none) say(nextComes(next, today, kept));
+  if (posted.length > 0) say(own);
   out.push(LIMITS);
   return trimmed(out);
 }

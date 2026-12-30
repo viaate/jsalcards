@@ -15,6 +15,7 @@
 
 import { copy } from './copy.ts';
 import { format } from './copy-format.ts';
+import { ASK } from './pages/slug.ts';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
 function deepFreeze<T>(value: T): T {
@@ -60,6 +61,7 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
       'On the live map, type your school, city or ZIP code. Or pick your state from the list.',
       'Schools in Alaska and Hawaii are not on the map yet.',
     ],
+    ask: `Or ask for one school’s answer in plain words, with its name, city and state in the address ${ASK}?q=NAME+CITY+STATE. For example:`,
   },
   accounts: { heading: 'Our accounts' },
 });

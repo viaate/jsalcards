@@ -12,6 +12,7 @@
 import { ASKS_A_DAY, FINDS_A_DAY, PLANS } from '../../api/src/open/plans.ts';
 import { format } from './copy-format.ts';
 import { pagesCopy } from './copy-pages.ts';
+import { askAddress } from './pages/slug.ts';
 
 /** Recursively freezes an object graph so no string can be changed at runtime. */
 function deepFreeze<T>(value: T): T {
@@ -30,6 +31,9 @@ export const developersCopy = /* @__PURE__ */ deepFreeze({
   title: 'For developers',
   description: `Ask Snowlight which schools are closed, from your own program. ${format.number(calls)} calls a month are free.`,
   intro: `Ask Snowlight which schools are closed, from your own program. ${format.number(calls)} calls a month are free.`,
+  /** docs/ask.md: /ask, which has no key. */
+  noKey: 'To ask about one school by its name, no key is needed.',
+  noKeyAt: `Example: ${askAddress('Hollywood Senior High')}&state=ca&format=json`,
   copy: 'Copy',
 
   keys: {

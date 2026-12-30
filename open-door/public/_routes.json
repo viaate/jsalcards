@@ -1,5 +1,11 @@
 {
   "version": 1,
-  "include": ["/open/v1/closings", "/open/v1/find", "/open/v1/usage", "/open/v1/chance"],
+  "include": [
+    "/ask",
+    "/open/v1/closings",
+    "/open/v1/find",
+    "/open/v1/usage",
+    "/open/v1/chance"
+  ],
   "exclude": []
 }
