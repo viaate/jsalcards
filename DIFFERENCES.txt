@@ -1,0 +1,170 @@
+All 154 differences in 250,000 lookups, old code and files against new. Heading: school (S) or district (D), old match -> new match; + the one asked for is among those that fit, - it is not.
+Line: form ~ text ~ state given ~ the one asked for ~ how many fit before ~ after ~ the first three now
+
+S several- -> several-
+   9 ~ Washington Junior High School Washington Community Schools ~  ~ Washington Junior High School | Washington IN ~ 9 ~ 8 ~ Washington District UT 3; Washington MO 3; Washington Community Schools IN 2
+
+D several+ -> several+
+   7 ~ Madison Consolidated ~  ~ Madison Consolidated Schools |  IN ~ 10 ~ 9 ~ Madison District ID 1; Madison Elementary District (4270) AZ 1; Madison Consolidated Schools IN 0
+   0 ~ Franklin Township School District ~  ~ Franklin Township School District |  NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   3 ~ are franklin township school district closed tomorrow ~  ~ Franklin Township School District |  NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   5 ~ is Franklin Township School District closed today? ~  ~ Franklin Township School District |  NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   6 ~ chance of no school tomorrow at franklin township school district ~  ~ Franklin Township School District |  NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   7 ~ Franklin Township ~  ~ Franklin Township School District |  NJ ~ 18 ~ 17 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   9 ~ Franklin Township School District snow day ~  ~ Franklin Township School District |  NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   0 ~ Taylor County Schools ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   3 ~ are taylor county schools closed tomorrow ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   5 ~ is Taylor County Schools closed today? ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   6 ~ chance of no school tomorrow at taylor county schools ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   7 ~ Taylor County ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   9 ~ Taylor County Schools snow day ~  ~ Taylor County Schools |  WV ~ 3 ~ 4 ~ Taylor FL 0; Taylor County KY 0; Taylor County Schools WV 0
+   4 ~ Jefferson County Joint schools closed ID ~  ~ Jefferson County Joint District |  ID ~ 9 ~ 10 ~ Jefferson County KY 1; Jefferson County AL 1; Jefferson County Schools WV 1
+   7 ~ Jefferson County Joint ~  ~ Jefferson County Joint District |  ID ~ 11 ~ 12 ~ Jefferson County KY 1; Jefferson County AL 1; Jefferson County Schools WV 1
+   0 ~ Hamilton County ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   3 ~ are hamilton county closed tomorrow ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   5 ~ is Hamilton County closed today? ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   6 ~ chance of no school tomorrow at hamilton county ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   7 ~ Hamilton County ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   9 ~ Hamilton County snow day ~  ~ Hamilton County |  TN ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   0 ~ Union County ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   3 ~ are union county closed tomorrow ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   5 ~ is Union County closed today? ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   6 ~ chance of no school tomorrow at union county ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   7 ~ Union County ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   9 ~ Union County snow day ~  ~ Union County |  TN ~ 4 ~ 5 ~ Union County TN 0; Union County KY 0; Union FL 0
+   0 ~ Jackson County ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   3 ~ are jackson county closed tomorrow ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   5 ~ is Jackson County closed today? ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   6 ~ chance of no school tomorrow at jackson county ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   7 ~ Jackson County ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   9 ~ Jackson County snow day ~  ~ Jackson County |  GA ~ 9 ~ 10 ~ Jackson FL 0; Jackson County AL 0; Jackson County School District MS 0
+   7 ~ Washington Community ~  ~ Washington Community Schools |  IN ~ 233 ~ 232 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington MO 1
+   0 ~ Jefferson County ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   3 ~ are jefferson county closed tomorrow ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   5 ~ is Jefferson County closed today? ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   6 ~ chance of no school tomorrow at jefferson county ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   7 ~ Jefferson County ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   9 ~ Jefferson County snow day ~  ~ Jefferson County |  OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   0 ~ Seminole ISD ~  ~ Seminole ISD |  TX ~ 3 ~ 2 ~ Seminole ISD TX 0; Seminole OK 1; Seminole FL 2
+   3 ~ are seminole isd closed tomorrow ~  ~ Seminole ISD |  TX ~ 3 ~ 2 ~ Seminole ISD TX 0; Seminole OK 1; Seminole FL 2
+   5 ~ is Seminole ISD closed today? ~  ~ Seminole ISD |  TX ~ 3 ~ 2 ~ Seminole ISD TX 0; Seminole OK 1; Seminole FL 2
+   6 ~ chance of no school tomorrow at seminole isd ~  ~ Seminole ISD |  TX ~ 3 ~ 2 ~ Seminole ISD TX 0; Seminole OK 1; Seminole FL 2
+   0 ~ Union Area School District ~  ~ Union Area School District |  PA ~ 7 ~ 6 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   3 ~ are union area school district closed tomorrow ~  ~ Union Area School District |  PA ~ 7 ~ 6 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   5 ~ is Union Area School District closed today? ~  ~ Union Area School District |  PA ~ 7 ~ 6 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   6 ~ chance of no school tomorrow at union area school district ~  ~ Union Area School District |  PA ~ 7 ~ 6 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   7 ~ Union Area ~  ~ Union Area School District |  PA ~ 9 ~ 8 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   9 ~ Union Area School District snow day ~  ~ Union Area School District |  PA ~ 7 ~ 6 ~ Union OK 1; Union Elementary CA 1; Union Elementary District (4277) AZ 1
+   7 ~ Marion County ~  ~ Marion County School District |  MS ~ 6 ~ 7 ~ Marion FL 0; Marion County Schools WV 0; Marion County TN 0
+   0 ~ Lee County ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   3 ~ are lee county closed tomorrow ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   5 ~ is Lee County closed today? ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   6 ~ chance of no school tomorrow at lee county ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   7 ~ Lee County ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   9 ~ Lee County snow day ~  ~ Lee County |  GA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   0 ~ Lee County Public Schools ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 1; Lee County Schools NC 1; Lee County AL 1
+   3 ~ are lee county public schools closed tomorrow ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 1; Lee County Schools NC 1; Lee County AL 1
+   5 ~ is Lee County Public Schools closed today? ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 1; Lee County Schools NC 1; Lee County AL 1
+   6 ~ chance of no school tomorrow at lee county public schools ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 1; Lee County Schools NC 1; Lee County AL 1
+   7 ~ Lee County ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 0; Lee County Schools NC 0; Lee County AL 0
+   9 ~ Lee County Public Schools snow day ~  ~ Lee County Public Schools |  VA ~ 7 ~ 8 ~ Lee FL 1; Lee County Schools NC 1; Lee County AL 1
+   0 ~ Washington Township School District ~  ~ Washington Township School District |  NJ ~ 11 ~ 10 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   3 ~ are washington township school district closed tomorrow ~  ~ Washington Township School District |  NJ ~ 11 ~ 10 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   5 ~ is Washington Township School District closed today? ~  ~ Washington Township School District |  NJ ~ 11 ~ 10 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   6 ~ chance of no school tomorrow at washington township school district ~  ~ Washington Township School District |  NJ ~ 11 ~ 10 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   7 ~ Washington Township ~  ~ Washington Township School District |  NJ ~ 18 ~ 17 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   9 ~ Washington Township School District snow day ~  ~ Washington Township School District |  NJ ~ 11 ~ 10 ~ Washington District UT 1; Washington Elementary School District (4260) AZ 1; Washington Township School District NJ 0
+   0 ~ Lake County ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   3 ~ are lake county closed tomorrow ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   5 ~ is Lake County closed today? ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   6 ~ chance of no school tomorrow at lake county ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   7 ~ Lake County ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   9 ~ Lake County snow day ~  ~ Lake County |  TN ~ 3 ~ 4 ~ Lake FL 0; Lake County School District 7 OR 0; Lake County School District No. R-1 CO 1
+   7 ~ Liberty Charter ~  ~ Liberty Charter District |  CA ~ 145 ~ 144 ~ Liberty 53 MO 1; Liberty Elementary District (4266) AZ 1; Liberty Elementary CA 1
+   0 ~ Monroe County ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   3 ~ are monroe county closed tomorrow ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   5 ~ is Monroe County closed today? ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   6 ~ chance of no school tomorrow at monroe county ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   7 ~ Monroe County ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   9 ~ Monroe County snow day ~  ~ Monroe County |  TN ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   0 ~ Indian River Central School District ~  ~ Indian River Central School District |  NY ~ 3 ~ 2 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River FL 2
+   3 ~ are indian river central school district closed tomorrow ~  ~ Indian River Central School District |  NY ~ 3 ~ 2 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River FL 2
+   5 ~ is Indian River Central School District closed today? ~  ~ Indian River Central School District |  NY ~ 3 ~ 2 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River FL 2
+   6 ~ chance of no school tomorrow at indian river central school district ~  ~ Indian River Central School District |  NY ~ 3 ~ 2 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River FL 2
+   7 ~ Indian River Central ~  ~ Indian River Central School District |  NY ~ 6 ~ 5 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River High School NY 1
+   9 ~ Indian River Central School District snow day ~  ~ Indian River Central School District |  NY ~ 3 ~ 2 ~ Indian River School District DE 1; Indian River Central School District NY 0; Indian River FL 2
+   0 ~ Monroe County ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   3 ~ are monroe county closed tomorrow ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   5 ~ is Monroe County closed today? ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   6 ~ chance of no school tomorrow at monroe county ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   7 ~ Monroe County ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   9 ~ Monroe County snow day ~  ~ Monroe County |  AL ~ 7 ~ 8 ~ Monroe FL 0; Monroe County Community School Corp IN 1; Monroe County TN 0
+   0 ~ Jefferson County Schools ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   3 ~ are jefferson county schools closed tomorrow ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   5 ~ is Jefferson County Schools closed today? ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   6 ~ chance of no school tomorrow at jefferson county schools ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   7 ~ Jefferson County ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   9 ~ Jefferson County Schools snow day ~  ~ Jefferson County Schools |  WV ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   0 ~ City of Monroe School District ~  ~ City of Monroe School District |  LA ~ 9 ~ 8 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   3 ~ are city of monroe school district closed tomorrow ~  ~ City of Monroe School District |  LA ~ 9 ~ 8 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   5 ~ is City of Monroe School District closed today? ~  ~ City of Monroe School District |  LA ~ 9 ~ 8 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   6 ~ chance of no school tomorrow at city of monroe school district ~  ~ City of Monroe School District |  LA ~ 9 ~ 8 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   7 ~ City of Monroe ~  ~ City of Monroe School District |  LA ~ 11 ~ 10 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   9 ~ City of Monroe School District snow day ~  ~ City of Monroe School District |  LA ~ 9 ~ 8 ~ City of Monroe School District LA 0; Monroe School District WA 1; Monroe School District CT 1
+   0 ~ Desoto ISD ~  ~ Desoto ISD |  TX ~ 3 ~ 2 ~ Desoto ISD TX 0; Desoto 73 MO 1; Desoto FL 2
+   3 ~ are desoto isd closed tomorrow ~  ~ Desoto ISD |  TX ~ 3 ~ 2 ~ Desoto ISD TX 0; Desoto 73 MO 1; Desoto FL 2
+   5 ~ is Desoto ISD closed today? ~  ~ Desoto ISD |  TX ~ 3 ~ 2 ~ Desoto ISD TX 0; Desoto 73 MO 1; Desoto FL 2
+   6 ~ chance of no school tomorrow at desoto isd ~  ~ Desoto ISD |  TX ~ 3 ~ 2 ~ Desoto ISD TX 0; Desoto 73 MO 1; Desoto FL 2
+   7 ~ Hamilton County ~  ~ Hamilton County CUSD 10 |  IL ~ 2 ~ 3 ~ Hamilton County TN 0; Hamilton FL 0; Hamilton County CUSD 10 IL 1
+   0 ~ Clay County Schools ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   3 ~ are clay county schools closed tomorrow ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   5 ~ is Clay County Schools closed today? ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   6 ~ chance of no school tomorrow at clay county schools ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   7 ~ Clay County ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   9 ~ Clay County Schools snow day ~  ~ Clay County Schools |  NC ~ 7 ~ 8 ~ Clay FL 0; Clay County KY 0; Clay County KS 0
+   0 ~ Washington County ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   3 ~ are washington county closed tomorrow ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   5 ~ is Washington County closed today? ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   6 ~ chance of no school tomorrow at washington county ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   7 ~ Washington County ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   9 ~ Washington County snow day ~  ~ Washington County |  TN ~ 8 ~ 9 ~ Washington County Public Schools MD 1; Washington County Public Schools VA 1; Washington County TN 0
+   0 ~ Marion ISD ~  ~ Marion ISD |  TX ~ 9 ~ 8 ~ Marion 10 SC 1; Marion School District AR 1; Marion Independent School District IA 0
+   3 ~ are marion isd closed tomorrow ~  ~ Marion ISD |  TX ~ 9 ~ 8 ~ Marion 10 SC 1; Marion School District AR 1; Marion Independent School District IA 0
+   5 ~ is Marion ISD closed today? ~  ~ Marion ISD |  TX ~ 9 ~ 8 ~ Marion 10 SC 1; Marion School District AR 1; Marion Independent School District IA 0
+   6 ~ chance of no school tomorrow at marion isd ~  ~ Marion ISD |  TX ~ 9 ~ 8 ~ Marion 10 SC 1; Marion School District AR 1; Marion Independent School District IA 0
+   0 ~ Calhoun County Schools ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   3 ~ are calhoun county schools closed tomorrow ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   5 ~ is Calhoun County Schools closed today? ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   6 ~ chance of no school tomorrow at calhoun county schools ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   7 ~ Calhoun County ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   9 ~ Calhoun County Schools snow day ~  ~ Calhoun County Schools |  WV ~ 5 ~ 6 ~ Calhoun County AL 0; Calhoun County ISD TX 1; Calhoun FL 0
+   3 ~ are manhattan school closed tomorrow ~  ~ Manhattan School |  MT ~ 8 ~ 33 ~ New York City Geographic District # 2 NY 0; New York City Geographic District #10 NY 0; New York City Geographic District #31 NY 0
+   5 ~ is Manhattan School closed today? ~  ~ Manhattan School |  MT ~ 8 ~ 33 ~ New York City Geographic District # 2 NY 0; New York City Geographic District #10 NY 0; New York City Geographic District #31 NY 0
+
+D one- -> several+
+   7 ~ La Salle-Peru Township ~  ~ La Salle-Peru Township HSD 120 |  IL ~ 1 ~ 2 ~ La Salle-Peru Township HSD 120 IL 1; La Salle-Peru Township High School IL 0
+
+D close+ -> one+
+   8 ~ La Salle-Peru Township school district ~ IL ~ La Salle-Peru Township HSD 120 |  IL ~ 1 ~ 1 ~ La Salle-Peru Township HSD 120 IL 1
+   7 ~ Otselic Valley ~  ~ Otselic Valley CSD |  NY ~ 2 ~ 1 ~ Otselic Valley CSD NY 1; Otselic Valley Central School NY 10
+   8 ~ Otselic Valley school district ~ NY ~ Otselic Valley CSD |  NY ~ 1 ~ 1 ~ Otselic Valley CSD NY 1
+   9 ~ Otselic Valley snow day ~  ~ Otselic Valley CSD |  NY ~ 2 ~ 1 ~ Otselic Valley CSD NY 1; Otselic Valley Central School NY 10
+   7 ~ Pickaway-Ross County ~  ~ Pickaway-Ross County JVSD |  OH ~ 1 ~ 1 ~ Pickaway-Ross County JVSD OH 1
+   8 ~ Pickaway-Ross County school district ~ OH ~ Pickaway-Ross County JVSD |  OH ~ 1 ~ 1 ~ Pickaway-Ross County JVSD OH 1
+   9 ~ Pickaway-Ross County snow day ~  ~ Pickaway-Ross County JVSD |  OH ~ 1 ~ 1 ~ Pickaway-Ross County JVSD OH 1
+   7 ~ Kenedy County Wide ~  ~ Kenedy County Wide CSD |  TX ~ 1 ~ 1 ~ Kenedy County Wide CSD TX 1
+   8 ~ Kenedy County Wide school district ~ TX ~ Kenedy County Wide CSD |  TX ~ 1 ~ 1 ~ Kenedy County Wide CSD TX 1
+   9 ~ Kenedy County Wide snow day ~  ~ Kenedy County Wide CSD |  TX ~ 1 ~ 1 ~ Kenedy County Wide CSD TX 1
+
+S several+ -> several+
+   9 ~ Franklin Township School Franklin Township School District ~  ~ Franklin Township School | Quakertown NJ ~ 12 ~ 11 ~ Franklin Township Community School Corp IN 1; Franklin Township Public School District NJ 1; Franklin MA 1
+   9 ~ Lafayette Township School Lafayette Township School District ~  ~ Lafayette Township School | Lafayette NJ ~ 4 ~ 3 ~ Lafayette Elementary CA 1; Lafayette Township School District NJ 0; Lafayette Township School NJ 0
+   9 ~ Madison Central School Madison Central School District ~  ~ Madison Central School | Madison NY ~ 8 ~ 7 ~ Madison District ID 1; Madison Elementary District (4270) AZ 1; Madison School District CT 1
+   0 ~ Jefferson County ~  ~ Jefferson County | Bloomingdale OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+   4 ~ is jefferson county closed tomorrow ~  ~ Jefferson County | Bloomingdale OH ~ 11 ~ 12 ~ Jefferson County KY 0; Jefferson County School District No. R-1 CO 1; Jefferson County AL 0
+
+S several+ -> one+
+   7 ~ Central Okeechobee FL ~  ~ Central Elementary School | Okeechobee FL ~ 2 ~ 1 ~ Central Elementary School FL 0; Okeechobee FL 2
+
+D close+ -> several-
+   9 ~ CCSD snow day ~  ~ CCSD 62 |  IL ~ 10 ~ 10 ~ Clark County NV 0; Charleston 01 SC 0; Cherry Creek School District No. 5 in the county of Arapah CO 0

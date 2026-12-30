@@ -1,0 +1,122 @@
+The 60 questions, written before any was tried: match, how many fit, the first of them; before | now.
+* = did not work the first time and was mended after that.
+  is fcps closed tomorrow
+      none 0  | several 4 Fairfax County Public Schools {D 195} VA c0
+  FCPS VA snow day chance
+      none 0  | several 2 Fairfax County Public Schools {D 195} VA c0
+  will jcps be closed tomorrow
+      close 1 JCPS Virtual Academy (Smithfield) NC c20 | several 3 Jefferson County {D 163} KY c0
+  jcps snow day prediction louisville
+      none 0  | one 1 Jefferson County {D 163} KY c0
+  JCPS closings
+      close 1 JCPS Virtual Academy (Smithfield) NC c20 | several 3 Jefferson County {D 163} KY c0
+  is mcps on a 2 hour delay tomorrow
+      close 1 MCPS Transitions School (Silver Spring) MD c10 | several 6 Montgomery County Public Schools {D 210} MD c0
+  mcps maryland closed?
+      close 1 MCPS Transitions School (Silver Spring) MD c10 | one 1 Montgomery County Public Schools {D 210} MD c0
+  does lausd have school tomorrow
+      none 0  | one 1 Los Angeles Unified {D 783} CA c0
+  is cfisd closed tomorrow
+      none 0  | one 1 Cypress-Fairbanks ISD {D 94} TX c0
+  nisd closed due to ice
+      close 1 NISD Bexar County Jja (San Antonio) TX c30 | several 3 Northside ISD {D 127} TX c0
+  Is Houston ISD (HISD) closed on January 4?
+      close 1 Houston ISD {D 272} TX c0 | one 1 Houston ISD {D 272} TX c0
+  hisd school closings
+      none 0  | several 2 Houston ISD {D 272} TX c0
+  is wcpss closed tomorrow
+      none 0  | one 1 Wake County Schools {D 198} NC c0
+  cms snow day tomorrow charlotte
+      none 0  | one 1 Charlotte-Mecklenburg Schools {D 186} NC c0
+  cps closed tomorrow chicago
+      close 1 Chicago Public Schools District 299 {D 640} IL c1 | one 1 Chicago Public Schools District 299 {D 640} IL c0
+  are dps schools closed denver
+      none 0  | one 1 School District No. 1 in the county of Denver and State {D 196} CO c0
+  dpscd closed tomorrow
+      close 1 DPSCD Virtual School (Detroit) MI c10 | one 1 Detroit Public Schools Community District {D 102} MI c0
+  bps boston snow day
+      close 5 Boston {D 108} MA c0 | one 1 Boston {D 108} MA c0
+  is aacps delayed
+      close 1 AACPS Virtual Academy (Arnold) MD c20 | one 1 Anne Arundel County Public Schools {D 126} MD c0
+  lcps va 2 hour delay
+      none 0  | several 2 Loudoun County Public Schools {D 98} VA c0
+  u-46 snow day
+      one 1 SD U-46 {D 53} IL c0 | one 1 SD U-46 {D 53} IL c0
+  gbaps closed today
+      none 0  | one 1 Green Bay Area Public School District {D 38} WI c0
+  slps closed tomorrow
+      close 1 SLP Schools Online Elementary (Spring Lake Park) MN c12 | one 1 St. Louis City {D 68} MO c0
+  kckps closed
+      none 0  | one 1 Kansas City {D 43} KS c0
+  waggener high school jcps closed tomorrow
+      none 0  | one 1 Waggener High (Louisville) KY c0
+  pioneer high school aaps snow day
+      close 7 Pioneer High (San Jose) CA c0 | one 1 Pioneer High School (Ann Arbor) MI c0
+  are nyc schools closed tomorrow
+      close 35 New York City Geographic District # 1 {D 26} NY c10 | several 32 New York City Geographic District # 2 {D 118} NY c0
+  nyc schools snow day chance
+      close 35 New York City Geographic District # 1 {D 26} NY c10 | several 32 New York City Geographic District # 2 {D 118} NY c0
+  will new york city public schools be closed on monday
+      close 36 New York Mills Public School District {D 2} MN c11 | several 32 New York City Geographic District # 2 {D 118} NY c0
+  New York City Department of Education school closure status December 31 2026
+      close 35 New York City Geographic District # 1 {D 26} NY c12 | several 32 New York City Geographic District # 2 {D 118} NY c0
+  NYC DOE closed tomorrow?
+      none 0  | several 32 New York City Geographic District # 2 {D 118} NY c0
+  is there school tomorrow nyc
+      close 1 York Elementary School (New Philadelphia) OH c8 | several 32 New York City Geographic District # 2 {D 118} NY c0
+* are schools closed in brooklyn tomorrow
+      several 3 Brooklyn School District {D 2} CT c0 | several 34 New York City Geographic District # 2 {D 118} NY c0
+  queens ny schools closed tomorrow
+      close 1 Central Queens Academy Charter School {D 1} NY c11 | several 32 New York City Geographic District # 2 {D 118} NY c0
+* bronx public schools snow day
+      one 1 Bronx Community Charter School {D 1} NY c2 | several 32 New York City Geographic District # 2 {D 118} NY c0
+  stuyvesant high school nyc closed
+      one 1 Stuyvesant High School (New York) NY c0 | one 1 Stuyvesant High School (New York) NY c0
+  philly schools closed tomorrow
+      none 0  | one 1 Philadelphia City School District {D 220} PA c1
+  is central high school in philly closed
+      close 1 Central High School (Evansville) IN c0 | one 1 Central High School (Philadelphia) PA c0
+  are kc schools closed tomorrow
+      close 1 KC International Academy {D 1} MO c20 | several 2 Kansas City {D 43} KS c0
+  okc public schools closed
+      close 1 Dove Schools of Okc (Charter) {D 5} OK c13 | one 1 Oklahoma City {D 57} OK c1
+  dc public schools snow day
+      close 10 DC Bilingual Public Charter School {D 1} DC c11 | one 1 District of Columbia Public Schools {D 115} DC c0
+  slc schools delayed tomorrow
+      none 0  | one 1 Salt Lake District {D 35} UT c1
+  is school closed in 60614
+      none 0  | several 4 Chicago Public Schools District 299 {D 640} IL c0
+  60614 snow day chance
+      none 0  | several 4 Chicago Public Schools District 299 {D 640} IL c0
+  chance of snow day tomorrow zip code 48104
+      close 3 New Code Academy Middle School (Bloomington) MN c21 | several 4 Ann Arbor Public Schools {D 32} MI c0
+  school closings near 02139
+      none 0  | several 4 Cambridge {D 17} MA c0
+  what are the odds of a snow day in zip 14221?
+      none 0  | several 6 Williamsville Central School District {D 13} NY c0
+  44107 school closed tomorrow
+      none 0  | several 4 Lakewood City {D 12} OH c0
+  are schools closed tomorrow in 80302
+      none 0  | several 4 Boulder Valley School District No. Re2 {D 55} CO c0
+  my zip is 55419 is there school tomorrow
+      close 7 My First Montessori (Huntington Beach) CA c22 | several 4 Minneapolis Public School District {D 93} MN c0
+* lincoln high school 98408 closed tomorrow
+      several 33 Lincoln High School (Lincoln) AL c0 | one 1 Lincoln High School (Tacoma) WA c0
+  pioneer high school ann arbor 48103 snow day
+      one 1 Pioneer High School (Ann Arbor) MI c0 | one 1 Pioneer High School (Ann Arbor) MI c0
+  snow day calculator 13210
+      none 0  | several 4 Syracuse City School District {D 31} NY c0
+  are montgomery county schools closed tomorrow
+      several 7 Montgomery County {D 49} AL c0 | several 7 Montgomery County Public Schools {D 210} MD c1
+  jefferson county schools closed
+      several 11 Jefferson County {D 57} AL c0 | several 12 Jefferson County {D 163} KY c0
+  washington county public schools delay
+      several 8 Washington County Public Schools {D 43} MD c0 | several 9 Washington County Public Schools {D 43} MD c0
+* is jackson school district closed
+      several 25 Jackson School (Newton) MA c0 | several 25 Jackson Public Schools {D 40} MS c1
+* are orange county schools closed
+      several 3 Orange County Schools {D 13} NC c0 | several 4 Orange {D 273} FL c0
+  springfield public schools closed tomorrow
+      several 13 Springfield Public School District {D 2} MN c0 | several 13 Springfield {D 62} MA c1
+  west ada school district snow day
+      close 2 Ada-Borup-West Public Schools {D 2} MN c11 | one 1 Joint School District No. 2 {D 62} ID c0
