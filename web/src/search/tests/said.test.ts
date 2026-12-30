@@ -1,7 +1,6 @@
 /** Names as people say them (said.ts), and the finder's own part of the rule. Made-up schools. */
 import { describe, expect, it } from 'vitest';
 
-import { bare } from '../filed';
 import { entryOf, linesUnder, packFind, stampOfFind, wordFile, wordsOf } from '../find-format';
 import type { Listed } from '../find-format';
 import { bucketOf, lettersFile } from '../find-format';
@@ -155,30 +154,9 @@ describe('a text', () => {
     expect(stateNamed('Ontario')).toBeNull();
   });
 
-  it('has a level before a comma, whatever town is after it', () => {
-    expect(readSaid(bare('Wrenwood High, Valley Quenby'))).toMatchObject({ levels: 'H' });
-  });
   it('has words that every object has too', () => {
     expect(readSaid('constructor high school').core).toEqual(['constructor']);
     expect(readName('Constructor Academy').core).toEqual(['constructor', 'academy']);
-  });
-
-  it.each([
-    'Is Wrenwood High closed today?',
-    'is wrenwood high delayed tomorrow',
-    'snow day chance for Wrenwood High',
-    'Will there be school tomorrow at Wrenwood High?',
-    'Wrenwood High closings',
-  ])('%j asks about Wrenwood High', (text) => {
-    expect(readSaid(bare(text))).toMatchObject({ core: ['wrenwood'], levels: 'H' });
-  });
-  it('keeps a name that looks like a question', () => {
-    expect(bare('Today')).toBe('Today');
-    expect(bare('Open School')).toBe('Open School');
-    expect(bare('IS 392 Quenby')).toBe('IS 392 Quenby');
-    expect(bare('Will Wrenwood High School')).toBe('Will Wrenwood High School');
-    expect(bare('Will Wrenwood High be closed tomorrow?')).toBe('Wrenwood High');
-    expect(bare('Leaders of Tomorrow')).toBe('Leaders of Tomorrow');
   });
 
   it('may be a name just as it is written, whatever its words say elsewhere', () => {
@@ -246,6 +224,30 @@ describe('the finder’s files', () => {
     expect(under('nobody')).toEqual([]);
   });
 
+  it('are gone through from one line that has the longest word to the next, and no further', () => {
+    // "wood" by its own section, in a file with others before and after it.
+    const text = [
+      ...['1', '@fern', '#MI', 'fern oak', '@wood', '#MI', 'wood oak', 'wood river oak'],
+      ...['#OH', 'wood river', 'oak wood', '@zorn', '#MI', 'zorn river oak', ''],
+    ].join('\n');
+    const found = (state: string | null, must: string[]): string[] => {
+      const lines: string[] = [];
+      linesUnder(text, 'wood', state, must, (line, inState) => lines.push(`${line} ${inState}`));
+      return lines;
+    };
+    expect(found(null, ['wood'])).toEqual([
+      ...['wood oak MI', 'wood river oak MI', 'wood river OH', 'oak wood OH'],
+    ]);
+    expect(found('OH', [])).toEqual(['wood river OH', 'oak wood OH']);
+    expect(found(null, ['wood', 'river'])).toEqual(['wood river oak MI', 'wood river OH']);
+    expect(found(null, ['oak', 'river'])).toEqual(['wood river oak MI']);
+    expect(found('OH', ['oak', 'river'])).toEqual([]);
+    const letters = (key: string): number => linesUnder(text, key, null, [], () => undefined);
+    // To the end of its own section, or through all of it where there is none.
+    expect(letters('wood')).toBe(text.indexOf('@zorn'));
+    expect(letters('nobody')).toBe(text.length);
+  });
+
   it('give back all that an answer says', () => {
     linesUnder(files.get(wordFile(bucketOf('hollow'))) ?? '', 'hollow', 'MI', [], (line, state) => {
       const entry = entryOf(line, state);
@@ -274,5 +276,13 @@ describe('the finder’s files', () => {
         words.push([word, count]),
       );
     expect(words).toEqual([['wrenwood', 2]]);
+  });
+
+  it('have the short words too: what is in none of them is no name’s and no town’s', () => {
+    const words: string[] = [];
+    for (const name of new Set(['w', 't', 'p'].map(lettersFile)))
+      for (const length of [2, 3])
+        wordsOf(files.get(name) ?? '', length, (word) => words.push(word));
+    expect(words).toContain('two');
   });
 });

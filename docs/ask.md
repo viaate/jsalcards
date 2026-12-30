@@ -25,7 +25,54 @@ takes two letters or the full name, and may be left out.
 - Every word has to belong to the school: its name, its town, its district or its state.
 - A part of a town's name is another town: for "Lincoln Elementary, Chicago" the one in Chicago Heights is `close`.
 - A district's whole name with its kind in it ("Hoover City") is the district, not the schools with those words.
-- Up to 120 letters and 12 words. A longer text finds nothing: cut short, it could lose its town.
+  A district of another state with all of them and more ("Two Rivers City" and "Two Rivers City 33") fits as well:
+  `several`. So do all districts of a name for "quenby schools" and "quenby public schools", whatever each is called.
+- A word at either end that no name and no town in the directory has ("lmai", a town with no school) hides nothing:
+  the rest is looked up without it, two such words at most. What is found then is `close` and never `one`. Where the
+  word stands beside the name, as a town would, the answer says that Snowlight doesn't know it and that this may
+  not be the school that was meant. The words come from the files (`d<letter>.bin`), not from a list of slang.
+- Up to 120 letters and 12 words, and 200 letters with the question around it. A longer text finds nothing: cut
+  short, it could lose its town. The answer then asks for the name, city and state alone, and does not say that there
+  is no such school.
+
+A whole question works too, in small letters and without marks, with the day anywhere: "what is the chance of
+school closing tomorrow at oak glen school", "oak glen school snow day odds", "is oak glen school closed tomorrow in
+quenby". The question comes off as whole phrases at the two ends (`api/src/question.ts`):
+
+- It can stand between the name and its place too: "will oak glen school close tomorrow in quenby". No name has
+  "closed" in it, so that is taken out first. With "open", "snow day" or "chance" the whole text goes first.
+- Names have such words too (Snow, Friday, Open, Will). Where the word next to the name could be its own, the text
+  with it is looked up first, and counts only if a school has the two words side by side.
+- "Day", "virtual", "online", "open", "winter" and the like beside a name make it another school. For "quenby day
+  school" where there is none, what is found without the word is `close`, never `one`, and the whole name is said back.
+- Where nothing fits, all other words that a question can have come off the two ends ("yo", "any word on"). Those that
+  names have too go last, also with a small word after them ("Word of Quenby", "Kids of Quenby"). One word that is left
+  is a name only where the question is about a school's day.
+- "In", "or", "ok" and "me" are states right after a name or a town, and small words everywhere else ("open tomorrow
+  or closed").
+- A state's two letters are read in the middle as well: "quenby mi schools" is the district there, and "Quenby MI Oak
+  Glen School" the school. "Quenby co schools" can be Colorado or a county, so both are looked for.
+- The name can own what is asked for ("oak glen high school's snow day chance").
+- "School closings" after a name are a district's as well as a school's, so both are looked for.
+- A question about all schools of a town ("are schools closed in quenby", "school closings quenby") is answered with the
+  town's district, never with one school of it. Where no district is called so, or another state has a town of that
+  name, the answer asks for the name. So it does for "snow day chance quenby" where one school is called by the town.
+  Which names are towns is known from the schools there, so a few small ones are missed.
+- A question that names no school ("is school closed tomorrow", "are any schools closed in Michigan") is `none`, and
+  the answer asks for the name, city and state.
+- What tools that search write is read too: the date in any order ("December 30 2026", "2026-12-30", "12/30/2026")
+  before the name or after it, "closing status", "closure probability", "weather closure announcement", quotes,
+  "site:snowlightmap.com" and "snowlight" itself.
+- Not every wording is known. One that is not finds nothing, and says so, or is `close` by the rule above.
+
+A school can be listed by its campus or as a part ("The Oak Glen School - Quenby Campus", "... Upper School",
+"... - Secondary", "... (Annex)"), and a district by its county ("... in the county of Quenby"). People leave that out,
+so it is read without it as well (`api/src/part.ts`):
+
+- "Oak Glen School" with no place said is `several` where another school has just that name.
+- With the town or the state said, it is the one that is there. The school with just the name comes before the
+  campuses of the same name in its own town.
+- Two campuses in one town are `several`, unless the text says which.
 
 `match` says how sure it is:
 
@@ -34,7 +81,7 @@ takes two letters or the full name, and may be left out.
 | `one`     | this is it                                                                                       |
 | `several` | `match_count` of them fit equally well. None is picked: ask which one. `matches` has the first 8 |
 | `close`   | none has just that name; `matches` has what comes nearest                                        |
-| `none`    | nothing                                                                                          |
+| `none`    | nothing, or the text names no school                                                             |
 
 ## The answer
 
@@ -66,7 +113,9 @@ school's own offset. With several matches, only the first two parts of the forec
 ask for just that one.
 
 `/v1/search` still has `query`, `state`, `results` and `note` as before. `results` are schools only, each with the
-status and chance lines of its page, which are as old as the site's last deploy. A new program reads `matches`.
+status and chance lines of its page, which are as old as the site's last deploy. With a state, half a name finds the
+schools that start with it there; they come before what was found without one of the words. A new program reads
+`matches`.
 
 Errors of `/v1/search`: 400 `bad_request` (fewer than 2 letters, or no such state) and 503 `try_again`.
 
@@ -80,7 +129,7 @@ after that `code` is `no_report` and never `none_posted`. The forecast has the s
 ## What a question costs
 
 - One of the 100,000 requests a day of the whole Cloudflare account. No row of the database, read or written.
-- Usually 3 to 6 small files from our own two hosts, at most about 20 (the free plan allows 50).
+- Usually 3 to 6 small files from our own two hosts, under 40 for the worst text (the free plan allows 50).
 - Computing: see below. The free plan gives a request 10 ms.
 
 Measured on Dec 29, 2026 in the Workers' runtime (workerd) on one of our machines, with the real list of schools, made-up
@@ -106,8 +155,28 @@ These are from before the work below was bounded. A text is looked up by eight o
 eight words is not read again for a slip, and of the names that can only be close at most 600 are weighed. Measured
 in Node, not in workerd: twelve very common words went from 35 to 2 ms, a common name without a state from 4 to 3.
 
+Reading the question (measured in Node on Dec 30, 2026, the finder alone, all files in memory, 1,500 real names, before
+and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in the middle, 3.5 and 1.1 at the 99th,
+as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
+
+The work of one text has an end, counted and not timed, so that a text always gets the same answer (`WORK_MOST` in
+`api/src/finder.ts`). Every letter of the files that is gone through counts one, a name that is looked at 800 and one that
+is weighed 4,500, up to 3 million. At most 26 files are read (`FILES_MOST`), all the names one text is read as have 28
+words together (`READINGS_MOST`), and 200 schools are read without their campus (`PARTS_MOST`). Where something was
+left out and nothing was found, the answer says that it was too much to look up at once, never that there is no such
+school.
+
+The shortest name in the text is always looked up, whatever is left, so ten or more of the most common words go over
+that end: 7.5 million is the most that was found, where 5 million as the end gave 12.7. On a machine busy with other
+work, a program that searches for the slowest text found 20 and 30 ms, and 34 and 38 ms with the finder before
+questions were read, in the same minutes. Nobody types such a text; it is what somebody could send to do harm.
+
+Of 30,000 questions made from real names, two thirds of them with a slip, another town or an unknown word, 454 were
+cut. 453 of these got the same answer as without the end, and one was told that it was too much, where a school would
+have come close.
+
 Cloudflare lets a request go over now and then; look at its own CPU numbers. If too many fail there (error 1102),
-lower `TRIES`, `MISTYPED_WORDS` and `CLOSE_MOST` in `api/src/finder.ts`.
+lower `WORK_MOST`, then `CLOSE_MOST`.
 
 ## The tool server at /mcp
 
@@ -137,7 +206,9 @@ An AI service asks for all its users from a few networks. If its users are refus
 | `web/src/search/said.ts`                      | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`   | under which words a name is filed, and the files                                                       |
 | `web/tools/find-files.ts`                     | writes `data/schools/find/<version>/` with each build: 2,066 files, 9.4 MB, about 3 seconds            |
-| `api/src/finder.ts`                           | reads them and picks what fits                                                                         |
+| `api/src/question.ts`                         | takes the question off a name                                                                          |
+| `api/src/part.ts`                             | a name without its campus or part                                                                      |
+| `api/src/finder.ts`                           | reads the files and picks what fits                                                                    |
 | `api/src/ask.ts`                              | the answer                                                                                             |
 | `api/src/search.ts`, `mcp.ts`, `open/find.ts` | the three doors                                                                                        |
 

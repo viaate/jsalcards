@@ -7,11 +7,12 @@
  * `answer`, `match` and `matches` are the finder's (ask.ts), typed and from the live files. `results`
  * is what this address gave before it had them, kept as it was for whoever reads it: up to eight
  * schools, each with its status and chance lines as the site's id files write them
- * (snowlightmap.com/schools/ids/<key>.txt), those whose names only start with `q` after the finder's.
+ * (snowlightmap.com/schools/ids/<key>.txt), those whose names only start with `q` after the finder's,
+ * or before what it found without some of the words.
  */
 import { schoolPath } from '../../web/src/pages/slug.ts';
 import { ask, stateGiven } from './ask';
-import { SAID_MOST, type Match } from './finder';
+import { SAID_MOST, TEXT_MOST, type Match } from './finder';
 import { Unreadable } from './open/answer';
 import { Reader } from './open/source';
 
@@ -142,8 +143,8 @@ const FRESH = { ...HEADERS, 'Cache-Control': 'public, max-age=60' };
 /** The route: 400 with how to call it for a name too short or a state that is none. */
 export async function search(url: URL, now: number): Promise<Response> {
   // One letter more than is read, so that the finder knows a text that is too long.
-  const asking = (url.searchParams.get('q') ?? '').trim().slice(0, SAID_MOST + 1);
-  // Half a character at the cut is none.
+  const asking = (url.searchParams.get('q') ?? '').trim().slice(0, TEXT_MOST + 1);
+  // What is said back of it. Half a character at the cut is none.
   const query = asking.slice(0, SAID_MOST).replace(/[\ud800-\udbff]$/u, '');
   const given = url.searchParams.get('state');
   const state = stateGiven(given);
@@ -178,13 +179,16 @@ export async function search(url: URL, now: number): Promise<Response> {
   // Half a name, as somebody types it: only a state's own lists have those. One word can be half of
   // another ("Holly"); more words that name a school are no half of one.
   const half = schools.length === 0 || asked?.answer.match === 'close' || !/\S\s+\S/u.test(query);
+  // Found without a word that nothing has: "Pine Hol" is half a name before it is "Pine".
+  const isLess = (asked?.placed.finding.without.length ?? 0) > 0;
   const named =
     state === null || !half
       ? []
       : await schoolsNamed(query, state.toLowerCase(), fetcher, SEARCH_LIMIT).catch(() => []);
-  const ids = new Set(schools.map(({ id }) => id));
+  const [first, then] = isLess ? [named, schools] : [schools, named];
+  const ids = new Set(first.map(({ id }) => id));
   const results = await withLines(
-    [...schools, ...named.filter(({ id }) => !ids.has(id))].slice(0, SEARCH_LIMIT),
+    [...first, ...then.filter(({ id }) => !ids.has(id))].slice(0, SEARCH_LIMIT),
     async (address) => {
       try {
         return await fetcher(address);

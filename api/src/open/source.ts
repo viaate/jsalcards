@@ -55,10 +55,11 @@ const KEEP_STATES = 8;
 const KEEP_SMALL = 32;
 /** How many files of words the finder keeps: 5 KB each, the commonest words' up to 300. */
 const KEEP_WORDS = 32;
-/** The most files one search asks for: a request may ask for 50 in all. */
-const WORD_FILES = 26;
-/** The same for both tries together, where the first folder was gone. */
-const WORD_FILES_BOTH = 31;
+/**
+ * The most files one search asks for, both tries together where the first folder was gone: a request
+ * may ask for 50 in all. One try asks for FILES_MOST at most (src/finder.ts).
+ */
+const WORD_FILES = 31;
 /** How many parts of the forecast are kept, for a minute: each is 40 to 90 KB. */
 const KEEP_PARTS = 8;
 
@@ -436,7 +437,8 @@ export async function readPlaces(
     const known = words.get(path);
     // One that is kept is no sign that its folder is still there.
     if (known !== undefined) return remember(words, KEEP_WORDS, path, known);
-    if (asked >= Math.min(WORD_FILES, WORD_FILES_BOTH - before)) return null;
+    // "None is called so" would not be known.
+    if (before + asked >= WORD_FILES) throw new Unreadable('too many files of words');
     asked++;
     const response = await reader.get(DATA + path);
     // No name has a word of this file.

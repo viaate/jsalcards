@@ -1,8 +1,9 @@
 /**
  * Finding an id (docs/open-api.md): the districts and schools a name fits, with their ids, by the
  * one finder (src/finder.ts). It costs no call, answers no status and names thirteen at most, so it
- * is no way to copy the directory. Where the finder has nothing, schools whose name starts with what
- * was typed ("Pine Hol"), as the site's own lists of names are kept (src/search.ts).
+ * is no way to copy the directory. Where the finder has nothing for all of the words, schools whose
+ * name starts with what was typed ("Pine Hol") come before what it has for some of them, as the
+ * site's own lists of names are kept (src/search.ts).
  */
 
 import { schoolsNamed } from '../search';
@@ -35,7 +36,7 @@ export const plainGrades = (grades: string | null): string | null =>
 
 export async function find(reader: Reader, name: string, state: string): Promise<Found> {
   const { finding } = await readPlaces(reader, name, state);
-  const districts = finding.found.filter(({ entry }) => entry.isDistrict);
+  let districts = finding.found.filter(({ entry }) => entry.isDistrict);
   let schools: SchoolId[] = finding.found
     .filter(({ entry }) => !entry.isDistrict)
     .slice(0, SCHOOLS + 1)
@@ -45,7 +46,7 @@ export async function find(reader: Reader, name: string, state: string): Promise
       city: town,
       grades: plainGrades(grades),
     }));
-  if (finding.found.length === 0) {
+  if (finding.found.length === 0 || finding.without.length > 0) {
     const named = await schoolsNamed(
       name,
       state.toLowerCase(),
@@ -57,11 +58,14 @@ export async function find(reader: Reader, name: string, state: string): Promise
       },
       SCHOOLS + 1,
     );
-    schools = named.flatMap(({ id, name: called, city, grades }) =>
-      id === null
-        ? []
-        : [{ id, name: called, city: city === '' ? null : city, grades: plainGrades(grades) }],
-    );
+    if (named.length > 0) {
+      districts = [];
+      schools = named.flatMap(({ id, name: called, city, grades }) =>
+        id === null
+          ? []
+          : [{ id, name: called, city: city === '' ? null : city, grades: plainGrades(grades) }],
+      );
+    }
   }
   return {
     districts: districts

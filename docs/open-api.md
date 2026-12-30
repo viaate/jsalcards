@@ -104,8 +104,9 @@ districts have schools in two states: each state's answer counts only its own.
 
 `name` (3 letters or more) and `state`. Up to 5 districts and up to 8 schools the name fits, best
 first; `more` is true when there are others. Type it as you say it, with the town if you like
-(docs/ask.md, "What a name can be"). Where nothing fits, you get the schools whose name starts with
-it. It never says whether anyone is closed. A find is no call, but it counts toward the ten a minute.
+(docs/ask.md, "What a name can be"). Where nothing fits all of it, you get the schools whose name
+starts with it. It never says whether anyone is closed. A find is no call, but it counts toward the
+ten a minute.
 
 An id stays the same all school year, so find it once, save it and go by it. A name can be written in
 two ways: a few hundred schools with a name like "Community High School" have their district's name in
