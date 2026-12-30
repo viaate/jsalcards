@@ -41,6 +41,7 @@ import {
   PREDICTIONS_AHEAD_MS,
   PREDICTIONS_FRESH_MS,
   sameStamp,
+  schoolDayFrom,
   schoolOutlook,
   schoolStatus,
 } from '../data/school-day.ts';
@@ -377,9 +378,9 @@ export function postedRows(
 
 /**
  * The status block: one line for each day the panel would show a row for at the file's time (its
- * today, its tomorrow and any later day), and for the day the map shows the school at that time
- * when it has no row, "No closing, delay or remote day posted for <day>." Null where it cannot
- * be said (see the module's note).
+ * today, its tomorrow and any later day), and for the day the map shows the school at that time,
+ * or Monday on a weekend, when it has no row, "No closing, delay or remote day posted for <day>."
+ * Null where it cannot be said (see the module's note).
  */
 export function statusBlock(context: LiveContext, school: number, district: number): Block | null {
   const { closings, builtAt } = context.live;
@@ -401,7 +402,8 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       const { status: code, shiftMinutes, clockMinute, manual, reason } = row;
       return [day, code, shiftMinutes, clockMinute, manual ? 1 : 0, reason].join(':');
     });
-    const shown = mapDay(at, timeZone);
+    const mapped = mapDay(at, timeZone);
+    const shown = mapped === null ? null : schoolDayFrom(mapped);
     if (shown !== null && !rows.some((row) => row.day === shown)) {
       rows.push({ day: shown, line: pagesFormat.nothingPosted(shown), status: null });
     }
@@ -414,7 +416,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       timeZone,
       days: rows.map((row) => ({ day: row.day, status: row.status })),
       key: keys.sort().join(' '),
-      ...(posted[0] === undefined ? {} : { until: shown ?? posted[0].day }),
+      ...(posted[0] === undefined ? {} : { until: mapped ?? posted[0].day }),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.

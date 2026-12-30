@@ -342,8 +342,22 @@ describe('a school’s status', () => {
 describe('the day a panel says nothing is posted for', () => {
   const file = (generatedAt: string): ClosingsFile => testClosings(generatedAt, META, []);
 
-  it('is the school’s today, and Monday on a weekend, as its page has it', () => {
+  it('is the day the map shows the school, its tomorrow from 3:30 PM, as its page has it', () => {
     expect(quietDay(file(GENERATED), NOON, ZONE)).toBe('2026-01-12');
+    const quietAt = (at: string): string | null => quietDay(file(at), new Date(at), ZONE);
+    expect(quietAt('2026-01-12T21:29:00Z')).toBe('2026-01-12');
+    expect(quietAt('2026-01-12T21:30:00Z')).toBe('2026-01-13');
+    expect(quietAt('2026-01-13T05:59:00Z')).toBe('2026-01-13');
+    expect(quietAt('2026-01-13T06:00:00Z')).toBe('2026-01-13');
+  });
+
+  it('is Monday from 3:30 PM on a Friday through the weekend, and Tuesday from then', () => {
+    const quietAt = (at: string): string | null => quietDay(file(at), new Date(at), ZONE);
+    expect(quietAt('2026-01-16T21:29:00Z')).toBe('2026-01-16');
+    expect(quietAt('2026-01-16T21:30:00Z')).toBe('2026-01-19');
+    expect(quietAt('2026-01-17T22:00:00Z')).toBe('2026-01-19');
+    expect(quietAt('2026-01-18T22:00:00Z')).toBe('2026-01-19');
+    expect(quietAt('2026-01-19T21:30:00Z')).toBe('2026-01-20');
     expect(quietDay(file('2026-01-17T17:40:00Z'), new Date('2026-01-17T18:00:00Z'), ZONE)).toBe(
       '2026-01-19',
     );

@@ -448,6 +448,29 @@ describe('a state’s page says what is closed', () => {
     ]);
   });
 
+  it('names Monday on a school’s own page from 3:30 PM on a Friday, never a Saturday or a Sunday', () => {
+    for (const [at, day] of [
+      // 3:20 PM and 3:40 PM in Kansas on Friday, noon on Saturday, 9 AM and 4 PM on Sunday.
+      ['2026-12-04T21:20:00Z', 'Fri, Dec 4'],
+      ['2026-12-04T21:40:00Z', 'Mon, Dec 7'],
+      ['2026-12-05T18:10:00Z', 'Mon, Dec 7'],
+      ['2026-12-06T15:10:00Z', 'Mon, Dec 7'],
+      ['2026-12-06T22:10:00Z', 'Mon, Dec 7'],
+    ] as const) {
+      const files = build(madeInputs(SMALL, at, {}));
+      const pages = [...files].filter(([file]) =>
+        /^schools\/ks\/[^/]+-\w+\/index\.html$/u.test(file),
+      );
+      expect(pages.length).toBeGreaterThan(1);
+      for (const [file, html] of pages) {
+        const said = lines(mainOf(html)).filter((line) => line.startsWith('No closing, delay'));
+        expect(said, `${file} ${at}`).toEqual([
+          `No closing, delay or remote day posted for ${day}.`,
+        ]);
+      }
+    }
+  });
+
   it('lists 0, 1, 2, 40, 41 and 400 closings whole, by county past 40', () => {
     for (const [n, says] of [
       [0, 'No closings or delays posted for Tue, Dec 1.'],

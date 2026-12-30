@@ -38,7 +38,15 @@ import type {
 } from '../types/generated';
 import { decodedDay, todayEverywhere } from './closings';
 import { forecastDetail, neighborsOf } from './forecast-detail';
-import { UNREAD_ZONE, isIndex, isTimeZone, nextDay, parsePredictions, parseStamp } from './map-day';
+import {
+  UNREAD_ZONE,
+  isIndex,
+  isTimeZone,
+  mapDay,
+  nextDay,
+  parsePredictions,
+  parseStamp,
+} from './map-day';
 
 export { isTimeZone, parsePredictions };
 import type { ForecastDetail } from './forecast-detail';
@@ -281,10 +289,17 @@ export function schoolStatus(input: StatusInput): SchoolStatus {
   return { today: open ? 'open' : null, tomorrow, ...after };
 }
 
+/** The school day a page and the panel over it answer for on `day`: that day, or Monday on a weekend. */
+export function schoolDayFrom(day: LocalDate): LocalDate {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return weekday === 6 ? nextDay(nextDay(day)) : weekday === 0 ? nextDay(day) : day;
+}
+
 /**
  * The day a panel over its own page (app/page-link.ts servedPage) can say nothing is posted for, as
- * the page's first sentence has it (pages/posted.ts saidDays): the school's today, or Monday on a
- * weekend. Null where the closings file is not from the school's today, so it cannot say.
+ * the page's first sentence has it (pages/lines.ts statusBlock): the day the map shows the school,
+ * its tomorrow from 3:30 PM (map-day.ts), and Monday on a weekend. Null where the closings file is
+ * not from the school's today, so it cannot say.
  */
 export function quietDay(
   closings: ClosingsFile | null,
@@ -294,8 +309,8 @@ export function quietDay(
   const made = closings === null ? null : parseInstant(closings.generated_at);
   const today = schoolToday(now, timeZone);
   if (made === null || today === null || schoolToday(made, timeZone) !== today) return null;
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-  return weekday === 6 ? nextDay(nextDay(today)) : weekday === 0 ? nextDay(today) : today;
+  const shown = mapDay(now, timeZone);
+  return shown === null ? null : schoolDayFrom(shown);
 }
 
 /** One day's outlook for a school's district. */
