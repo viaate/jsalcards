@@ -7,10 +7,12 @@
  * - a closing, delay, remote day or early dismissal posted, changed or taken down, or over as its
  *   day ends (lines.ts statusBlock's key: the rows themselves, never the line that says nothing is
  *   posted, which only names another day);
- * - a chance for another day (chanceBlock's key: the day; the number alone, which moves with every
- *   forecast, is no change), a chance that leaves the page as its day gets under way with no school
- *   day after it, and the first one after a weekend or a break. The words in a chance's place
- *   meanwhile are one key (''), whatever they say: they turn with the calendar alone;
+ * - a chance for another day; for the same day, one that rises to another of a few steps (STEPS), or
+ *   an alert that comes, goes or is over, which the plain reason under a school's chance is from
+ *   (chanceKey). Within a step the number moves with every forecast and is no change. Then a chance
+ *   that leaves the page as its day gets under way with no school day after it, and the first one
+ *   after a weekend or a break. The words in a chance's place meanwhile are one key (''), whatever
+ *   they say: they turn with the calendar alone;
  * - what the page says of the school or the district itself: a new directory, or past winters
  *   that a new standing file changed;
  * - the words all these pages share, written anew (REWRITTEN).
@@ -27,7 +29,42 @@
  * rows by day, beside `pages` and not in it: an earlier build reads `pages` as ever and passes over
  * the rest. After a record without them such a page's change is a status, as it was then.
  */
+import type { WhyDetail } from '../data/forecast-detail.ts';
 import type { LocalDate } from '../types/generated/index.ts';
+
+/** The chances of no school from which a chance is another step: 10%, 30% and 50%. */
+const STEPS = [0.1, 0.3, 0.5] as const;
+
+/**
+ * What of a chance counts as a change, from its `day` (lines.ts Block.key, '' while the page says
+ * when the next one shows): the day, its step, and with `why`, for a page that gives a reason, the
+ * alert or the weather the reason is from. "2026-12-02 2 winter_storm_warning".
+ */
+export function chanceKey(day: string, noSchool: number, why: WhyDetail | null = null): string {
+  if (day === '') return day;
+  const step = STEPS.filter((least) => noSchool >= least).length;
+  const from = why === null ? null : signOf(why);
+  return [day, step, ...(from === null ? [] : [from])].join(' ');
+}
+
+/** The alert, or the weather, a chance's reason is from in one word, or null for a calm day's. */
+function signOf({ base, alertOver, alertOut, watch }: WhyDetail): string | null {
+  if (alertOver === true) return 'over';
+  const alert = 'alert' in base ? base.alert : null;
+  const weather = 'weather' in base ? base.weather : null;
+  if (watch === undefined) return alert ?? weather ?? (alertOut === true ? 'out' : null);
+  return alert ?? weather ?? 'watch';
+}
+
+/**
+ * `is`, with the highest step its day has had on the page (`was`): a chance that falls and rises
+ * again over the same step says nothing new.
+ */
+function risen(was: string | null | undefined, is: string): string {
+  const [day, step = '', ...from] = is.split(' ');
+  const [dayWas, stepWas = ''] = (was ?? '').split(' ');
+  return day === dayWas && stepWas > step ? [day, stepWas, ...from].join(' ') : is;
+}
 
 /**
  * When the words every school's and district's page shares were last rewritten. Move it by hand to
@@ -54,7 +91,7 @@ export interface PostedKey {
 /** What a page says that counts, each part made short; null for one this build cannot say. */
 export interface PageKeys {
   readonly status: string | null;
-  /** The day of its chance; '' while it says when the next one shows. */
+  /** Its chance (chanceKey); '' while it says when the next one shows. */
   readonly chance: string | null;
   readonly facts: string | null;
   /** The status by day; left out where a day that is over is not told apart. */
@@ -184,7 +221,7 @@ export class PageChanges {
     const before = isSeen(found) ? found : null;
     const isNew = this.#before !== null && found === undefined;
     const status = keys.status ?? before?.[0] ?? null;
-    const chance = keys.chance ?? before?.[1] ?? null;
+    const chance = keys.chance === null ? (before?.[1] ?? null) : risen(before?.[1], keys.chance);
     const facts = keys.facts ?? before?.[2] ?? null;
     const differs = (was: string | null | undefined, is: string | null): boolean =>
       typeof was === 'string' && is !== was;

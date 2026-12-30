@@ -1702,10 +1702,64 @@ describe('a page’s lastmod (src/pages/changes.ts)', () => {
         '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
         '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
       }),
-      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.44, 0.1, 0.5, 0.1]),
+      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.51, 0.1, 0.48, 0.1]),
     });
     expect([...second.lastmod.values()].filter((time) => time !== null)).toEqual([]);
     expect(second.seen).toEqual(first.seen);
+  });
+
+  it('moves for a chance that climbs a step within its day, not for one that falls or climbs back', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    let seen: unknown = null;
+    const dated: (string | null | undefined)[] = [];
+    for (const [time, chance] of [
+      ['12:00', 0.09],
+      ['12:05', 0.0949],
+      ['12:10', 0.1],
+      ['12:15', 0.29],
+      ['12:20', 0.31],
+      ['12:25', 0.04],
+      ['12:30', 0.35],
+      ['12:35', 0.5],
+      ['12:40', 0.97],
+    ] as const) {
+      const built = next(seen, {
+        ...none,
+        builtAt: at(time),
+        predictions: predictions('2026-12-01T11:30:00Z', DAYS, [chance, 0.1, chance, 0.1]),
+      });
+      seen = built.seen;
+      expect(built.lastmod.get(DISTRICT), time).toBe(built.lastmod.get(SCHOOL));
+      dated.push(built.lastmod.get(SCHOOL)?.slice(11, 16) ?? null);
+    }
+    const steps = [null, null, '12:10', '12:10', '12:20', '12:20', '12:20', '12:35', '12:35'];
+    expect(dated).toEqual(steps);
+  });
+
+  it('moves for a chance whose reason is another, on the school’s page, which says it', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    const less = { ...WARNING, reasons: [{ kind: 'sun', points: -2 }] };
+    const reasons = [CALM, WARNING, WARNING, less, SUN, CALM];
+    let seen: unknown = null;
+    const dated: (string | null | undefined)[][] = [];
+    for (const [i, why] of reasons.entries()) {
+      const built = next(seen, {
+        ...none,
+        builtAt: at(`12:${String(10 + i)}`),
+        predictions: predictions('2026-12-01T11:30:00Z', DAYS, [0.2, 0.1, 0.2, 0.1], [why, why]),
+      });
+      seen = built.seen;
+      dated.push([SCHOOL, DISTRICT].map((id) => built.lastmod.get(id)?.slice(11, 16) ?? null));
+    }
+    // The district's page gives the number alone.
+    expect(dated).toEqual([
+      [null, null],
+      ['12:11', null],
+      ['12:11', null],
+      ['12:11', null],
+      ['12:14', null],
+      ['12:15', null],
+    ]);
   });
 
   it('moves for the one school whose closing was taken down, its district and its state, in page and sitemap alike', () => {

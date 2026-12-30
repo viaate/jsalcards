@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { PageChanges, REWRITTEN, shortKey } from '../src/pages/changes';
+import { PageChanges, REWRITTEN, chanceKey, shortKey } from '../src/pages/changes';
 import type { ChangesFile, PageKeys } from '../src/pages/changes';
+import type { WhyDetail } from '../src/data/forecast-detail';
 
 const FIRST = new Date('2026-12-01T12:00:00.400Z');
 const LATER = new Date('2026-12-01T12:05:00.900Z');
@@ -69,6 +70,71 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
     expect(builds([FIRST, blind], [LATER, none], [LAST, next])).toEqual([null, null, THIRD]);
     // A chance no build could say for a while had not left.
     expect(builds([FIRST, OPEN], [LATER, blind], [LAST, OPEN])).toEqual([null, null, null]);
+  });
+
+  it('moves for a chance’s step only as it climbs within its day', () => {
+    const chance = (day: string, noSchool: number, why?: WhyDetail): PageKeys => ({
+      ...OPEN,
+      chance: chanceKey(day, noSchool, why),
+    });
+    const [WED, THU] = ['2026-12-02', '2026-12-03'];
+    const SECOND = '2026-12-01T12:05:00.000Z';
+    const THIRD = '2026-12-01T12:10:00.000Z';
+    for (const [was, then, is, says] of [
+      [0.02, 0.09, 0.0999, [null, null, null]],
+      [0.02, 0.1, 0.29, [null, SECOND, SECOND]],
+      [0.29, 0.3, 0.5, [null, SECOND, THIRD]],
+      // Down and up again over the same step.
+      [0.31, 0.02, 0.4, [null, null, null]],
+      [0.6, 0.2, 0.99, [null, null, null]],
+      [0.31, 0.02, 0.5, [null, null, THIRD]],
+    ] as const) {
+      expect(
+        builds([FIRST, chance(WED, was)], [LATER, chance(WED, then)], [LAST, chance(WED, is)]),
+        `${String(was)} ${String(then)} ${String(is)}`,
+      ).toEqual(says);
+    }
+    // Another day begins anew, at its own step, and climbs from there.
+    expect(
+      builds([FIRST, chance(WED, 0.6)], [LATER, chance(THU, 0.2)], [LAST, chance(THU, 0.3)]),
+    ).toEqual([null, SECOND, THIRD]);
+    // An alert that comes is a change though the chance falls, and it keeps its step.
+    const calm: WhyDetail = { base: { kind: 'pooled', points: 1, scope: 'region' } } as WhyDetail;
+    const alert = {
+      base: { kind: 'class', points: 30, alert: 'winter_storm_warning', standing: 'usual' },
+    } as WhyDetail;
+    expect(
+      builds(
+        [FIRST, chance(WED, 0.6, calm)],
+        [LATER, chance(WED, 0.4, alert)],
+        [LAST, chance(WED, 0.6, alert)],
+      ),
+    ).toEqual([null, SECOND, SECOND]);
+  });
+
+  it('keys a chance by its day, its step and the alert or weather its reason is from', () => {
+    const base = { kind: 'class', points: 30, standing: 'usual' } as const;
+    const why = (detail: object): WhyDetail => detail as WhyDetail;
+    const pooled = { kind: 'pooled', points: 1, scope: 'region' } as const;
+    for (const [noSchool, detail, key] of [
+      [0, null, '2026-12-02 0'],
+      [0.1, null, '2026-12-02 1'],
+      [0.3, null, '2026-12-02 2'],
+      [0.5, null, '2026-12-02 3'],
+      [0.05, why({ base: pooled }), '2026-12-02 0'],
+      [0.05, why({ base: pooled, alertOver: true }), '2026-12-02 0 over'],
+      [0.05, why({ base: pooled, alertOut: true }), '2026-12-02 0 out'],
+      [
+        0.4,
+        why({ base: { ...base, alert: 'ice_storm_warning' } }),
+        '2026-12-02 2 ice_storm_warning',
+      ],
+      [0.4, why({ base: { ...base, weather: 'advisory' } }), '2026-12-02 2 advisory'],
+    ] as const) {
+      expect(chanceKey('2026-12-02', noSchool, detail), key).toBe(key);
+    }
+    // While the page says when the next one shows, no number and no reason count.
+    expect(chanceKey('', 0.7, why({ base: { ...base, alert: 'ice_storm_warning' } }))).toBe('');
   });
 
   it('counts what changed and what is new, and refuses a record it cannot read', () => {

@@ -35,6 +35,7 @@ import type { StatusKey } from '../copy.ts';
 import { decodeDay } from '../data/closings.ts';
 import { mapDay, zoneOf, zonesOf } from '../data/map-day.ts';
 import type { MapZones } from '../data/map-day.ts';
+import type { WhyDetail } from '../data/forecast-detail.ts';
 import {
   NO_STATUS,
   PREDICTIONS_AHEAD_MS,
@@ -80,8 +81,8 @@ export interface Block {
   readonly timeZone: string;
   /**
    * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
-   * what it says, '' for none; for a chance, its day, '' for the words in its place while the next
-   * is waited for (`waits`).
+   * what it says, '' for none; for a chance, its day (the build adds how high it is and what it is
+   * from, changes.ts chanceKey), '' for the words in its place while the next is waited for (`waits`).
    */
   readonly key: string;
   /**
@@ -95,6 +96,8 @@ export interface Block {
   readonly chance?: number;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
+  /** What that reason is from: the file's own why of the day, or null where it gives none. */
+  readonly why?: WhyDetail | null;
   /** A status's days, as its first sentence answers for them (copy-pages.ts answer); null for none posted. */
   readonly days?: readonly PostedDay[];
 }
@@ -495,6 +498,7 @@ export function chanceBlock(
         waits: true,
       };
     }
+    const why = forecast.detail?.why ?? null;
     const reason =
       school === null || unit === null || explain === null
         ? null
@@ -505,7 +509,7 @@ export function chanceBlock(
             district,
             unit,
             at,
-            base: forecast.detail?.why?.base,
+            base: why?.base,
           });
     return {
       lines: [pagesFormat.chanceLine(forecast.day, forecast.noSchool, forecast.delay)],
@@ -516,6 +520,7 @@ export function chanceBlock(
       until: forecast.day,
       chance: forecast.noSchool,
       reason,
+      why,
     };
   } catch {
     return null;

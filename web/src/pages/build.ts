@@ -50,7 +50,7 @@ import { snowDayOf, snowDayPage } from './snow-day.ts';
 import type { UnitFacts } from './snow-day.ts';
 import { pastWinters } from './history.ts';
 import type { PastPart } from './history.ts';
-import { PageChanges, shortKey } from './changes.ts';
+import { chanceKey, PageChanges, shortKey } from './changes.ts';
 import type { ChangedPage, ChangesFile, Rewrite } from './changes.ts';
 import { chanceBlock, closingsAt, liveContext, reasonOf } from './lines.ts';
 import { schoolZoneOf, standingFor, statusBlock } from './lines.ts';
@@ -582,7 +582,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         school.path,
         {
           status: status?.key ?? null,
-          chance: chance?.key ?? null,
+          chance:
+            chance === null ? null : chanceKey(chance.key, chance.chance ?? 0, chance.why ?? null),
           facts: factsKey([facts, extra]),
           ...(status === null ? {} : { posted: { rows: status.key, today: todayOf(status) } }),
         },
@@ -653,7 +654,8 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         path,
         {
           status: status === null ? null : shortKey([status.key, membersKey(memberPosts)]),
-          chance: chance?.key ?? null,
+          // Its page gives the number alone, with no reason.
+          chance: chance === null ? null : chanceKey(chance.key, chance.chance ?? 0),
           facts: factsKey([name, path, past, own, extra, towns, counties]),
           ...(posts === null
             ? {}

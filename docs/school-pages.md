@@ -443,7 +443,12 @@ first found the page saying something new:
 - a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
   school's page, its district's and its state's list (and the private schools'), but not for a page
   that names it only under "Near here";
-- a chance for another day. The number alone moves with every forecast and is no change;
+- a chance for another day, or for the same day one that climbs to 10%, 30% or 50% (`chanceKey`). It
+  climbs each step once a day: one that falls is no change, nor is one that rises again over the same
+  step. Within a step the number moves with every forecast and is none either;
+- on a school's page, which gives the chance's one plain reason, an alert that comes, goes or is
+  over: the reason is another then, whatever the number. Over the forecasts of Dec 13 to 16, 2026, the
+  steps and the alerts together made 1% to 8% more changes than the new days alone;
 - a chance that leaves the page: its day is under way (7:30 AM) and no school day comes right after
   it, on a Friday or on the last day before a break. What stands in its place then (when the next one
   shows) turns with the calendar and is no change, whatever it says, and nor are the words that point
@@ -494,7 +499,8 @@ order:
    otherwise use up the UTC day before the new morning's closings are posted. A closing taken back
    while its day goes on is a status, and so is every change of a state's list, of which there are
    few;
-3. a new chance day with a chance of 30% or more, the highest first;
+3. a chance of 30% or more that is new: for a new day, or risen to 30% or 50% on its day, or with
+   another reason; the highest first;
 4. new facts, a new page among them;
 5. the rounds (below), districts before high schools.
 
