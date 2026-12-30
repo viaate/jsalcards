@@ -818,6 +818,28 @@ test.describe('the open site', () => {
     await expect(broken.locator('body > footer')).toBeVisible();
     expect(been).toEqual([`${site}${EAST}`]);
     await lost.close();
+
+    // The address store's code never comes: the map starts without it and knows of nothing open. The
+    // page never says it is the front page meanwhile, by its address or in the front page's words.
+    const blind = await browser.newContext({ serviceWorkers: 'block' });
+    const unread = await blind.newPage();
+    let asked = 0;
+    await blind.route(/\/assets\/url-store-[^/]+\.js/u, (route) => {
+      asked++;
+      return route.abort();
+    });
+    await unread.goto(`${site}${EAST}`);
+    await expect(unread.locator('#app main:not([data-static-shell])')).toHaveCount(1);
+    // The app's services have started by the time it is asked for again.
+    await expect.poll(() => asked).toBeGreaterThan(1);
+    await unread.waitForTimeout(1000);
+    await expect(unread.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${EAST}`,
+    );
+    await expect(unread.locator('#words')).toHaveCount(0);
+    await expect(unread.locator('body > main h1')).toHaveText('Shawnee Mission East High');
+    await blind.close();
   });
 
   test('from a school’s page a person goes on as from the map: search, back, forward, reload, share, close, Flights', async ({

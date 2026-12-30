@@ -322,12 +322,30 @@ describe('the map’s takeover of a page', () => {
     expect(document.querySelector('script[src="/assets/p/2.js"]')).toBeNull();
   });
 
-  it('keeps the page’s own names where the map is lost after it had named the front page', () => {
+  it('is never the front page by name while its address is its own, though the map knows of nothing open', () => {
+    open();
+    // The address store's code is late, or lost: the map starts without it (late-url-store.ts).
+    startPageLink();
+    placeShown(false);
+    const names = (): unknown => [
+      [...document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]')].map((one) => one.href),
+      document.getElementById('words'),
+    ];
+    const own = [[`https://snowlightmap.com${PAGE}`], null];
+    expect(names()).toEqual(own);
+    // Its panel closed, the address is the front page's, and so are the names.
+    history.replaceState(null, '', '/');
+    placeShown(false);
+    expect(names()).toEqual([
+      ['https://snowlightmap.com/'],
+      servedPage(PAGE)?.words ?? 'no words kept',
+    ]);
+  });
+
+  it('keeps the page’s own names where the map is lost, whatever of it still runs', () => {
     open();
     startPageLink();
     placeShown(false);
-    expect(document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href).toMatch(/com\/$/u);
-    expect(document.getElementById('words')).not.toBeNull();
     expect(() => window.snowlightLost(new Error('gone'))).toThrow('gone');
     const names = (): unknown => [
       [...document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]')].map((one) => one.href),
