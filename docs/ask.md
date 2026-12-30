@@ -23,8 +23,8 @@ A small, fast AI model opens one page, runs no script and answers from the first
 
 - First the ready sentence (`answer`, below). Then each match with what is posted for each day, when that was read, its
   chance or when the next one shows, and the link of its own page. Under `several`, which one is meant is for the person
-  to say. Under `none`, how to ask better. After that, that no closing posted does not mean open, wherever a day or some
-  schools of a district have nothing posted.
+  to say, but where several districts share one town all are the answer. Under `none`, how to ask better. After that,
+  that no closing posted does not mean open, wherever a day or some schools of a district have nothing posted.
 - It doesn't read which day was asked for. It says both today and tomorrow, each by its date, and first the days that
   have something posted: "closed today?" asked in the evening and "closed tomorrow?" asked at noon both get their day.
 - `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
@@ -165,32 +165,39 @@ of each town, from where they stand and how many pupils they have (`runBy` in `w
 no list of towns made by hand. Those are:
 
 - the district with most of the pupils who go to school there, with each that has a quarter of that one's or more;
-- whatever its size, the one that is called by the town ("Two Rivers City" in Two Rivers).
+- the one that is called by the town ("Two Rivers City" in Two Rivers), where it has a twelfth or more.
 
-Charter schools' own districts and online schools count for nothing, and where what is left has under one in fifty of
-the pupils, nobody runs the town's schools as far as we know. Then the answer says that, and asks for a school's or a
-district's name. Of 18,742 towns with a school 17,927 have a public one, and all but 145 of these such a district.
+Charter schools' own districts and online schools count for nothing, nor do agencies: career centers, a state's own
+schools, Michigan's and Oregon's regional districts (`AGENCY`). A district with only charter schools in the town is none
+beside another. Where what is left has under one in fifty of the pupils, nobody runs the town's schools as far as we
+know. Then the answer says that, and asks for a school's or a district's name. Of 18,701 towns with a school 17,903 have
+a public one, and all but 190 of these such a district.
 
 What a text means that says a town and no school (`ofTown` in `api/src/finder.ts`):
 
 - "Are schools closed in quenby", "school closings quenby" and "quenby, MI" are the town. One district is `one`, and the
   sentence says whose it is: "Wrenwood County Schools (MI), the main public school district in Quenby, MI, is closed on
-  ...". Several are `several`, each with its own status, the first three in the sentence. It never says that the
-  town's schools are closed, and ends with "Private, charter and neighboring schools decide on their own."
-- Towns of that name in several states are `several`, the biggest first, and the answer asks which: "There is more than
-  one Fernmoor: in Georgia, Ohio and Maine. Which one do you mean?" A town with ten times the schools of another is meant
-  instead of it (`FAR_BIGGER`). With the state said, only that state's town is.
-- A district that is called by the town and stands elsewhere is told beside the town's own.
+  ...". Several are `several`, each of the first eight with its own status in the sentence, and the names of the rest to
+  ask for. It never says that the town's schools are closed, and ends with "Private, charter and neighboring schools
+  decide on their own."
+- Towns of that name in several states are `several`, the biggest first, and the answer asks which: "More than one town
+  or district is called Fernmoor: in Georgia, Ohio and Maine. Which one do you mean?" A town with ten times the schools of
+  another is meant instead of it (`FAR_BIGGER`), and the answer says how to ask for the other. With the state said, only
+  that state's town is.
+- A district that is called by the town and stands elsewhere is told beside the town's own, but not where it is smaller
+  and stands in the same state: who runs the town's schools is known there.
 - "Quenby schools", "quenby public schools" and "quenby school district" are first what a district is called. Where the
-  biggest town of that name has a district called so, it is that one, and else the town's are told beside those.
+  biggest town of that name has a district called so, it is that one, and else the town's are told beside those. "Quenby
+  city schools" can be those of a town called Quenby City: both are told where Quenby is far bigger.
+- "The quenby area", "downtown quenby" and "around quenby" are the town. For "quenby suburbs" its district is `close`.
 - "Quenby" alone and "snow day chance quenby" can be a school called so in another town: the town, or the district there
   that is called just so, has to have ten times as many schools as there are of those. Else they are `several`, or the
   answer asks.
 - "Quenby Elementary, Quenby" is the school of that name in Quenby, and where none is there the district that is called
   so. A school of that name in another town is `close`.
 - "St." and "Saint", "Mt" and "Mount", "Ft" and "Fort", "N" and "North", "Hts" and "Heights", "Twp" and "Township" are
-  the same in a town's name. A name of a state is the state: "washington" and "snow day washington" ask back,
-  "washington dc" does not.
+  the same in a town's name, and so are "La Quenby" and "Laquenby". A name of a state is the state: "washington" and
+  "snow day washington" ask back, "washington dc" does not.
 
 In `several` the bigger districts come first. Where the text says no level and no "school", districts come before
 schools. The order says nothing of how sure it is: `match` and `match_count` do not depend on it. Florida's districts are
@@ -198,12 +205,12 @@ its counties, and are found as "Orange County Schools" though the directory says
 
 `match` says how sure it is:
 
-| `match`   | Means                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| `one`     | this is it                                                                                       |
-| `several` | `match_count` of them fit equally well. None is picked: ask which one. `matches` has the first 8 |
-| `close`   | none has just that name; `matches` has what comes nearest                                        |
-| `none`    | nothing, or the text names no school                                                             |
+| `match`   | Means                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------- |
+| `one`     | this is it                                                                                    |
+| `several` | `match_count` fit equally well: ask which, or give all of a town's. `matches` has the first 8 |
+| `close`   | none has just that name; `matches` has what comes nearest                                     |
+| `none`    | nothing, or the text names no school                                                          |
 
 ## The answer
 
@@ -294,11 +301,10 @@ and after, in turn, the best of nine): a question 0.3 ms before and 0.2 after in
 as it no longer looks for its words in 11 files but in 3. A name alone 0.1 ms and 0.1, 0.6 and 0.8.
 
 Towns (Node, Dec 30, 2026, before and after, each code in its own process, in turn, every file unpacked anew as the
-Worker does, each question's best of 5): 2,000 real names of schools and districts 0.72 ms before and 0.71 after on
-average, 2.6 at the 99th in both, from 2.99 and 3.09 files. 1,000 questions by town 0.49 and 0.52 ms, 2.5 and 2.2 at the
-99th, from 1.6 and 2.3 files. 1,000 districts with a town 1.04 and 1.10 ms, from 3.5 and 3.9 files. The work counted is
-as much as before for the names and 5% less for the towns. The find files grew by 4.6% to 12.2 MB, the largest to 80,295
-bytes.
+Worker does, each question's best of 5): 2,000 real names of schools and districts 0.71 ms before and 0.72 after on
+average, 2.6 at the 99th in both, from 2.99 and 3.17 files. 1,000 questions by town 0.47 and 0.52 ms, 2.3 at the 99th in
+both, from 1.6 and 2.3 files. 1,000 districts with a town 1.03 and 1.12 ms, 3.8 and 4.1 at the 99th, from 3.5 and 4.3
+files. The find files grew by 4.6% to 12.2 MB, the largest to 80,104 bytes.
 
 Letters, a city and a ZIP code (Node, Dec 30, 2026, before and after in turn, the best of five): 1,500 questions with
 real names 0.19 ms before and 0.18 after in the middle, 2.6 and 2.6 at the 99th, from 2 files as before. 156 with

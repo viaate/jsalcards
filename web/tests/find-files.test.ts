@@ -160,23 +160,36 @@ describe('the finder’s files', () => {
   });
 
   it('tell who runs a town’s schools by the pupils there', () => {
-    type Run = readonly [district: string, pupils: number, kind?: 'charter' | 'online'];
+    // `elsewhere`: a charter school here, and the district has two more in another town that are none.
+    type Kind = 'charter' | 'online' | 'elsewhere';
+    type Run = readonly [district: string, pupils: number, kind?: Kind];
     const none = { grades: null, low: null, high: null, first: null, schools: null };
-    const build = (city: string, runs: readonly Run[]): Map<string, string> => {
+    const build = (city: string, runs: readonly Run[], state = 'OH'): Map<string, string> => {
       const own = runs.map(([districtName, pupils, kind], n): Listed => {
-        const where = { city, state: 'OH', district: n, districtName, pupils };
+        const where = { city, state, district: n, districtName, pupils };
         const id = `39999${String(n).padStart(2, '0')}00001`;
-        const is = { charter: kind === 'charter', online: kind === 'online' };
+        const is = {
+          charter: kind === 'charter' || kind === 'elsewhere',
+          online: kind === 'online',
+        };
         return { ...none, id, position: n, name: `School ${String(n)}`, ...where, ...is };
       });
+      const more = own
+        .filter((_, n) => runs[n]?.[2] === 'elsewhere')
+        .flatMap((each) =>
+          ['2', '3'].map((last, n): Listed => ({
+            ...{ ...each, id: each.id.slice(0, -1) + last, charter: false },
+            ...{ city: 'Star Hollow', position: own.length + n },
+          })),
+        );
       const districts = own.map(({ id, position, districtName }): Listed => ({
-        ...{ ...none, id: id.slice(0, 7), position, name: districtName ?? '', state: 'OH' },
+        ...{ ...none, id: id.slice(0, 7), position, name: districtName ?? '', state },
         ...{ city: null, district: null, districtName: null, first: position, schools: 1 },
       }));
-      return packFind([...own, ...districts], STAMP);
+      return packFind([...own, ...more, ...districts], STAMP);
     };
-    const run = (city: string, runs: readonly Run[]): string[] =>
-      townIn(build(city, runs), city)[1].map((each) => each.split(',')[0] ?? '');
+    const run = (city: string, runs: readonly Run[], state?: string): string[] =>
+      townIn(build(city, runs, state), city)[1].map((each) => each.split(',')[0] ?? '');
     // The most pupils first; one that has under a quarter of those is only a neighbor's.
     expect(
       run('Quenby', [
@@ -187,16 +200,20 @@ describe('the finder’s files', () => {
         ] as const),
       ]),
     ).toEqual(['Wrenwood Local', 'Oak Glen Local']);
-    // Whatever its size, the one that is called by the town.
-    expect(
-      run('Two Rivers', [
-        ...([
-          ['Wrenwood Local', 9_000],
-          ['Two Rivers City', 90],
-          ['Rivers Local', 90],
-        ] as const),
-      ]),
-    ).toEqual(['Wrenwood Local', 'Two Rivers City']);
+    // The one that is called by the town can be smaller, but not one with a room or two.
+    for (const [pupils, all] of [
+      [800, ['Wrenwood Local', 'Two Rivers City']],
+      [90, ['Wrenwood Local']],
+    ] as const)
+      expect(
+        run('Two Rivers', [
+          ...([
+            ['Wrenwood Local', 9_000],
+            ['Two Rivers City', pupils],
+            ['Rivers Local', 800],
+          ] as const),
+        ]),
+      ).toEqual(all);
     // No charter school's own, and no online school.
     expect(
       run('Quenby', [
@@ -207,6 +224,26 @@ describe('the finder’s files', () => {
         ['Wrenwood Local', 100],
       ]),
     ).toEqual(['Wrenwood Local']);
+    // But a town's own district can have charter schools alone.
+    expect(
+      run('Quenby', [
+        ['Quenby Community School District', 900, 'charter'],
+        ['Quenby Charter School District', 900, 'charter'],
+      ]),
+    ).toEqual(['Quenby Community School District']);
+    // And one that has a charter school there and no other is a neighbor's, beside the town's.
+    const beside: readonly Run[] = [['Larkholt Unified', 900, 'elsewhere']];
+    expect(run('Quenby', [...beside, ['Wrenwood Local', 500]])).toEqual(['Wrenwood Local']);
+    expect(run('Quenby', beside)).toEqual(['Larkholt Unified']);
+    // Schools of one kind for many towns are not a town's.
+    for (const agency of [
+      ...['Quenby Career Center', 'Department of Youth Services', 'Quenby Area Vocational'],
+      ...['Quenby State Schools for the Deaf', 'Special School District', 'Wrenwood BOCES'],
+    ])
+      expect(run('Quenby', [[agency, 900]]), agency).toEqual([]);
+    // An ISD is that in one state, and a town's own district in another.
+    expect(run('Quenby', [['Quenby ISD', 900]], 'MI')).toEqual([]);
+    expect(run('Quenby', [['Quenby ISD', 900]], 'TX')).toEqual(['Quenby ISD']);
     // One that has hardly any of the town's pupils does not run its schools.
     expect(
       run('Quenby', [
@@ -218,6 +255,9 @@ describe('the finder’s files', () => {
     const written = build('N. St. Rowan Hts', [['Wrenwood Local', 100]]);
     expect(townIn(written, 'north saint rowan heights')[1]).toHaveLength(1);
     expect(townIn(written, 'n st rowan hts')[1]).toHaveLength(1);
+    const joined = build('La Quenby', [['Wrenwood Local', 100]]);
+    for (const name of ['la quenby', 'laquenby'])
+      expect(townIn(joined, name)).toEqual(['OH 1', ['Wrenwood Local, La Quenby OH (1)']]);
   });
 
   it('have the district and the schools of a ZIP code, and the nearest where it has none', () => {

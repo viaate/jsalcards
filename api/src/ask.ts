@@ -108,7 +108,10 @@ export interface Answered {
 }
 
 export interface Asked {
-  /** one, several (none is picked: ask which), close (no such name; these come nearest), none. */
+  /**
+   * one, several (none is picked: ask which, but all that share one town are meant), close (no such
+   * name; these come nearest), none.
+   */
   readonly match: Placed['finding']['match'];
   /** How many fit equally well; `matches` has the first eight of them. */
   readonly match_count: number;
@@ -547,10 +550,10 @@ function citySentence(
 const OTHERS_DECIDE = 'Private, charter and neighboring schools decide on their own.';
 /** The most states named where a town of one name is in many. */
 const STATES_NAMED = 5;
-/** "Ohio, Iowa and Maine". */
-function statesText(states: readonly string[]): string {
+/** "Ohio, Iowa and Maine", and where there are more: "Ohio, Iowa and other states". */
+function statesText(states: readonly string[], isMore: boolean): string {
   const names = states.slice(0, STATES_NAMED).map((state) => NAME_OF.get(state) ?? state);
-  const last = states.length > STATES_NAMED ? 'other states' : names.pop();
+  const last = isMore || states.length > STATES_NAMED ? 'other states' : names.pop();
   return `${names.join(', ')} and ${last}`;
 }
 
@@ -558,23 +561,29 @@ function statesText(states: readonly string[]): string {
  * The public schools of a town: whose they are, and what each of those districts has posted, never
  * that the town's schools are closed. Where towns of that name are in more than one state, which.
  */
-function townSentence({ town, found, alike }: Finding, matches: readonly Answered[]): string {
-  const states = [...new Set(found.slice(0, alike).map(({ entry }) => entry.state))];
+function townSentence(
+  { town, isMore, found, alike }: Finding,
+  matches: readonly Answered[],
+): string {
+  const fits = found.slice(0, alike).map(({ entry }) => entry);
+  const states = [...new Set(fits.map(({ state }) => state))];
   const all = matches.map(({ answer }) => answer);
   const place = `${town}, ${states[0]!}`;
   if (states.length > 1)
-    return `There is more than one ${town}: in ${statesText(states)}. Which one do you mean? ${
+    return `More than one town or district is called ${town}: in ${statesText(states, isMore)}. Which one do you mean? ${
       alike <= SENTENCES
         ? all.join(' ')
         : `Ask again with its state, as in "${town}, ${NAME_OF.get(states[0]!) ?? states[0]!}".`
     }`;
+  const another = isMore ? ` For another ${town}, ask again with its state.` : '';
   if (alike === 1) {
     const called = calledOf(matches[0]!);
-    return `${called}, the main public school district in ${place},${all[0]!.slice(called.length)} ${OTHERS_DECIDE}`;
+    return `${called}, the main public school district in ${place},${all[0]!.slice(called.length)} ${OTHERS_DECIDE}${another}`;
   }
-  const more = matches.slice(SENTENCES);
-  const others = more.length === 0 ? '' : ` Also there: ${placesText(more, alike - SENTENCES)}.`;
-  return `${place} has ${alike} main public school districts. ${all.slice(0, SENTENCES).join(' ')}${others} ${OTHERS_DECIDE}`;
+  // Never a district without what it has posted, but where its name says to ask for that.
+  const more = fits.slice(matches.length).map(({ name }) => name);
+  const others = more.length === 0 ? '' : ` Ask for these by name: ${more.join('; ')}.`;
+  return `${place} has ${alike} main public school districts. ${all.join(' ')}${others} ${OTHERS_DECIDE}${another}`;
 }
 
 /** What is at a ZIP code: its districts' answers, and the schools nearest by name. */

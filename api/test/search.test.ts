@@ -148,7 +148,7 @@ describe('the finder', () => {
     assert.equal(two.match, 'several');
     assert.match(
       two.answer,
-      /^There is more than one Two Rivers: in Michigan and Wisconsin\. Which /,
+      /^More than one town or district is called Two Rivers: in Michigan and Wisconsin\. Which /,
     );
     const pair = await told('q=pine+hollow+schools');
     assert.equal(pair.match, 'one');

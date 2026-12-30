@@ -101,7 +101,7 @@ const DOES = `${ADVERB}${BE}${ADVERB}${any(HAVE, CANCELS, STATE, LOOSE)}`;
 const ASIDE = '(?:is|are|was|were|will|would|does|do|did|has|have|had|should|could|can|might)';
 const NOT = '(?:isnt|arent|wasnt|wont|wouldnt|doesnt|dont|didnt|hasnt|havent)';
 const AUX = any(ASIDE, NOT);
-const AT = '(?:at|in|for|of|near|with)';
+const AT = '(?:at|in|for|of|near|around|with)';
 const PEOPLE =
   '(?:(?:the|my|our|all|all the) )?(?:kids?|students?|child|children|son|daughter|teachers|staff)';
 const PERSON = `(?:we|i|they|you|it|${PEOPLE})`;
@@ -283,6 +283,8 @@ const LOUD = new Set(
 export const isSmall = (word: string): boolean => SMALL.has(word);
 const isAsking = (word: string): boolean => isSmall(word) || LOUD.has(word);
 const A_DAY = new RegExp(`^${WEEKDAY}$`, 'u');
+/** "Schools closed in May". */
+const A_TIME = new RegExp(`^${any(MONTH, 'winter')}$`, 'u');
 /** Words that names have between two others, and never at an end: "Word of Quenby". */
 const LINK = /^(?:of|for|and|the|a|in|not|about)$/u;
 /**
@@ -525,9 +527,11 @@ export function readings(text: string): Readings {
   // "Are any schools closed in Michigan" names none either, but New York is a city too.
   const isNobody = (some: readonly Word[], of: Subject): boolean =>
     some.every(({ text: word }) => NAMES_NONE.has(word)) ||
+    (of !== null && A_TIME.test(lineOf(some))) ||
     (of !== null && stateNamed(say(some)) !== null && lineOf(some) !== 'new york');
   // But "Is Michigan School closed" can.
-  const of = after.open !== null && !CLOSINGS.test(after.phrase) ? null : subject;
+  const isOpen = after.open !== null && !CLOSINGS.test(after.phrase);
+  const of = isOpen && subject !== 'place' ? null : subject;
   if ((at > 0 || after.to < words.length) && isNobody(words.slice(at, after.to), of)) return NOBODY;
 
   // "Will Wrenwood High School" asks nothing by its "Will", and "Will Pine Hollow be closed" does:

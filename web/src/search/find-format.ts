@@ -61,12 +61,15 @@ const TOWN_WORDS: ReadonlyMap<string, string> = new Map(
     ...{ n: 'north', s: 'south', e: 'east', w: 'west', hts: 'heights', twp: 'township' },
   }),
 );
-/** Under what the towns of a name stand, by its words as they are said: Edmonds is not Edmond. */
+/**
+ * Under what the towns of a name stand, by its words as they are said: Edmonds is not Edmond. In one
+ * piece, as La Porte is Laporte in the next line of the directory.
+ */
 export const townKey = (words: readonly string[]): string =>
   `town ${words
     .filter((word) => word !== 'the')
     .map((word) => TOWN_WORDS.get(word) ?? word)
-    .join(' ')}`;
+    .join('')}`;
 
 /** How many schools each state has in the towns under `key`, in the text of its file. */
 export function schoolsInTowns(text: string, key: string): Map<string, number> {
@@ -159,16 +162,32 @@ const withCounty = (name: NameRead, id: string): NameRead =>
     : { ...name, soft: [...name.soft, 'county'] };
 const coreKey = (core: readonly string[]): string => core.map(keyOf).sort().join(' ');
 
-/** The schools in the towns of one name in one state, and the pupils of each district there, by its place. */
+/** The schools in the towns of one name in one state, and those of each district there, by its place. */
 interface Town {
   readonly name: string;
   schools: number;
-  readonly pupils: Map<number, number>;
+  readonly runs: Map<number, { pupils: number; isPlain: boolean }>;
 }
 /** The districts that run a town's schools have at least one in so many of the pupils of the biggest. */
 const SHARE = 4;
+/** The same of the one that is called by the town: beside a county's it can be small. */
+const OWN_SHARE = 12;
 /** And the biggest has one in so many of all: a city of charter schools can have one arts school beside. */
 const LEAST_SHARE = 50;
+
+/** How a town's own district is called where most of its schools are charter schools. */
+const TOWNS_OWN = /^(?!.*charter school).* (?:school district|union|isd|elementary charter)\b/iu;
+/**
+ * Who has schools of one kind for many towns, or a state's: they run no town's. Asked with the state
+ * before the name, as an ISD in Michigan is not one in Texas. More of it: NO_TOWN in
+ * pipeline/snowlight/social/storm.py.
+ */
+const AGENCY = new RegExp(
+  '\\b(?:(?:department|dept|division|office) of|corrections?|juvenile|youth|boces|roe|rop|resa|jvsd?|' +
+    'careers?|vocational|technical|technology|services?|special education|state (?:schools|specialty))\\b' +
+    '|^.. special |^(?:MI|OR|WA) .* (?:ISD|ESD)$',
+  'iu',
+);
 
 type StateLine = readonly [state: string, line: string];
 /** Lines of a part, with a state before each that is not in the one of the line before. */
@@ -327,43 +346,49 @@ export function packFind(
     const key = townKey(tokenize(name));
     const states = towns.get(key) ?? new Map<string, Town>();
     towns.set(key, states);
-    const town = states.get(state) ?? { name, schools: 0, pupils: new Map<number, number>() };
+    const town: Town = states.get(state) ?? { name, schools: 0, runs: new Map() };
     states.set(state, town);
     town.schools++;
+    if (district === null || online === true) continue;
+    const run = town.runs.get(district) ?? { pupils: 0, isPlain: false };
+    town.runs.set(district, run);
     // Where nobody counted the pupils, the schools tell.
-    if (district !== null && online !== true)
-      town.pupils.set(district, (town.pupils.get(district) ?? 0) + (pupils ?? 0) + 1);
+    run.pupils += (pupils ?? 0) + 1;
+    run.isPlain ||= charter !== true;
   }
   const districtAt = new Map([...districtsById.values()].map((one) => [one.each.position, one]));
   /**
-   * The districts that run the public schools of a town, the one with most pupils there first, and
-   * whatever its size the one that is called by the town. A charter school's own is none of them.
+   * The districts that run the public schools of a town, the one with most pupils there first. A
+   * charter school's own and an agency are none of them, nor one that has only charter schools there,
+   * beside another.
    */
-  const runBy = ({ name, pupils }: Town): Listed[] => {
+  const runBy = ({ name, runs }: Town): Listed[] => {
     const town = placeKeys(name);
     const isCalledSo = ({ core, soft }: NameRead): boolean => {
       const all = placeKeys([...core, ...soft].join(' '));
       return (
         town.every((key) => all.includes(key)) &&
-        placeKeys(core.join(' ')).every((key) => town.includes(key)) &&
-        !soft.includes('charter')
+        placeKeys(core.join(' ')).every((key) => town.includes(key))
       );
     };
-    const those = [...pupils]
-      .flatMap(([position, count]) => {
+    const those = [...runs]
+      .flatMap(([position, run]) => {
         const one = districtAt.get(position);
         if (one === undefined) return [];
-        const isOwn = isCalledSo(one.name);
-        return isOwn || (charters.get(position) ?? 0) <= 0
-          ? [{ each: one.each, count, isOwn }]
-          : [];
+        const { each } = one;
+        const isCharter = (charters.get(position) ?? 0) > 0;
+        if (isCharter && !TOWNS_OWN.test(each.name)) return [];
+        if (AGENCY.test(`${each.state} ${each.name}`)) return [];
+        const share = isCalledSo(one.name) ? OWN_SHARE : SHARE;
+        return [{ each, share, pupils: run.pupils, isPlain: run.isPlain || isCharter }];
       })
-      .sort((a, b) => b.count - a.count || a.each.position - b.each.position);
-    const most = those[0]?.count ?? 0;
-    const all = [...pupils.values()].reduce((sum, count) => sum + count, 0);
+      .sort((a, b) => b.pupils - a.pupils || a.each.position - b.each.position);
+    const most = those[0]?.pupils ?? 0;
+    const all = [...runs.values()].reduce((sum, { pupils }) => sum + pupils, 0);
     if (most * LEAST_SHARE < all) return [];
+    const hasPlain = those.some(({ isPlain }) => isPlain);
     return those
-      .filter(({ count, isOwn }) => isOwn || count * SHARE >= most)
+      .filter(({ pupils, share, isPlain }) => pupils * share >= most && (isPlain || !hasPlain))
       .map(({ each }) => each);
   };
   for (const [key, states] of towns) {

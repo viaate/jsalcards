@@ -66,6 +66,7 @@ const PRIVATE: readonly School[] = [
   ['University School', 'Quenby', 'OH'],
   ['Vale High School', 'Quenby', 'OH'],
   ['Kindercare', 'Mill Fork', 'PA'],
+  ['New York School', 'Quenby', 'OH'],
 ];
 
 const none = { grades: null, low: null, high: null, first: null, schools: null };
