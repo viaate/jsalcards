@@ -1,4 +1,5 @@
-# One look at the school pages in Safari, on a branch of its own. It reports in its log and ends green.
+# The site's pages on the iPhone simulator, the live version beside the next one, on a branch of its
+# own: how often Safari's page process ends, and why. It reports in its log and ends green.
 name: safari-look
 on:
   push:
@@ -7,6 +8,12 @@ permissions:
   contents: read
 jobs:
   look:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: live, ref: 460ae8cd474aedf614bcf2b0c043fc0b98896244 }
+          - { name: next, ref: 08c8dc32d709b19088098c47c48b7f5c3ec099d4 }
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -20,39 +27,46 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=5000
     steps:
       - uses: actions/checkout@v4
+        with: { path: tools }
+      - uses: actions/checkout@v4
+        with: { path: site, ref: '${{ matrix.ref }}' }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: cd web && npm ci --prefer-offline --no-audit --no-fund
-      - run: cd web && python3 ../.look/getdata.py && node scripts/fetch-live.mjs --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live
-      - run: cd web && npx vite build --base=/ --outDir "$RUNNER_TEMP/site" --emptyOutDir | tail -5
-      - name: serve
-        run: |
-          nohup python3 .look/serve.py "$RUNNER_TEMP/site" 4555 > /dev/null 2>&1 &
-          sleep 3; curl -sI http://localhost:4555/schools/al/lynn-high-school-010358001359/ | head -3
-      - name: the iPhone's own Safari
-        continue-on-error: true
+      - run: cd site/web && npm ci --prefer-offline --no-audit --no-fund
+      - run: cd site/web && python3 ../../tools/.look/getdata.py && node scripts/fetch-live.mjs --root "$VITE_SNOWLIGHT_LIVE_ROOT" --out .live
+      - run: cd site/web && npx vite build --base=/ --outDir "$RUNNER_TEMP/site" --emptyOutDir | tail -5
+      - name: look
         run: |
           set +e
+          nohup python3 tools/.look/serve.py "$RUNNER_TEMP/site" 4555 > /dev/null 2>&1 &
           mkdir -p look
-          xcrun simctl list runtimes | tail -5
           RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
-          for D in "iPhone 17" "iPhone SE (3rd generation)"; do
-            N=$(echo "$D" | tr -dc 'A-Za-z0-9')
-            U=$(xcrun simctl create "$N" "$D" "$RT") || continue
-            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null; sleep 45
-            open_ () { for n in 1 2 3 4; do xcrun simctl openurl "$U" "$2" && break; echo "again $n $1"; sleep 20; done; for t in 6 20; do sleep $t; xcrun simctl io "$U" screenshot "look/sim-$N-$1-$t.png" > /dev/null 2>&1 || echo "no picture $1 $t"; done; }
-            open_ warm http://localhost:4555/about/
-            open_ school http://localhost:4555/schools/al/lynn-high-school-010358001359/
-            open_ district http://localhost:4555/districts/ar/armorel-school-district-0502550/
-            open_ again http://localhost:4555/schools/al/lynn-high-school-010358001359/
-            open_ oldlink "http://localhost:4555/?school=010358001359"
-            open_ state http://localhost:4555/schools/al/
-            xcrun simctl shutdown "$U"
+          echo "runtime $RT"; sysctl hw.memsize hw.ncpu
+          U=$(xcrun simctl create look "iPhone 17" "$RT")
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null; sleep 45
+          xcrun simctl spawn "$U" log stream --style compact --predicate 'subsystem == "com.apple.WebKit" AND (eventMessage CONTAINS[c] "DidTerminate" OR eventMessage CONTAINS[c] "memory limit" OR eventMessage CONTAINS[c] "kill thres" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "unresponsive" OR eventMessage CONTAINS[c] "footprint" OR eventMessage CONTAINS[c] "context lost")' > look/webkit.log 2>&1 &
+          open_ () {
+            xcrun simctl terminate "$U" com.apple.mobilesafari > /dev/null 2>&1; sleep 2
+            for n in 1 2 3 4; do xcrun simctl openurl "$U" "$2" && break; echo "again $n"; sleep 20; done
+            echo "OPEN $(date '+%H:%M:%S') $1"
+            for t in 8 24; do sleep $(( t == 8 ? 8 : 16 )); xcrun simctl io "$U" screenshot "look/$1-$t.png" > /dev/null 2>&1; ps -axo rss,comm | grep "WebKit.WebContent" | grep -v grep | sort -rn | head -2 | awk '{printf "  %d MB", $1/1024}'; done; echo
+          }
+          open_ warm http://localhost:4555/about/
+          for r in 1 2 3 4 5; do
+            open_ school$r http://localhost:4555/schools/al/lynn-high-school-010358001359/
+            open_ district$r http://localhost:4555/districts/ar/armorel-school-district-0502550/
+            open_ byid$r "http://localhost:4555/?school=010358001359"
+            open_ state$r http://localhost:4555/schools/al/
           done
+          sleep 10
+          grep -vi "will terminate\|Filtering" look/webkit.log | cut -c1-260 | head -80
+          python3 tools/.look/crashes.py 16 > look/crashes.txt; cat look/crashes.txt | head -150
+          mkdir -p look/ips; find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} look/ips/ \;
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: safari-look
+          name: safari-look-${{ matrix.name }}
           path: look
           retention-days: 7
