@@ -957,11 +957,11 @@ describe('the list of states says what is closed in each', () => {
       .filter((line) => line !== 'Show my area' && line !== pagesCopy.nearYouLine);
   const LIMITS =
     'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school. Alaska and Hawaii are not on the map.';
-  const LOW = `and the snow day chance for Tue, Dec 1 and Wed, Dec 2 is 5% or less. Each of the 15 schools on Snowlight has its own answer on its own page. ${LIMITS}`;
+  const LOW = `and a snow day chance of 5% or less for Tue, Dec 1 and Wed, Dec 2. Each of the 15 schools on Snowlight has its own page, which says what is posted for it. ${LIMITS}`;
   /** The country's answer with nothing posted, both states with a chance over 5%. */
   const LIKELY = `Snowlight has found no closing, delay or remote day so far for Tue, Dec 1 at any of its 15 schools. So the answer for each school and district is: nothing found so far. More can come. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS}`;
   const REST =
-    'In every other state on the map, Snowlight has found no closing, delay or remote day so far for';
+    'In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for';
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({

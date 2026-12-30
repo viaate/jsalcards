@@ -222,7 +222,7 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     sayNothing(posted.length > 0);
     say(
       chance.none
-        ? nextComes(next, today, kept)
+        ? `${nextComes(next, today, kept)} ${NONE_YET}`
         : `The snow day chance for ${chanceFor('and')} is ${LOW} in every state on the map.`,
     );
     out.push(LIMITS);
@@ -247,7 +247,7 @@ function answer(input: AnswerInput, kept = false): Piece[] {
     sayNothing(false);
     say('More can come.');
   }
-  const own = `Each of the ${format.schools(schools)} on Snowlight has its own answer on its own page.`;
+  const own = `Each of the ${format.schools(schools)} on Snowlight has its own page, which says what is posted for it.`;
   if (chance === null) {
     if (posted.length > 0) say(`More can come. ${own}`);
     say({ text: 'Open your state’s page', href: '/schools/' }, '.');
@@ -289,9 +289,9 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   } else if (posted.length === 0) {
     say(`In every other state on the map it is ${LOW}.`);
   } else {
-    const low = chance.none ? '' : `, and the snow day chance for ${chanceFor('and')} is ${LOW}`;
+    const low = chance.none ? '' : `, and a snow day chance of ${LOW} for ${chanceFor('and')}`;
     say(
-      `In every other state on the map, Snowlight has found no closing, delay or remote day so far for ${orDays}${low}.`,
+      `In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for ${orDays}${low}.`,
     );
   }
   if (chance.none) say(nextComes(next, today, kept));
@@ -299,6 +299,9 @@ function answer(input: AnswerInput, kept = false): Piece[] {
   out.push(LIMITS);
   return trimmed(out);
 }
+
+/** After when the next chance comes: no number until then, which is not a chance of 0%. */
+const NONE_YET = 'Until then, there is none to show for any school.';
 
 /** "5% or less". */
 export const LOW = `${String(LOW_CHANCE)}% or less`;

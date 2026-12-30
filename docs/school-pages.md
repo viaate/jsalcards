@@ -211,6 +211,12 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   could not be read, so no sentence says that no school is closed: "Snowlight has found no closing,
   delay or remote day so far for ...". It ends with what that leaves out: school holidays, closings
   on no list Snowlight reads, and Alaska and Hawaii.
+- **It is said of each school, named or not.** Small AI models open this page alone and stop there. Asked
+  about one school, they read "in any state on the map" and said that the site does not have the
+  school. So with nothing posted the page says that this is the answer for each school and district,
+  with the number of schools (the closings file's directory stamp), and in a storm that each school
+  of every other state has the same answer. Try a change of these words on such a model before it
+  goes live.
 - **A chance is said with its day**, for the days not under way in the east (7:30 AM there): after
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.
