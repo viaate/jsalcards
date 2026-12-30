@@ -3146,6 +3146,52 @@ the limit), `test_cold_days.py` (runs, proof, holidays, what teaches, the stop r
 
 ## A very cold morning with no warning (built Dec 30, 2026)
 
+A morning that feels far below zero can close schools though no extreme cold warning is out. Where such
+cold is rare, the plain chance of such a day, 1%, is far too low. `config/predict.yaml`, `cold_morning`
+(one switch, off as built) gives such a morning a start of its own
+(`pipeline/snowlight/predict/cold_morning.py`), from how rare that cold is there and how cold it is
+forecast to feel at 7 AM. It leans on the cold warning rule above (its cap, its run rule), so with
+`cold_start` off it is off too.
+
+| School mornings a winter as cold as this one or colder | With a cold weather advisory out | With none |
+|---|---|---|
+| Up to 1 | 56% | 10% |
+| 1.5 | 33% | 7% |
+| 2 | 20% | 5% |
+| 3 | 9% | 3% |
+| 4 | 5% | 2% |
+| 6 | 2% | 1% |
+| 8 or more | 1% | 1% |
+| Illinois, up to 1 | 43% | 8% |
+| Ohio, up to 1 | 61% | 11% |
+| Missouri, up to 1 | 62% | 11% |
+| North Dakota, every district | 1% | 1% |
+
+- **Where the numbers come from.** The rule and how it would be judged were written and signed before the
+  one look at the records of Illinois, Ohio and Missouri, on Dec 29, 2026. The states with a record have
+  their own number; everybody else has the number that fits all three best. That number is not firm: it
+  hangs on two mornings, Jan 30, 2019 and Jan 21, 2025, and on nearly all of them an advisory was out.
+- **With no advisory out it is half as strong** (half of the way from 1%, on the log-odds). That is a ruling
+  made after the results were known: of 814 such mornings on which the full number said 10% or more, 27
+  closed. It only takes away. An advisory that could not be read counts as none.
+- **How cold.** The numbers hold where it is forecast to feel like -10 F or colder. From 5 F on nothing is
+  added, and between the two the start comes in on the log-odds: at -5 F a cold that comes once a winter
+  starts at 20%, at 0 F at 5%.
+- **Between the counts.** The three counts stand at -4, -14 and -24 F, the usual feel of their steps, with
+  straight lines between them.
+- **Near a state line** the numbers of Illinois, Ohio and Missouri run into the next state's over 50 km on
+  each side, half and half at the line, by how far the nearest district of the other state is.
+- **Never over a cold warning.** The start is at most what a first extreme cold warning day would start at
+  in the same place on the same morning.
+- **A cold spell.** Each earlier morning of the spell (at most 4 days apart) that felt 5 F or colder and on
+  which school was held lowers the next one, by the run rule of the warning days, each with the start it
+  had. A cold that comes once a winter, day after day: 56, 34, 24, 19, 16% with an advisory out, 10, 7, 5,
+  5, 4% with none.
+
+A number of the block is a ruling. Down may be done by hand under this winter's watch: `strength` for
+every state, or `by_hand` for one (`{il: 0.5}` keeps half of its number's way). Up only by a new plan.
+Nothing learns them.
+
 ### How often a place gets such cold
 
 `data/predict/cold-mornings.json.gz` (89 KB, weather counts alone, no outcome) holds for 18,011 districts

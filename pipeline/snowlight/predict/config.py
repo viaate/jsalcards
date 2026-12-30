@@ -714,6 +714,63 @@ class ColdStartSettings(_Settings):
         return self
 
 
+class ColdMorningSettings(_Settings):
+    """Where a very cold morning with no cold warning out starts (docs/predict.md, "A very cold
+    morning with no warning"; :mod:`snowlight.predict.cold_morning`). Off, with no block, or with
+    ``cold_start`` off: every chance as without it, byte for byte."""
+
+    serve: Literal["on", "off"] = "off"
+    first: float = Field(gt=0, lt=1)
+    """Cold that comes on up to one school morning a winter, with an advisory out."""
+    common: float = Field(gt=0, lt=1)
+    """Cold that comes on ``often_from`` or more: the chance such a day has without this rule."""
+    often_from: float = Field(gt=1)
+    strength: float = Field(gt=0, le=1)
+    """With no cold weather advisory out: this much of the way from ``common``, on the log-odds."""
+    states: dict[str, float]
+    """A state's own number in the place of ``first``."""
+    fades: tuple[str, ...]
+    """The states of ``states`` whose number runs into the next state's near their lines."""
+    near_km: float = Field(gt=0)
+    feels_full: int
+    feels_none: int
+    """The feel at 7 AM (degrees F) from which a morning takes its start in full, and from which
+    it takes none of it."""
+    stands: tuple[float, float, float]
+    """The degrees at which the three counts of a place stand in the rule."""
+    counted: tuple[float, float, float]
+    """The degrees at which they were counted, for the words."""
+    near_miles: float = Field(gt=0)
+    near_districts: int = Field(ge=1)
+    near_share: float = Field(gt=0, le=1)
+    """A district without a list of its own: school was held where at least ``near_districts``
+    within ``near_miles`` in the same cold are known and at least ``near_share`` of them held."""
+    alike: int = Field(ge=0)
+    """An earlier morning was as cold as this one where it felt at most this much warmer."""
+    advisory_gap_minutes: int = Field(ge=1)
+    """An advisory last seen no longer than this before its stated end reached that end."""
+    advisory_morning: str = Field(pattern=r"^\d{2}:\d{2}$")
+    """One called off from this hour of the day on, local time, stays that day's."""
+    by_hand: dict[str, float] = {}
+    """How much of its number a state keeps, set by hand under this winter's watch: down only."""
+
+    @model_validator(mode="after")
+    def _check(self) -> "ColdMorningSettings":
+        if not self.common < self.first:
+            raise ValueError("cold_morning common is not under first")
+        if not self.feels_full < self.feels_none:
+            raise ValueError("cold_morning feels_full is not under feels_none")
+        for name, at in (("stands", self.stands), ("counted", self.counted)):
+            if not at[0] > at[1] > at[2]:
+                raise ValueError(f"cold_morning {name} does not fall")
+        if not set(self.fades) <= set(self.states):
+            raise ValueError("cold_morning fades names a state with no number in states")
+        for state, share in (*self.states.items(), *self.by_hand.items()):
+            if not re.fullmatch("[a-z]{2}", state) or not 0 < share < 1:
+                raise ValueError(f"cold_morning {state}: a state and a share under 1")
+        return self
+
+
 class PredictConfig(_Settings):
     """Every setting of ``config/predict.yaml``."""
 
@@ -728,6 +785,9 @@ class PredictConfig(_Settings):
     cold_start: ColdStartSettings | None = None
     """Where an extreme cold warning day starts (``cold_start:``); ``None`` or its switch off: the
     class level."""
+    cold_morning: ColdMorningSettings | None = None
+    """Where a very cold morning with no warning starts (``cold_morning:``); ``None`` or its switch
+    off: as without it."""
     own_part: OwnPartSettings = OwnPartSettings()
     """Each district's own history in its chance (``own_part:``)."""
     live_score: dict[str, dict[str, ScoreValue]]

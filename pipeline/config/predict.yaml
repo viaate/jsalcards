@@ -665,3 +665,31 @@ cold_start:
   # the number; a person puts it here: {il: 0.55}, the mean of the state's districts. {} is none.
   by_hand: {}
   stop: {first_day: 2027-01-04, last_day: 2027-03-31, days: 100, said_high: 0.5, seen_low: 0.30, said_low: 0.30, seen_high: 0.70}
+
+# Where a very cold morning with no cold warning out starts (docs/predict.md, "A very cold morning
+# with no warning"; the plan was signed before the one look at the records, on Dec 29, 2026). THE
+# SWITCH is its first line: "off" gives every chance back as it was, byte for byte. It leans on
+# cold_start above, so that one's "off" turns it off too. A number here is a ruling: down may be
+# done by hand under this winter's watch (strength, or by_hand for one state), up only by a new
+# plan. Nothing learns them.
+cold_morning:
+  serve: "off"                      # on | off. Keep the quotes
+  first: 0.562                      # cold that comes about once a winter, with an advisory out
+  common: 0.01                      # cold that comes often_from times a winter or more
+  often_from: 8
+  strength: 0.5                     # no cold weather advisory out: half of the way (10% for 56%)
+  # The states whose own records were counted. North Dakota showed no closing for such cold.
+  states: {il: 0.4294, oh: 0.6072, mo: 0.6154, nd: 0.01}
+  fades: [il, oh, mo]               # these run into the next state's over near_km on each side
+  near_km: 50
+  feels_full: -10                   # feels like this at 7 AM or colder: the start in full
+  feels_none: 5                     # feels like this or warmer: nothing
+  stands: [-4, -14, -24]            # where the counts at 0, -10 and -20 F stand in the rule
+  counted: [0, -10, -20]            # where they were counted, for the words
+  near_miles: 50                    # school held, told by the districts around: at least
+  near_districts: 5                 # so many known in the same cold,
+  near_share: 0.8                   # and this share of them with school
+  alike: 3                          # "just as cold then": at most so many degrees warmer
+  advisory_gap_minutes: 90          # last seen no longer than this before its end: it reached it
+  advisory_morning: "05:00"         # called off from this hour of the day on: still that day's
+  by_hand: {}                       # {il: 0.5}: this state keeps half of its number's way

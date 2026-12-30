@@ -77,6 +77,13 @@ def _table(spread: float) -> tuple[Floats, Floats]:
     return at, _sigmoid(at[:, None] + math.sqrt(2.0) * spread * z) @ w
 
 
+def share_nodes(at: float, spread: float) -> tuple[Floats, Floats]:
+    """The share of each kind of district with no school where the middle one's log-odds are
+    ``at``, and how many of each kind there are."""
+    z, w = _nodes()
+    return _sigmoid(at + math.sqrt(2.0) * spread * z), w
+
+
 def share(at: float, spread: float = SPREAD) -> float:
     """The share of districts with no school where the middle one's log-odds are ``at``."""
     z, w = _nodes()
@@ -196,8 +203,7 @@ class Line:
 def _in_a_run(p: float, went: int, lean: float) -> float:
     if went <= 0:
         return p
-    z, w = _nodes()
-    q = _sigmoid(middle(p, lean) + math.sqrt(2.0) * lean * z)
+    q, w = share_nodes(middle(p, lean), lean)
     stay = (1.0 - q) ** went
     return float(((q * stay) @ w) / (stay @ w))
 

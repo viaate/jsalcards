@@ -112,7 +112,7 @@ def test_the_two_states_kept_apart_are_counted_in_nothing(tmp_path: Path) -> Non
     assert WV not in table["district"].to_list()
     ids, at = [OH, WV], np.array([40.0, 40.05])
     regular = np.array([True, True])
-    assert cp.near_lines(ids, at, np.array([-81.0, -81.0]), regular, {"OH"}) == {}
+    assert cp.near_lines(ids, at, np.array([-81.0, -81.0]), regular, {"OH"}, 50.0) == {}
 
 
 def test_the_command_writes_the_same_bytes_twice_and_says_who_moved(
@@ -174,7 +174,7 @@ def test_who_lives_near_the_line_of_a_state_with_its_own_number() -> None:
     lat = np.array([41.0, 41.0, 41.0, 41.0, 41.05, 41.0])
     lon = np.array([-81.0, -80.7, -80.1, -76.0, -76.0, -80.72])
     regular = np.array([True, True, True, True, True, False])
-    found = cp.near_lines(ids, lat, lon, regular, {"OH"})
+    found = cp.near_lines(ids, lat, lon, regular, {"OH"}, 50.0)
     # The last one's schools are no regular ones: it says nothing of where Ohio is, but has a line.
     assert {i: state for i, (state, _km) in found.items()} == {0: "PA", 1: "OH", 5: "PA"}
     assert found[0][1] == pytest.approx(25.2, abs=0.1)

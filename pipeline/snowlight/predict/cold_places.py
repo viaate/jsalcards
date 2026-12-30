@@ -54,8 +54,6 @@ READ_SHARE: Final = 0.93
 """A winter read less than this in a state stops the build."""
 SMALL: Final = 5
 """A state of this many districts or fewer is not judged by :data:`READ_SHARE` on its own."""
-NEAR_KM: Final = 50.0
-"""How far a state's own number reaches over its line."""
 FAR_MILES: Final = 250.0
 """A district with no counts takes no other's from farther than this."""
 _MONTHS: Final = (10, 11, 12, 1, 2, 3, 4, 5)
@@ -173,14 +171,15 @@ def _sphere(lat: Floats, lon: Floats) -> Floats:
     return np.stack([np.cos(a) * np.cos(o), np.cos(a) * np.sin(o), np.sin(a)], axis=1)
 
 
-def near_lines(
+def near_lines(  # noqa: PLR0913, PLR0917 - the districts, where they are and whose lines
     ids: Sequence[str],
     lat: Floats,
     lon: Floats,
     regular: npt.NDArray[np.bool_],
     own: Collection[str],
+    within: float,
 ) -> dict[int, tuple[str, float]]:
-    """Each district (by its place in ``ids``) within :data:`NEAR_KM` of a district of another
+    """Each district (by its place in ``ids``) within ``within`` km of a district of another
     state, where one of the two states is in ``own`` (upper case): that state and the km. Only
     districts with regular schools (``regular``) say where a state is."""
     mine = np.array(
@@ -200,7 +199,7 @@ def near_lines(
         best[closer], named[closer] = km[closer], state
     return {
         i: (str(named[i]), float(best[i]))
-        for i in np.flatnonzero(best <= NEAR_KM).tolist()
+        for i in np.flatnonzero(best <= within).tolist()
         if mine[i] in own or named[i] in own
     }
 
