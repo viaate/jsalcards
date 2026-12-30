@@ -283,8 +283,11 @@ final class CallItTapTests: XCTestCase {
         CallItTapTests.wait { CallItTapTests.says("Somebody has that name.", in: app) }
         XCTAssertTrue(CallItTapTests.says("Somebody has that name.", in: app), "why it was not taken")
         XCTAssertEqual(name.value as? String, "Goalie 31", "and what was typed is still there")
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "7")
+        // A key is in the field at once, and what the page makes of it is on the screen a moment later. Only another name takes this away.
+        name.typeText(XCUIKeyboardKey.delete.rawValue)
+        CallItTapTests.wait { !CallItTapTests.says("Somebody has that name.", in: app) }
         XCTAssertFalse(CallItTapTests.says("Somebody has that name.", in: app), "gone with the first key")
+        name.typeText(XCUIKeyboardKey.delete.rawValue + "7")
         name.typeText("\n")
         XCTAssertEqual(name.value as? String, "Goalie 7", "Done is no part of a name")
         CallItTapTests.wait { make.isHittable }
@@ -337,6 +340,7 @@ final class CallItTapTests: XCTestCase {
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Merry Badger".count) + "Captain Snow of the North")
         XCTAssertEqual(name.value as? String, "Captain Snow of the ", "twenty letters, however fast they come")
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "Z")
+        CallItTapTests.wait { !save.isEnabled }
         XCTAssertFalse(save.isEnabled, "one letter is no name")
         name.typeText("oë B")
         CallItTapTests.wait { save.isEnabled }
