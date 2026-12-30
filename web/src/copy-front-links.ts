@@ -34,7 +34,9 @@ export const frontLinksCopy = Object.freeze({
   what: aboutCopy.description,
   source:
     'News stations, school systems and states post the closings. Snowlight checks most of their sites every five minutes in the morning and evening, and about every half hour at other times. The chance is a guess from the National Weather Service forecast, weather alerts and past winters.',
-  page: 'Each school has its own page, with its latest status and its chance of no school, and the time each was updated. Example:',
+  /** To /about/ too, for that reader: /?how is a page of the map, which needs its script. */
+  sourcePage: 'Where closings and chances come from',
+  page: 'Each school has its own page with its latest status, its chance of no school and when each was updated. Example:',
   pageOne: 'A school’s page',
   /** To /snow-day-chance/ (copy-snow-day.ts). */
   chancePage: snowDayCopy.link,

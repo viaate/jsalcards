@@ -933,12 +933,12 @@ describe('the list of states says what is closed in each', () => {
   // How many ROAD has.
   const SCHOOLS = '15 schools';
   const LIMITS =
-    'Snowlight doesn’t know school holidays, and some closings can be missing, so check with your school.';
-  const LOW = `and a snow day chance of 5% or less for Tue, Dec 1 and Wed, Dec 2. ${LIMITS} The map has ${SCHOOLS}, none of them in Alaska or Hawaii.`;
+    'Snowlight can miss a closing, so check with your school too. The map doesn’t show school holidays.';
+  const LOW = `and a snow day chance of 5% or less for Tue, Dec 1 and Wed, Dec 2. ${LIMITS} The map has ${SCHOOLS} in 48 states and Washington, DC, none in Alaska or Hawaii.`;
   /** The country's answer with nothing posted, both states with a chance over 5%. */
-  const LIKELY = `No school or district on the map shows a closing, delay or remote day so far for Tue, Dec 1. This is the answer for each of the ${SCHOOLS} on the map, also for one that is not named here. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS} Alaska and Hawaii are not on the map.`;
+  const LIKELY = `No school or district on the map shows a closing, delay or remote day so far for Tue, Dec 1. This is the answer for each of the ${SCHOOLS} on the map, also for one that is not named here. The snow day chance for Tue, Dec 1 or Wed, Dec 2 is over 5% in 2 states: Kansas (up to 60% Tue, 30% Wed) and Missouri (up to 60% Tue, 30% Wed): open the state’s page. In every other state on the map it is 5% or less. ${LIMITS} The map covers cities and small towns in 48 states and Washington, DC. Alaska and Hawaii are not on it.`;
   const REST =
-    'In every other state on the map, each school has the same answer: no closing, delay or remote day found so far for';
+    'In every other state on the map, each school has the same answer, named here or not: no closing, delay or remote day found so far for';
 
   it('puts those with something posted first, by day, counted as each one’s own page does', () => {
     const files = road({

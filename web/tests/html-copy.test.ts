@@ -43,9 +43,9 @@ describe('renderHtmlCopy', () => {
       // script (tests/plain-readers.test.ts).
       ['/snow-day-chance/', 'Snow day chances'],
       ['/schools/', 'Schools by state'],
+      ['/about/', 'Where closings and chances come from'],
       ['/schools/ca/hollywood-senior-high-062271003088/', frontLinksCopy.pageOne],
       ['/schools/ca/names/ho.txt', frontLinksCopy.byNameOne],
-      ['/about/', 'What is Snowlight Map?'],
       ['/llms.txt', frontLinksCopy.guide],
       ['/schools/', 'Schools by state'],
       ['/?how', 'How Snowlight guesses'],

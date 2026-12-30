@@ -213,9 +213,16 @@ school. The words are in `src/copy-answer.ts` and the counts in `src/data/answer
   the school. So with nothing posted the page says that this is the answer for each of the schools on
   the map (their number is in the closings file's directory stamp), and in a storm that it is the same for each
   school of every other state. The bare warning that closings can be missing made them say "I can't
-  tell"; as the answer to "Is a school closed or open?" it does not. With made-up pages of a break and
-  of a storm, the wording before got 11 of 26 questions right, and this one 24. Try a change of these
-  words on such models before it goes live.
+  tell"; after the answer to "Is a school closed or open?" it does so less often. It also names the
+  48 states, since such a model asked about one state said "the page does not mention it". With
+  made-up pages of a break and of a storm, the first wording got 11 of 26 questions right, and its
+  first repair 24. Counted more strictly, with new questions on the page of the break and three
+  readers for each wording, the repair before this one got 16 of 30 and this one 14, which is level.
+  The right fact stood in 27 answers of the one and in all 30 of this one; what costs the rest is "I
+  can't confirm it for this school" beside the right fact. None was false. One reader's count moves
+  by four or five of ten from round to round, so take three. Try a change of these words on such
+  models before it goes live. What such a reader needs beyond this is an address that answers for one
+  school by name, not other words here.
 - **A chance is said with its day**, for the days not under way in the east (7:30 AM there): after
   that the eastern states have none for today, and "5% or less" would be false of them. Where one
   state on the map has no chance for a day, the chances count as not known.

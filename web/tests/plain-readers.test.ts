@@ -125,8 +125,8 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
 
   it('says what the site is and what a school’s page gives', () => {
     expect(said).toContain('free live map of school closings');
-    expect(said).toContain('its latest status and its chance of no school');
-    expect(said).toContain('the time each was updated');
+    expect(said).toContain('its latest status, its chance of no school');
+    expect(said).toContain('when each was updated');
   });
 
   it('says where the closings and the chance come from, and how often they are read', () => {
@@ -148,9 +148,9 @@ describe('the front page for a reader that runs no script (index.html .plain-wor
     expect(links).toEqual([
       '/snow-day-chance/',
       '/schools/',
+      '/about/',
       example,
       namesPath('CA', nameKey('Hollywood Senior High')),
-      '/about/',
       '/llms.txt',
     ]);
     // By its id too: the guide says how, and has the same example.
