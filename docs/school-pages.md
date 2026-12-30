@@ -535,6 +535,16 @@ pages have no live refresh.
 Each refresh asks for both files with `cache: no-cache`, so an unchanged file is a 304; a changed
 chances file is about 673 kB gzipped, as the map's own read of it.
 
+**The page's own newer copy** (`web/src/pages/renew.ts`, a script of its own, 1 kB gzipped) is for a
+page that stays up in the states of "The map on the page". The live refresh says nothing of a
+district, nor of what is posted for the schools and districts in a page's lists: only a build works
+that out, and the site is built every few minutes. So a page 5 minutes old is read again from its own
+address, while it is seen, and where that is a newer build of the same page its lines take the place
+of the ones that changed; the links and the reader's place stay. A school's day stays where the live
+refresh said it from a newer file than that build had. It helps where a network blocks the live
+files too, since the page's own address is one its visitor has reached. A page says itself when it was
+built, or, a district's, its file's `Last-Modified` does.
+
 ## The map on the page
 
 **Four states so far.** `ONE_ADDRESS_STATES` in `web/src/one-address.ts` is the one list: North
@@ -553,7 +563,8 @@ there (no user agent, no referrer, no `navigator.webdriver`) and sends nobody to
 2. **Can the map draw here?** The page names one small script, `/assets/p/<hash>.js`
    (`web/src/pages/takeover-start.ts`, 7 kB, 3 kB gzipped). It tries WebGL 2 first. Where there is
    none, as in a search engine's renderer, it asks for nothing of the map, and the page is its
-   own files, 7 kB in all; the live refresh comes after a first sign of a person there, or 8 seconds.
+   own files, 7 kB in all; what keeps its text up comes after a first sign of a person there, or 8
+   seconds: the live refresh on a school's page, and the page's own newer copy on both kinds.
    For whoever has the map's service worker (`beenHere`) the map's files are asked for first, and
    the test is made while they come.
 3. **The live map comes in the text's place.** The script holds the opener, so it asks at once for
@@ -574,8 +585,12 @@ there (no user agent, no referrer, no `navigator.webdriver`) and sends nobody to
    from a file of this directory no more than 90 minutes old, as on the page). Another school's panel
    has none of it. The front page's words (`#words`) stay out of
    the page until its panel closes.
+   Where the panel cannot say it, since the live files do not come, the page's own dated lines are not
+   lost (`web/src/app/page-day.ts`): they stand in the panel's day, each with its `Updated` time, and
+   what is posted stays in the lists, until the first file is read or they are 90 minutes old. The
+   chance is so kept alone where only the chances do not come.
 5. **Where the map cannot come** (no scripts, no WebGL 2, a file that does not load), the text stays
-   as it was served, and the live refresh keeps a school's status up. It does so too while the map
+   as it was served, and with scripts it is kept up as in 2. It is so too while the map
    takes more than 20 seconds. If a script of the map is gone because the site is a newer build now,
    the page is loaded again, once.
 
@@ -585,10 +600,6 @@ map's view is not in it: it is kept with the browser's history entry, so back, f
 find it. Closing the school goes to the front page's address. A link by id works for ever, and
 becomes the page's address in place as soon as the panel knows it. A place with no page of its own (a
 district with no school listed, one of the Bureau of Indian Education) keeps its address by id.
-   Where the panel cannot say it, since the live files do not come, the page's own dated lines are not
-   lost (`web/src/app/page-day.ts`): they stand in the panel's day, each with its `Updated` time, and
-   what is posted stays in the lists, until the first file is read or they are 90 minutes old. The
-   chance is so kept alone where only the chances do not come.
 
 The way not taken: fetching the front page's document and writing it over the page. It is less code,
 but it throws the text away, costs a trip to the server before the app starts, and a search engine's

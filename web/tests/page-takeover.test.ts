@@ -188,7 +188,7 @@ describe('the map’s takeover of a page', () => {
         answer = resolve;
       }),
     } as unknown as NonNullable<typeof window.snowlightOpen>;
-    takeOver({ front, scripts: [], live: '/pages/live.js' });
+    takeOver({ front, scripts: [], live: '/pages/live.js', renew: '/pages/renew.js' });
   }
   const GL = { getExtension: () => null };
   const scripts = (): string[] =>
@@ -259,7 +259,7 @@ describe('the map’s takeover of a page', () => {
     expect(document.querySelector('#app')).toBeNull();
     expect(document.querySelector('[data-of=front]')).toBeNull();
     expect(document.querySelector('body > main h1')).not.toBeNull();
-    expect(scripts()).toContain('/pages/live.js');
+    expect(scripts().slice(-2)).toEqual(['/pages/live.js', '/pages/renew.js']);
     await tick();
     // jsdom names no current script, so there is no build to compare: nothing is loaded again.
     expect(lost).not.toHaveBeenCalled();
@@ -276,6 +276,7 @@ describe('the map’s takeover of a page', () => {
       app: ['/assets/index-1.js', '/assets/boot-1.js'],
       rest: '/assets/p/2.js',
       live: '/pages/live.js',
+      renew: '/pages/renew.js',
     };
     startPage({ ask, ...parts });
     expect(ask).toHaveBeenCalledOnce();
@@ -286,31 +287,34 @@ describe('the map’s takeover of a page', () => {
     ).toEqual(['/assets/index-1.js', parts.rest, '/assets/boot-1.js']);
     expect(scripts()).toEqual([parts.rest]);
     document.head.querySelector('script')?.dispatchEvent(new Event('error'));
-    expect(scripts()).toEqual([parts.rest, parts.live]);
+    // A district's page has no live lines of its own (live.ts): its own newer copy says its day.
+    expect(scripts()).toEqual([parts.rest, parts.renew]);
   });
 
   it('asks for nothing at all of the map where it cannot be drawn, and keeps the status up once somebody is there', () => {
     vi.useFakeTimers();
     try {
       const ask = vi.fn();
-      const parts = { ask, app: ['/assets/index-1.js'], rest: '/assets/p/2.js' };
+      document.body.innerHTML = '<main data-live="3,1"></main>';
+      const keep = { live: '/pages/live.js', renew: '/pages/renew.js' };
+      const parts = { ask, app: ['/assets/index-1.js'], rest: '/assets/p/2.js', ...keep };
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-      startPage({ ...parts, live: '/pages/live.js' });
+      startPage(parts);
       expect(document.head.children).toHaveLength(0);
       // A first sign of a person, and once.
       window.dispatchEvent(new Event('scroll'));
       window.dispatchEvent(new Event('scroll'));
       vi.advanceTimersByTime(60_000);
-      expect(scripts()).toEqual(['/pages/live.js']);
+      expect(scripts()).toEqual([keep.live, keep.renew]);
       // With nobody stirring, after a while: a reader that only looks has gone by then.
       document.head.innerHTML = '';
-      startPage({ ...parts, live: '/pages/live.js' });
+      startPage(parts);
       vi.advanceTimersByTime(5_000);
       expect(scripts()).toEqual([]);
       vi.advanceTimersByTime(5_000);
-      expect(scripts()).toEqual(['/pages/live.js']);
+      expect(scripts()).toEqual([keep.live, keep.renew]);
       document.head.innerHTML = '';
-      startPage({ ...parts, live: null });
+      startPage({ ...parts, live: null, renew: null });
       vi.advanceTimersByTime(60_000);
       expect(scripts()).toEqual([]);
       expect(ask).not.toHaveBeenCalled();
@@ -341,6 +345,7 @@ describe('the map’s takeover of a page', () => {
       app: ['/assets/index-1.js'],
       rest: '/assets/p/2.js',
       live: null,
+      renew: null,
     });
     expect(order).toEqual(['ask', 'test']);
     expect(document.querySelector('script[src="/assets/p/2.js"]')).toBeNull();
@@ -376,11 +381,6 @@ describe('the map’s takeover of a page', () => {
     expect(kept.querySelectorAll('a')).toHaveLength(STATUS_KEYS.length + 5);
   });
 
-  it('is never the front page by name while its address is its own, though the map knows of nothing open', () => {
-    open();
-    // The address store's code is late, or lost: the map starts without it (late-url-store.ts).
-    startPageLink();
-    placeShown(false);
   it('sets apart what the page says of its own day, for a panel that cannot read the live files', () => {
     const at = '<p class=at>Updated <time datetime=2026-12-01T11:42:00Z>5:42 AM</time></p>';
     const lines = `<p>It is closed.</p><h2>Latest status</h2><ul><li>Closed Tue, Dec 1</li></ul>${at}<h2>Snow day chance</h2><ul><li>60%</li></ul>${at}<p class=for>For this school</p>`;
@@ -413,6 +413,11 @@ describe('the map’s takeover of a page', () => {
     ]);
   });
 
+  it('is never the front page by name while its address is its own, though the map knows of nothing open', () => {
+    open();
+    // The address store's code is late, or lost: the map starts without it (late-url-store.ts).
+    startPageLink();
+    placeShown(false);
     const names = (): unknown => [
       [...document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]')].map((one) => one.href),
       document.getElementById('words'),

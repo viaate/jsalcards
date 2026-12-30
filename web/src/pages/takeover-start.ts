@@ -15,6 +15,17 @@ export interface Start {
   readonly rest: string;
   /** The live refresh's address (live.ts), in a build that names a live root. */
   readonly live: string | null;
+  /** The address of what reads the page's own newer copy (renew.ts), in such a build too. */
+  readonly renew: string | null;
+}
+
+/**
+ * The scripts that keep the page's text up where the map does not come: a school's status and its
+ * chance from the live files, and all that is posted on any page from the page's own address.
+ */
+export function keepers({ live, renew }: Pick<Start, 'live' | 'renew'>): readonly string[] {
+  const school = document.querySelector('[data-live]') !== null;
+  return [school ? live : null, renew].filter((file) => file !== null);
 }
 
 /** How long a page with no map waits before it reads the live files, with nobody stirring, in ms. */
@@ -44,7 +55,7 @@ function draws(): boolean {
   }
 }
 
-export function startPage({ ask, app, rest, live }: Start): void {
+export function startPage({ ask, app, rest, ...keep }: Start): void {
   const { head } = document;
   const add = (src: string): HTMLScriptElement => {
     const script = document.createElement('script');
@@ -76,22 +87,22 @@ export function startPage({ ask, app, rest, live }: Start): void {
     askApp();
   }
   if (!draws()) {
-    // The page is what there is: its status and its chance are kept up for whoever stays with it.
-    if (live === null) return;
+    // The page is what there is: what it says of the day is kept up for whoever stays with it.
+    if (keep.renew === null) return;
     const signs = ['scroll', 'pointermove', 'touchstart', 'keydown'];
     const refresh = (): void => {
       clearTimeout(still);
       for (const sign of signs) removeEventListener(sign, refresh);
-      add(live);
+      keepers(keep).forEach(add);
     };
     const still = setTimeout(refresh, STILL_MS);
     for (const sign of signs) addEventListener(sign, refresh, { passive: true });
     return;
   }
   if (!early && first !== undefined) preload(first);
-  // Without it the text stays, and its status is kept up.
+  // Without it the text stays, and what it says of the day is kept up.
   add(rest).onerror = () => {
-    if (live !== null) add(live);
+    keepers(keep).forEach(add);
   };
   if (!early) askApp();
 }

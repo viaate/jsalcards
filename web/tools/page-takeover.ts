@@ -268,6 +268,8 @@ export interface TakeoverInputs {
   readonly read: (address: string) => string;
   /** The live refresh's address, in a build that names a live root. */
   readonly live: string | null;
+  /** The address of what reads a page's own newer copy, in such a build too. */
+  readonly renew: string | null;
 }
 
 /** A script of the pages: its address and its text. */
@@ -294,20 +296,21 @@ export async function takeoverScripts(
   inputs: TakeoverInputs,
 ): Promise<{ readonly first: PageScript; readonly rest: PageScript }> {
   const { opener, scripts, ...front } = frontParts(inputs.html);
-  const { root, live } = inputs;
+  const { root, live, renew } = inputs;
+  const keep = JSON.stringify({ live, renew }).slice(1, -1);
   const here = openerHere(opener);
   const opened = inputs.read(here.file);
   const run = (code: string): string => `()=>{${code}\n}`;
   const rest = scriptOf(
     `${await bundled(root, 'takeover-entry.ts', 'snowlightTakeover')}\n`,
-    `snowlightTakeover.takeOver({front:${JSON.stringify(front)},live:${JSON.stringify(live)},`,
+    `snowlightTakeover.takeOver({front:${JSON.stringify(front)},${keep},`,
     `scripts:[${scriptsHere(scripts).map(run).join(',')}]});`,
   );
   const first = scriptOf(
     `${await bundled(root, 'takeover-start.ts', 'snowlightStart')}\n`,
     `const snowlightOpenerHere=${openerFunction(opened, here.file)};\n`,
     `snowlightStart.startPage({ask:${run(here.line)},`,
-    `${JSON.stringify({ app: [front.app, ...startFiles(opened, here.file, inputs.read)], rest: rest.path, live }).slice(1, -1)}});`,
+    `${JSON.stringify({ app: [front.app, ...startFiles(opened, here.file, inputs.read)], rest: rest.path }).slice(1, -1)},${keep}});`,
   );
   return { first, rest };
 }

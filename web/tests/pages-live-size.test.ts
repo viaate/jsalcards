@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 import { chanceCopy } from '../src/copy-chance';
-import { liveScript } from '../tools/school-pages';
+import { liveScript, renewScript } from '../tools/school-pages';
 import { STAMP } from './fixtures/school-pages';
 
 describe('the script a school’s page loads', () => {
@@ -28,5 +28,12 @@ describe('the script a school’s page loads', () => {
     // Bytes as sent, gzipped, and whole: about 21,100 and 61,800 on Dec 28, 2026.
     expect(gzipSync(code).length).toBeLessThanOrEqual(22_000);
     expect(Buffer.byteLength(code)).toBeLessThanOrEqual(64_000);
+  }, 60_000);
+
+  it('is not carried by the one that reads a page’s newer copy, which stays tiny', async () => {
+    const { code, path: file } = await renewScript(path.resolve(import.meta.dirname, '..'));
+    expect(file).toMatch(/^\/pages\/[0-9a-f]{6}\.js$/u);
+    // Bytes as sent, gzipped: about 900 on Dec 30, 2026.
+    expect(gzipSync(code).length).toBeLessThanOrEqual(1_200);
   }, 60_000);
 });

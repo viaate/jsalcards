@@ -850,6 +850,79 @@ test.describe('the open site', () => {
     await blind.close();
   });
 
+  test('with the live files out of reach a page’s own dated lines stand in its panel, and give way to the first that answers', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const files = liveFiles(Date.now());
+    let lost = true;
+    await page.route(`${LIVE}**`, async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const json = pathname.endsWith('live/closings.json')
+        ? files.closings
+        : pathname.endsWith('predictions/latest.json')
+          ? files.predictions
+          : null;
+      if (lost || json === null) return route.abort();
+      return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json });
+    });
+    for (const [address, name] of [
+      [EAST, 'Shawnee Mission East High'],
+      [DISTRICT, 'Shawnee Mission Public Schools'],
+    ] as const) {
+      lost = true;
+      await page.goto(`${site}${address}`);
+      const panel = page.locator('aside.detail');
+      await expect(panel.locator('h2.name')).toHaveText(name, { timeout: 60_000 });
+      const own = panel.getByTestId('page-day');
+      await expect(own).toContainText(`Closed ${format.day(today)}`, { timeout: 60_000 });
+      await expect(own.locator('time')).toHaveCount(2);
+      // In the answer's place, right under the name, before what the page says for good.
+      const [day, text] = await Promise.all([
+        own.boundingBox(),
+        panel.locator('.page-text').boundingBox(),
+      ]);
+      expect(day?.y).toBeLessThan(text?.y ?? 0);
+      lost = false;
+      // Read again a few times soon after the first that got no answer (app/school.ts readAgain).
+      await expect(own).toHaveCount(0, { timeout: 40_000 });
+      await expect(panel.getByText(/^Closed/u).first()).toBeVisible();
+    }
+    await context.close();
+  });
+
+  test('without WebGL a page is read again from its own address, a district’s with its lists', async () => {
+    const own = await chromium.launch({ args: ['--disable-3d-apis'] });
+    const context = await own.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${site}${DISTRICT}`);
+    const main = page.locator('body > main');
+    const link = await main.locator('ul a').first().getAttribute('href');
+    // The site is built anew: the page as it is a while later, with other words in it.
+    await page.route(`${site}${DISTRICT}`, async (route) => {
+      const html = await (await route.fetch()).text();
+      await route.fulfill({
+        contentType: 'text/html',
+        headers: { 'last-modified': new Date(Date.now() + 240_000).toUTCString() },
+        body: html.replaceAll('Closed ', 'Dismissing early '),
+      });
+    });
+    await expect(main).toContainText('Closed ');
+    await page.mouse.wheel(0, 200);
+    await expect
+      .poll(() => page.locator('script[src^="/pages/"]').count(), { timeout: 30_000 })
+      .toBe(1);
+    await page.clock.runFor(610_000);
+    await expect(main).toContainText('Dismissing early ');
+    await expect(main).not.toContainText('Closed ');
+    await expect(main.locator('ul a').first()).toHaveAttribute('href', link ?? '');
+    await expect(page.locator('#app')).toHaveCount(0);
+    await own.close();
+  });
+
   test('from a school’s page a person goes on as from the map: search, back, forward, reload, share, close, Flights', async ({
     browser,
   }) => {
@@ -1070,6 +1143,13 @@ test.describe('the open site', () => {
       expect(new URL(page.url()).search).toMatch(/^\?(?:at|zip)=/u);
     }
     await expect.poll(() => new URL(page.url()).searchParams.get('zip')).toBe('66208');
+    // A page of the site's own opened over a school's is a part of it, and the school's page still.
+    await page.goto(`${site}${EAST}?privacy`);
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      `https://snowlightmap.com${EAST}`,
+    );
     await page.evaluate(
       ([key, school]) => {
         localStorage.setItem(key, JSON.stringify({ v: 1, school }));
@@ -1143,13 +1223,6 @@ test.describe('the open site', () => {
     });
     const page = await context.newPage();
     for (const address of [
-    // A page of the site's own opened over a school's is a part of it, and the school's page still.
-    await page.goto(`${site}${EAST}?privacy`);
-    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-      'href',
-      `https://snowlightmap.com${EAST}`,
-    );
       EAST,
       STAR,
       '/schools/ks/',

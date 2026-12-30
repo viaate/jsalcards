@@ -17,13 +17,13 @@
  * - Whoever has the map's files from a visit before gets the map's page at once, its panel on the way,
  *   as at a link by id: laying the text out first would only hold them up.
  * - Where the map cannot come (no scripts, no WebGL, a file of the map that does not load), the text
- *   stays as it is, and the live refresh (live.ts) keeps its status and its chance up.
+ *   stays as it is, and the live refresh (live.ts, renew.ts) keeps what it says of the day up.
  *
  * Nothing here asks what the visitor is, by name or otherwise.
  */
 import type { ServedPage } from '../app/page-link';
 import { pagePlace } from '../state/page-path';
-import { beenHere } from './takeover-start';
+import { beenHere, keepers } from './takeover-start';
 
 /** What the front page's HTML brings, as tools/page-takeover.ts reads it out of the built page. */
 export interface Front {
@@ -45,8 +45,9 @@ export interface Takeover {
   readonly front: Front;
   /** The front page's own small scripts, in its order: the theme kept, the mode, a lost script. */
   readonly scripts: readonly (() => void)[];
-  /** The live refresh's address, in a build that names a live root. */
+  /** The addresses of what keeps the text up without the map (takeover-start.ts), or null. */
   readonly live: string | null;
+  readonly renew: string | null;
 }
 
 /** The front page's body styles, held off the page while its text shows; the map's page, unseen. */
@@ -83,8 +84,8 @@ const POSTED = / · [^·]* \p{L}{3}, \p{L}{3} \d{1,2}(?= · |; |$).*$/su;
  * whether it is closed, the latest status, the chance), and the panel says those itself, as they are
  * now. What is posted for a school or a district in a list, and the lines under the districts near
  * by, go too: from when the page was built, they would soon say another thing than the live map.
- */
  * With `lists` those stay as they were served, for while no live file says anything (page-day.ts).
+ */
 export function lasting(main: Element, lists = false): Element[] {
   let headings = 0;
   let listed = false;
@@ -92,8 +93,8 @@ export function lasting(main: Element, lists = false): Element[] {
     const { tagName } = element;
     if (tagName === 'H2') headings++;
     if (i > 1 && headings < 3) return false;
-    if (tagName === 'UL') {
     if (lists) return true;
+    if (tagName === 'UL') {
       for (const item of element.children) {
         const said = item.lastChild;
         if (said instanceof Text) said.data = said.data.replace(POSTED, '');
@@ -106,7 +107,6 @@ export function lasting(main: Element, lists = false): Element[] {
   });
 }
 
-export function takeOver(parts: Takeover): void {
 /**
  * What the page says of its own day, in its two parts: the answer with the latest status, and the
  * chance under the next heading. Each is one the page has a time for, or null: the words that point
@@ -123,6 +123,7 @@ export function ownDay(lines: readonly Element[]): NonNullable<ServedPage['day']
   return { status: part(lines.slice(0, chance)), chance: part(lines.slice(Math.max(chance, 0))) };
 }
 
+export function takeOver(parts: Takeover): void {
   const { front } = parts;
   const place = pagePlace(location.pathname);
   const root = document.documentElement;
@@ -131,11 +132,13 @@ export function ownDay(lines: readonly Element[]): NonNullable<ServedPage['day']
 
   let refreshed = false;
   const refresh = (): void => {
-    if (refreshed || parts.live === null || document.querySelector('[data-live]') === null) return;
+    if (refreshed) return;
     refreshed = true;
-    const script = document.createElement('script');
-    script.src = parts.live;
-    head.append(script);
+    for (const file of keepers(parts)) {
+      const script = document.createElement('script');
+      script.src = file;
+      head.append(script);
+    }
   };
   // The page's text: all the page holds but its first line, the site's name, which the map has.
   const said = [...body.children];
@@ -145,19 +148,19 @@ export function ownDay(lines: readonly Element[]): NonNullable<ServedPage['day']
   const canonical = document.querySelector<HTMLLinkElement>('link[rel=canonical]');
   const named = canonical?.href ?? '';
   const text = document.createElement('div');
+  const asServed = document.createElement('div');
   const words = document.createElement('template');
   words.innerHTML = front.words;
   const served: ServedPage = {
-  const asServed = document.createElement('div');
     path: location.pathname,
     title: document.title,
     description: description?.getAttribute('content') ?? '',
     front: { title: front.title, description: front.description },
     text,
+    asServed,
     words: words.content.firstElementChild as HTMLElement,
   };
   window.snowlightPage = served;
-    asServed,
 
   for (const [name, value] of front.attributes) root.setAttribute(name, value);
   try {

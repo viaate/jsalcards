@@ -26,8 +26,8 @@
  * (VITE_SNOWLIGHT_LIVE_ROOT, and its second root), that script asks for the live refresh
  * (src/pages/live.ts) where the map does not come: a small script of its own, bundled here into
  * pages/<hash>.js with the roots and the directory's stamp, which works a school page's status and
- * chance out again from the live files. The map's scripts, its first script among them, are
- * untouched.
+ * chance out again from the live files, and beside it a smaller one that reads the page's own newer
+ * copy (src/pages/renew.ts). The map's scripts, its first script among them, are untouched.
  */
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -46,6 +46,7 @@ import { listDataFiles, stampOf } from './data-files.ts';
 import { openApiOn } from './developers-page.ts';
 import type { FrontWords } from './front-answer.ts';
 import { takeoverScripts } from './page-takeover.ts';
+import type { PageScript } from './page-takeover.ts';
 import type { PagesJob, PagesReply } from './school-pages-writer.ts';
 
 /** What decides whether the site is open, and so whether the pages are built. */
@@ -115,20 +116,18 @@ export function liveRoots(env: Readonly<Record<string, unknown>> | undefined): s
   );
 }
 
-/** The live refresh's entry (src/pages/live-entry.ts), under the web root. */
-const LIVE_ENTRY = path.join('src', 'pages', 'live-entry.ts');
-
-/** The live refresh, bundled on its own with its settings: its address and its text. */
-export async function liveScript(
+/** A script of the pages' own, bundled apart from the site's (src/pages/`entry`): its address and its text. */
+async function pageScript(
   root: string,
-  settings: { readonly roots: readonly string[]; readonly stamp: DirectoryStamp },
-): Promise<{ readonly path: string; readonly code: string }> {
+  entry: string,
+  define: Readonly<Record<string, string>>,
+): Promise<PageScript> {
   const result = await build({
     configFile: false,
     root,
     logLevel: 'silent',
     publicDir: false,
-    define: { __PAGES_LIVE__: JSON.stringify(settings) },
+    define: { ...define },
     build: {
       write: false,
       emptyOutDir: false,
@@ -136,9 +135,13 @@ export async function liveScript(
       sourcemap: false,
       target: 'es2022',
       // The page's modules are pure: what the script does not use is left out whole, which
-      // takes it from 28 kB gzipped to about half (the e2e runs the script built so).
+      // takes the live refresh from 28 kB gzipped to about half (the e2e runs the script built so).
       rollupOptions: { treeshake: { moduleSideEffects: false } },
-      lib: { entry: path.join(root, LIVE_ENTRY), formats: ['iife'], name: 'snowlightPage' },
+      lib: {
+        entry: path.join(root, 'src', 'pages', entry),
+        formats: ['iife'],
+        name: 'snowlightPage',
+      },
     },
   });
   const outputs = (Array.isArray(result) ? result : [result]) as { output?: unknown[] }[];
@@ -152,7 +155,20 @@ export async function liveScript(
       }
     }
   }
-  throw new Error('school pages: bundling src/pages/live-entry.ts gave no script');
+  throw new Error(`school pages: bundling src/pages/${entry} gave no script`);
+}
+
+/** The live refresh (src/pages/live.ts) with its settings. */
+export function liveScript(
+  root: string,
+  settings: { readonly roots: readonly string[]; readonly stamp: DirectoryStamp },
+): Promise<PageScript> {
+  return pageScript(root, 'live-entry.ts', { __PAGES_LIVE__: JSON.stringify(settings) });
+}
+
+/** What reads a page's own newer copy (src/pages/renew.ts). */
+export function renewScript(root: string): Promise<PageScript> {
+  return pageScript(root, 'renew-entry.ts', {});
 }
 
 /**
@@ -275,7 +291,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
         const stamp = stampOf(
           JSON.parse(readFileSync(path.join(dataDir, staged.meta), 'utf8')) as unknown,
         );
-        const put = (script: { readonly path: string; readonly code: string }): string => {
+        const put = (script: PageScript): string => {
           const target = path.join(outDir, script.path.slice(1));
           mkdirSync(path.dirname(target), { recursive: true });
           writeFileSync(target, script.code);
@@ -295,6 +311,7 @@ export function schoolPages(options: SchoolPagesOptions): Plugin {
             html: readFileSync(page, 'utf8'),
             read: (address) => readFileSync(path.join(outDir, address.slice(1)), 'utf8'),
             live,
+            renew: live === null ? null : put(await renewScript(options.root)),
           });
           put(rest);
           map = put(first);
