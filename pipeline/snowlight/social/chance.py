@@ -423,13 +423,16 @@ def _dict(value: object) -> Mapping[str, object]:
 
 
 def weather_of(entry: Mapping[str, object]) -> Weather | Literal["cold"] | None:
-    """The winter weather a district's own day in the predictions file names. ``mix``: an ice
-    storm warning, :data:`ICE_COUNTS` of ice or more in its forecast, or a winter alert whose
-    forecast holds little snow. ``snow``: :data:`SNOW_COUNTS` of snow or more; with no forecast
-    read, a snow alert, a snow line that adds to the chance, or an outlook of snow. ``cold``:
-    cold alone. ``None``: no winter weather."""
+    """The winter weather a district's own day in the predictions file names. ``cold`` first of all
+    on a day that starts at its very cold morning, whatever snow or alert is beside it: the cold
+    gives that chance. ``mix``: an ice storm warning, :data:`ICE_COUNTS` of ice or more in its
+    forecast, or a winter alert whose forecast holds little snow. ``snow``: :data:`SNOW_COUNTS`
+    of snow or more; with no forecast read, a snow alert, a snow line that adds to the chance, or
+    an outlook of snow. ``cold``: cold alone. ``None``: no winter weather."""
     why = _dict(entry.get("why"))
     base = _dict(why.get("base"))
+    if base.get("kind") == "cold_morning":
+        return "cold"
     alert, counted = _text(base.get("alert")), _text(base.get("weather"))
     given = why.get("reasons")
     lines = {

@@ -342,6 +342,35 @@ def test_quiet_hours_span_midnight_or_not() -> None:
     assert [day.quiet_at(time(h)) for h in (8, 9, 14, 15)] == [False, True, True, False]
 
 
+def test_a_very_cold_morning_with_no_advisory_out_is_judged_without_the_cold() -> None:
+    """Phones ring for the cold alone only with a cold weather advisory or a cold warning out."""
+
+    def cold(percent: int, without: int | None) -> dict[str, Outlook]:
+        days = {} if without is None else {TOMORROW: without}
+        return {LINCOLN.id: Outlook(zone=NY, percent={TOMORROW: percent}, without_cold=days)}
+
+    who = account(Settings(threshold=30, night_before=True, night_time=time(17, 0)))
+
+    def due(
+        outlooks: dict[str, Outlook], sent: dict[SentKey, str] | None = None
+    ) -> list[tuple[str, str]]:
+        found = chance_pushes([who], outlooks, frozenset(), sent or {}, EVENING)
+        return [(push.kind, push.value) for push in found]
+
+    # The cold's 11%, or its 40%, with no advisory out: no evening check and no high chance.
+    assert due(cold(11, 1)) == due(cold(40, 9)) == []
+    # With an advisory out the chance itself counts.
+    assert due(cold(56, None)) == [("night", "56")]
+    # Snow of its own over the line rings, and says what the page says.
+    assert due(cold(40, 35)) == [("night", "40")]
+    # A rise is one only where the day without the cold rose too.
+    told: dict[SentKey, str] = {
+        SentKey(who.user_id, LINCOLN.id, kind, TOMORROW): "30" for kind in ("chance", "night")
+    }
+    assert due(cold(56, 35), told) == []
+    assert due(cold(56, None), told) == [("chance_rise", "56")]
+
+
 @pytest.mark.parametrize(
     ("said", "chances"),
     [

@@ -704,7 +704,9 @@ posts nothing: use it as a dry run.
   (`chance.JUST_CHANGED`), so a chance that has stood since noon is told.
 - The alert is not already over for a quarter of the schools.
 - Only for winter weather: "a snow day" when most of the schools' own data says snow, "no school"
-  for ice or a mix. Cold alone never makes a post.
+  for ice or a mix. Cold alone never makes a post, and a day that starts at its very cold morning
+  (docs/predict.md, "A very cold morning with no warning") is cold alone, whatever snow or snow alert
+  is beside it: the cold gives that number.
 - Schools that already announced a closing, a delay or remote learning are left out of the number
   and never named. At 10% of the area's schools, or 25 of them, there is no chance post: the
   closings post tells it in the evening, and no district inside that area is told either.

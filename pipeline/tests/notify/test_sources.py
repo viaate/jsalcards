@@ -4,12 +4,15 @@ are the schemas' SYNTHETIC examples."""
 
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from snowlight.notify.rules import Shown
 from snowlight.notify.sources import fresh, open_days, outlooks, status_days, statuses
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import ClosingsFile, OpensFile
-from snowlight.schemas.predictions import PredictionsFile
+from snowlight.schemas.predictions import ColdMorningBase, Forecast, PredictionsFile, Why
 from snowlight.schemas.vocab import Status
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "schemas" / "examples"
@@ -57,6 +60,45 @@ def test_chances_from_the_district_or_the_private_schools_own() -> None:
     assert found["A0000006"].percent == {jan12: None, jan13: 20}
     assert found["A0000006"].zone == "America/Chicago"
     assert "nobody" not in outlooks(predictions(), IDS, DISTRICT_OF, {"nobody"})
+
+
+@pytest.mark.parametrize(
+    ("said", "without"),
+    [
+        ({}, 1),  # nothing out: as if it were not cold, and the file names no other reason
+        ({"without": 24}, 24),  # its snow on its own
+        ({"without": 24, "weather": "advisory"}, 24),
+        ({"out": "over"}, 1),  # the advisory is over: it rings nobody
+        ({"out": "over", "without": 7}, 7),
+        ({"out": "advisory"}, None),
+        ({"out": "new"}, None),
+        ({"weather": "advisory"}, None),  # a snow alert and a cold weather advisory out
+        ({"alert": "winter_storm_warning"}, None),
+    ],
+)
+def test_a_very_cold_morning_with_no_advisory_out_says_what_it_would_be_without(
+    said: dict[str, Any], without: int | None
+) -> None:
+    base = ColdMorningBase(kind="cold_morning", points=62, feels=-14, often=1, **said)
+    file = predictions()
+    day = file.districts[0].days[0]
+    assert isinstance(day, Forecast)
+    cold = day.model_copy(update={"why": Why(base=base, reasons=())})
+    first = file.districts[0].model_copy(update={"days": (cold, file.districts[0].days[1])})
+    named = file.schools[0].days[0]
+    changed = file.model_copy(
+        update={
+            "districts": (first, *file.districts[1:]),
+            "outlooks": tuple(cold if k == named else o for k, o in enumerate(file.outlooks)),
+        }
+    )
+    found = outlooks(changed, IDS, DISTRICT_OF, ALL)
+    jan12 = date(2027, 1, 12)
+    for school in ("000000000001", "A0000005"):
+        assert found[school].percent[jan12] == 62, "the page's own number"
+        assert found[school].judged(jan12) == (62 if without is None else without)
+        assert (jan12 in found[school].without_cold) is (without is not None)
+    assert outlooks(file, IDS, DISTRICT_OF, ALL)["000000000001"].without_cold == {}
 
 
 def test_a_school_the_file_left_out_gets_no_chance() -> None:

@@ -174,6 +174,14 @@ class Outlook:
     zone: str
     percent: Mapping[date, int | None] = field(default_factory=dict)
     """Each forecast day's chance of no school in whole percent (``None``: not a school day)."""
+    without_cold: Mapping[date, int] = field(default_factory=dict)
+    """What a day would be without the cold, for the days no push goes out for by the cold: a very
+    cold morning with no cold weather advisory and no cold warning out. Whether such a day gets a
+    push is judged by this; what the push then says is the chance itself, as the page has it."""
+
+    def judged(self, day: date) -> int | None:
+        """The chance ``day``'s pushes are judged by."""
+        return self.without_cold.get(day, self.percent.get(day))
 
 
 def _local(now: datetime, zone: str) -> datetime:
@@ -318,19 +326,20 @@ def chance_pushes(
                 continue
             local = _local(now, outlook.zone)
             tomorrow = local.date() + timedelta(days=1)
-            percent = outlook.percent.get(tomorrow)
+            percent, judged = outlook.percent.get(tomorrow), outlook.judged(tomorrow)
             told, _ = parse_status(
                 sent.get(SentKey(account.user_id, school.id, "status", tomorrow))
             )
             if (
                 percent is None
+                or judged is None
                 or (school.id, tomorrow) in with_status
                 or told not in {None, LIFTED}
                 or settings.quiet_at(local.time())
             ):
                 continue
             pushes.extend(
-                _chance_for(account, school, outlook.zone, tomorrow, percent, local, sent)
+                _chance_for(account, school, outlook.zone, tomorrow, (percent, judged), local, sent)
             )
     return pushes
 
@@ -340,11 +349,14 @@ def _chance_for(  # noqa: PLR0913, PLR0917 - one school's tomorrow
     school: School,
     zone: str,
     tomorrow: date,
-    percent: int,
+    chances: tuple[int, int],
     local: datetime,
     sent: Sent,
 ) -> list[Push]:
+    """``chances``: what the page has, which the push says, and what it is judged by
+    (:meth:`Outlook.judged`)."""
     settings = account.settings
+    percent, judged = chances
 
     def key(kind: Kind) -> SentKey:
         return SentKey(account.user_id, school.id, kind, tomorrow)
@@ -353,12 +365,12 @@ def _chance_for(  # noqa: PLR0913, PLR0917 - one school's tomorrow
     if settings.chance:
         first = sent.get(key("chance"))
         if first is None:
-            if percent >= settings.threshold:
+            if judged >= settings.threshold:
                 chance = ("chance", str(percent))
-        elif sent.get(key("chance_rise")) is None and percent >= _int(first) + RISE_POINTS:
+        elif sent.get(key("chance_rise")) is None and judged >= _int(first) + RISE_POINTS:
             chance = ("chance_rise", str(percent))
     night = False
-    if settings.night_before and percent >= NIGHT_FLOOR and sent.get(key("night")) is None:
+    if settings.night_before and judged >= NIGHT_FLOOR and sent.get(key("night")) is None:
         start = datetime.combine(local.date(), settings.night_time, local.tzinfo)
         night = start <= local < start + NIGHT_WINDOW
     base = _base(school, tomorrow, zone)

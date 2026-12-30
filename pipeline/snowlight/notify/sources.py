@@ -18,11 +18,13 @@ from zoneinfo import ZoneInfo
 from snowlight.notify.rules import Outlook, Shown
 from snowlight.schemas.directory import DirectoryStamp
 from snowlight.schemas.live import ClosingsFile, OpensFile
-from snowlight.schemas.predictions import Forecast, PredictionsFile
+from snowlight.schemas.predictions import ColdMorningBase, Forecast, PredictionsFile
 
 FRESH: Final = timedelta(minutes=20)
 """How old a closings file may be (``LIVE_FRESH_MS`` in the web)."""
 AHEAD: Final = timedelta(seconds=60)
+FLOOR_PERCENT: Final = 1
+"""What a day with no reason of its own reads: the least a chance is."""
 
 
 def fresh(generated_at: datetime, now: datetime) -> bool:
@@ -70,6 +72,30 @@ def _percent(day: object) -> int | None:
     return None
 
 
+def without_cold(day: object) -> int | None:
+    """What a day's chance would be without the cold, where it starts at a very cold morning with
+    no cold weather advisory out now: 1% where the file names no other (:data:`FLOOR_PERCENT`).
+    ``None`` on any other day, and with an advisory out: the phones then go by the chance itself."""
+    if not isinstance(day, Forecast) or not isinstance(day.why.base, ColdMorningBase):
+        return None
+    base = day.why.base
+    if base.without is not None:
+        return base.without
+    named = base.alert is not None or base.weather is not None
+    return None if named or base.out in {"new", "advisory"} else FLOOR_PERCENT
+
+
+def _outlook(zone: str, days: Sequence[date], items: Sequence[object]) -> Outlook:
+    pairs = list(zip(days, items, strict=True))
+    return Outlook(
+        zone=zone,
+        percent={day: _percent(item) for day, item in pairs},
+        without_cold={
+            day: found for day, item in pairs if (found := without_cold(item)) is not None
+        },
+    )
+
+
 def outlooks(
     file: PredictionsFile,
     ids: Sequence[str],
@@ -92,19 +118,14 @@ def outlooks(
             entry = districts.get(district)
             if entry is None:
                 continue
-            days = {
-                day: _percent(forecast) for day, forecast in zip(file.days, entry.days, strict=True)
-            }
-            found[school] = Outlook(zone=entry.time_zone, percent=days)
+            found[school] = _outlook(entry.time_zone, file.days, entry.days)
             continue
         own = private.get(position)
         if own is None:
             continue
-        days = {
-            day: _percent(file.outlooks[outlook])
-            for day, outlook in zip(file.days, own.days, strict=True)
-        }
-        found[school] = Outlook(zone=file.zones[own.zone], percent=days)
+        found[school] = _outlook(
+            file.zones[own.zone], file.days, [file.outlooks[item] for item in own.days]
+        )
     return found
 
 

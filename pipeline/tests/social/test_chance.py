@@ -83,6 +83,16 @@ def entry(  # noqa: PLR0913 - what a day's entry can say
     return out
 
 
+def cold_morning(
+    percent: int, *, snow: float, ice: float | None = None, alert: str | None = None
+) -> Entry:
+    """A district's day that starts at its very cold morning, with no cold warning out."""
+    given = entry(percent, snow=snow, ice=ice, codes=() if alert is None else (0,))
+    base = {"kind": "cold_morning", "points": percent, "feels": -14, "often": 1}
+    given["why"]["base"] = base if alert is None else base | {"alert": alert}
+    return given
+
+
 def told(  # noqa: PLR0913 - the files, the places and the time of one find
     world: World,
     entries: Mapping[int, Entry | int],
@@ -277,6 +287,10 @@ def test_an_area_whose_alert_is_over_for_a_quarter_is_no_story() -> None:
         (entry(60, snow=4.0, ice=0.09), "snow"),
         (entry(60, snow=0.0, alert="extreme_cold_warning", codes=(2,)), "cold"),
         (entry(60, snow=0.2, alert=None, weather="cold", codes=(2,)), "cold"),
+        # A very cold morning gives the chance, not the inch of snow or the alert beside it.
+        (cold_morning(56, snow=1.0), "cold"),
+        (cold_morning(56, snow=6.0, alert="winter_storm_warning"), "cold"),
+        (cold_morning(56, snow=0.0, ice=0.2), "cold"),
         (entry(60, snow=0.0, alert=None, codes=(3,)), None),  # a flood
         (entry(60, snow=0.0, alert=None, codes=()), None),
         ({"state": "forecast", "p_no_school": 0.6, "why": None}, None),
@@ -316,6 +330,8 @@ def test_a_snow_day_only_when_most_schools_have_snow_and_cold_alone_is_no_story(
     assert only(told(s.world, world(ice, 5))).outcome == "no school"
     assert only(told(s.world, world(ice, 10))).outcome == "no school"
     assert only(told(s.world, world(cold, 4))).outcome == "a snow day"
+    # A very cold morning with no cold warning out is cold alone too, an inch of snow beside it.
+    assert told(s.world, world(cold_morning(60, snow=1.0), 10)) == ()
     # Half of it or more on cold alone: no area, and only a district with snow of its own.
     [found] = told(s.world, world(cold, 5))
     assert (found.story.kind, found.story.code) == ("d", "5")

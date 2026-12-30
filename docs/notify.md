@@ -29,6 +29,15 @@ only in the three hours after its time. A school-day that already shows a
 status gets no chance notification, nor does one whose status the account was
 told, also once its row is off the map, until **Open today** lifts it.
 
+**A very cold morning.** The cold alone rings no phone before the weather
+service says something: with no cold weather advisory and no extreme cold warning
+out for the school's area, the chance and evening rules go by what the day would
+be without the cold (`why.base.without` in the predictions file, 1% where it has
+none; docs/predict.md, "A very cold morning with no warning"). So an 11% morning
+for the cold alone rings nobody, a storm's own chance over the line still does,
+and the text always says the number the page has. Once an advisory or a warning
+is out, the chance itself counts. An advisory that is over counts as none.
+
 A status is lifted only where the school has said it is open that day (an open
 statement in `opens.json`, or the admin's **Open**): the person hears "Open
 today". A status that only leaves the map is never said to be lifted, because
