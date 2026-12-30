@@ -129,9 +129,11 @@ export function frontParts(html: string): FrontParts {
   return { ...parts, head: kept.join(''), body: bodyText.trim(), words };
 }
 
-/** What takes the plain words out where scripts run, sets the rest apart, and reads #find=. */
-const WORDS =
-  /<section id="?words"?>([\s\S]*?)<div class="?plain-words"?[\s\S]*?<\/section>\s*<script>([\s\S]*?)<\/script>/u;
+/** The words, and what takes the plain ones out where scripts run, sets the rest apart, and reads #find=. */
+const WORDS = /<section id="?words"?>([\s\S]*?)<\/section>\s*<script>([\s\S]*?)<\/script>/u;
+/** The words for a reader with no script, one plain block wherever it stands among the others. */
+const PLAIN_WORDS = /<div class="?plain-words"?[^>]*>(?:(?!<div\b)[\s\S])*?<\/div>\s*/u;
+const PLAIN_WORDS_OUT = /querySelector\((["'`])div\1\)\.remove\(\)/u;
 
 /**
  * The front page's words, taken out of its body with the script beside them, which has done its part
@@ -140,9 +142,10 @@ const WORDS =
 function wordsOf(body: string): { readonly words: string; readonly rest: string } {
   const found = WORDS.exec(body);
   const [whole = '', inside = '', script = ''] = found ?? [];
-  if (!inside.includes(ANSWER_MARK) || !script.includes('.lastElementChild.remove()'))
+  const rest = inside.replace(PLAIN_WORDS, '');
+  if (!rest.includes(ANSWER_MARK) || /<div\b/u.test(rest) || !PLAIN_WORDS_OUT.test(script))
     throw new Error('page takeover: index.html’s words are not the ones this knows');
-  const said = inside.replace(ANSWER_MARK, '<p data-at></p>').trim();
+  const said = rest.replace(ANSWER_MARK, '<p data-at></p>').trim();
   return {
     words: `<section id="words" class="sr-only">${said}</section>`,
     rest: body.replace(whole, () => ''),

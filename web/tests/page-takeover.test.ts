@@ -3,6 +3,8 @@
  * built front page, and what the takeover does with it (src/pages/takeover.ts), here in jsdom with a
  * made-up page; e2e/school-pages.spec.ts opens the built pages in a browser.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,8 +42,8 @@ const FRONT = [
   '<script type="module" crossorigin src="/assets/index-1.js"></script>',
   '<link rel="stylesheet" crossorigin href="/assets/index-1.css">',
   '</head>\n<body>\n<div id="app"><main data-static-shell></main></div>',
-  `<section id="words"><h2>In words</h2>${ANSWER_MARK}<p>What it is.</p><div class="plain-words" data-nosnippet><p>By name</p></div></section>`,
-  '<script>words.lastElementChild.remove()</script>',
+  `<section id="words"><h2>In words</h2>${ANSWER_MARK}<div class="plain-words" data-nosnippet><p>By name</p></div><p>What it is.</p></section>`,
+  "<script>words.querySelector('div').remove()</script>",
   '</body>\n</html>\n',
 ].join('\n');
 
@@ -77,6 +79,22 @@ describe('the front page, taken apart', () => {
       'width=device-width, viewport-fit=cover',
     ]);
     expect(words).toContain('<p data-at></p>');
+    expect(words).not.toContain('By name');
+  });
+
+  it('knows the words index.html has today, and leaves the ones for a reader with no script out', () => {
+    const today = /<section id="words">[\s\S]*?<\/script>/u.exec(
+      readFileSync(path.join(import.meta.dirname, '..', 'index.html'), 'utf8'),
+    )?.[0];
+    const { words, body } = frontParts(
+      FRONT.replace(/<section id="words">[\s\S]*?<\/script>/u, () => today ?? 'no words'),
+    );
+    expect(today).toContain('%copy.links.ask%');
+    expect(words).not.toContain('%copy.links.ask%');
+    expect(words).not.toContain('plain-words');
+    for (const kept of ['answerHeading', 'what', 'chancePage', 'find'])
+      expect(words).toContain(`%copy.links.${kept}%`);
+    expect(body).not.toContain('%copy.links.');
   });
 
   it('stops the build at a piece it does not know, in place of leaving it out', () => {
@@ -89,6 +107,7 @@ describe('the front page, taken apart', () => {
       /body/u,
     );
     expect(() => frontParts(FRONT.replace(ANSWER_MARK, ''))).toThrow(/words/u);
+    expect(() => frontParts(FRONT.replace('.remove()', '.hidden=true'))).toThrow(/words/u);
     expect(() => frontParts('<p>Hello</p>')).toThrow(/not the page/u);
   });
 
