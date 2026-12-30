@@ -65,9 +65,17 @@ function canonicalPath(): string | null {
   if (legal !== null) return `/?${legal}`;
   const panel = panels.at(-1);
   if (panel !== undefined) return panel.path;
-  if (!placed) return '/';
-  const served = window.snowlightPage;
-  return served?.path === location.pathname ? served.path : null;
+  if (atServed()) return location.pathname;
+  return placed ? null : '/';
+}
+
+/**
+ * Whether the address is still that of the school's or district's page served here. It is then that
+ * page, whatever is open: the address store's code may be late, or never come, and until it is in
+ * the map knows of nothing open (state/late-url-store.ts).
+ */
+function atServed(): boolean {
+  return window.snowlightPage?.path === location.pathname;
 }
 
 /** Whether the page stays the text it was served as, whatever of the map still runs. */
@@ -112,7 +120,7 @@ export function frontWords(): HTMLElement | null {
 
 /** Puts the words where they belong now: before the page's own links, or out of a place's own page. */
 export function putWords(words: HTMLElement): void {
-  if ((placed || stays()) && window.snowlightPage?.words === words) {
+  if ((placed || atServed() || stays()) && window.snowlightPage?.words === words) {
     words.remove();
     return;
   }
