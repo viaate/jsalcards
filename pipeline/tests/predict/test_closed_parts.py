@@ -25,6 +25,8 @@ ROWS: Final = {
     "The check of the levels of Dec 22": "on",
     "Where an extreme cold warning day starts": "on",
     "Each district's own part": "shadow",
+    "Each district's own history": "off",
+    "A state's own level, for the first alert day of a storm": "off",
     "The older learner": "on",
     "Wind alerts": "off",
     "Closings with no alert": "on",
@@ -93,6 +95,13 @@ def test_the_row_on_the_cold_start_says_what_the_config_serves() -> None:
     cold = PredictConfig.load().cold_start
     assert cold is not None
     assert ROWS["Where an extreme cold warning day starts"] == cold.serve
+
+
+def test_the_rows_on_the_districts_history_say_what_the_config_serves() -> None:
+    own = PredictConfig.load().own_part
+    assert ROWS["Each district's own history"] == ("on" if own.on else "off")
+    level = "A state's own level, for the first alert day of a storm"
+    assert ROWS[level] == ("on" if own.state_level else "off")
 
 
 def test_the_closed_parts_are_off() -> None:

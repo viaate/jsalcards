@@ -1049,6 +1049,8 @@ def story_drill(  # noqa: PLR0913 - the config, the model, the folders and the t
         model=lambda: committed,
         state=State(),
         anchor=anchor,
+        own=cli.own_parts(config, host, Mode.ON),
+        levels=cli.own_levels(config),
         now=clock.now,
         history=history,
         forecast=adjust_reader(config, story_script(world)),
@@ -1946,6 +1948,8 @@ def size_pass(  # noqa: PLR0913, PLR0917 - one world's pass and its parts
         model=lambda: committed,
         state=State(),
         anchor=anchor,
+        own=cli.own_parts(config, host, Mode.ON),
+        levels=cli.own_levels(config),
         now=clock.now,
         history=history,
         forecast=adjust_reader(config, size_script(storm, mix or "typical")),
@@ -2569,7 +2573,7 @@ class EsWorst:
     def lines(self, rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
         found: list[dict[str, object]] = []
         for row in rows:
-            p = row.get("pr")
+            p = row.get("prb", row.get("pr"))
             if row.get("s") != 1 or row.get("c") not in {"advisory", "warning"}:
                 continue
             if row.get("sa") or not isinstance(p, float):

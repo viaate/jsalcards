@@ -489,9 +489,8 @@ function blockSection(
 }
 
 /**
- * The past winters (history.ts), each part under its title as the school panel shows it: the
- * habit box's key, then its lead in strong type before its first sentence. Nothing where there
- * are none.
+ * The past winters (history.ts), each part under its title: the counts of a complete record, then
+ * its lead in strong type before its first sentence. Nothing where there are none.
  */
 function pastSection(past: readonly PastPart[] | null): string {
   if (past === null || past.length === 0) return '';

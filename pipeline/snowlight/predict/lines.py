@@ -1006,7 +1006,7 @@ def live_rows(
     is not its served class (the bus switch's rule)."""
     frozen_at: dict[str, tuple[str, float]] = {}
     for row in frozen_rows:
-        p, klass = row.get("pr"), row.get("c")
+        p, klass = row.get("prb", row.get("pr")), row.get("c")  # without its own part
         if row.get("s") != 1 or row.get("sa") or klass not in CLASSES:
             continue
         if not isinstance(p, float) or not 0.0 < p < 1.0:
@@ -1547,7 +1547,7 @@ class Shadow:
             return []
         picked: list[tuple[str, float]] = []
         for row in rows:
-            p = row.get("pr")
+            p = row.get("prb", row.get("pr"))  # without the district's own part
             if row.get("s") != 1 or row.get("c") not in CLASSES or row.get("sa"):
                 continue
             if not isinstance(p, float) or not 0.0 < p < 1.0:

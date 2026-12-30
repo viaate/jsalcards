@@ -112,6 +112,7 @@ from snowlight.predict.live_labels import (
     snapshot_classes,
 )
 from snowlight.predict.outlook import OutlookMode, chance
+from snowlight.predict.own_part import Parts
 from snowlight.predict.serve import (
     DeployedDirectory,
     ServeError,
@@ -120,6 +121,7 @@ from snowlight.predict.serve import (
     with_earlier,
 )
 from snowlight.predict.situations import Situation, WeatherClass, Window
+from snowlight.predict.state_levels import StateCounts
 
 LEARN_PATH: Final = "predictions/learn.json"
 READING_PATH: Final = "predictions/learn-reading.json"
@@ -1129,19 +1131,26 @@ def serving_model(  # noqa: PLR0913 - the model's inputs, as build_model's
     anchor: Anchor | None = None,
     full: Mapping[str, Mapping[str, FullRow]] | None = None,
     earlier: Anchor | None = None,
+    own: Parts | None = None,
+    levels: Mapping[str, StateCounts] | None = None,
 ) -> tuple[ServeModel, str | None]:
     """The serving model with the learned file, or the committed model alone when that one
     does not build (and why): a learned file never darkens a pass the committed model can
     serve. ``anchor``: the storm classes' levels (:mod:`snowlight.predict.anchor`), either way;
     ``full``: the complete records the standing file shows (``build_model``'s); ``earlier``: the
     levels before Dec 22, 2026, from which the model's own second model is built the same way
-    (:func:`snowlight.predict.serve.with_earlier`; ``None``: no second model)."""
+    (:func:`snowlight.predict.serve.with_earlier`; ``None``: no second model); ``own``: the
+    districts' own parts (:mod:`snowlight.predict.own_part`), which only the pass that serves
+    gives: no refit, no score and no second model holds them; ``levels``: the records of the states
+    whose own level is switched on (:mod:`snowlight.predict.state_levels`), served model only: the
+    A that C reads keeps the levels it was fitted on."""
 
     def built_with(taught: Learned | None) -> ServeModel:
         named = () if taught is None else (taught,)
         built = build_model(
-            directory, artifact, config, zone_fallback, *named, anchor=anchor, full=full
-        )
+            directory, artifact, config, zone_fallback, *named, anchor=anchor, full=full, own=own,
+            levels=levels,
+        )  # fmt: skip
         with_earlier(built, earlier, config, zone_fallback, taught)
         return built
 

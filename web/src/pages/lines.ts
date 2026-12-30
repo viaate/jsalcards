@@ -244,7 +244,7 @@ export function reasonOf(
       movedHidden: true,
     });
     const headline = (view?.bare ?? view)?.why?.headline ?? null;
-    const named = base?.kind === 'class' ? (base.alert ?? base.weather ?? null) : null;
+    const named = base === undefined ? null : (base.alert ?? base.weather ?? null);
     // The day's alert out, or over: the same line but for that.
     const below =
       view !== null &&

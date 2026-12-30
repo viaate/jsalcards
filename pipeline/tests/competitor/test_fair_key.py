@@ -79,10 +79,12 @@ def test_the_key_agrees_on_five_closing_storms_that_all_show_c_better() -> None:
 def test_the_key_reads_the_days_since_a_changed_through_the_checked_day_of_one_winter() -> None:
     # Five storms from before A changed show an A no longer served.
     old = storms(5, date(2026, 11, 16))
-    assert all(d["day"] <= fair.A_CHANGED.isoformat() for d in old)
+    changed = fair.a_changed()  # later than A_CHANGED while the districts' own history is served
+    assert changed >= fair.A_CHANGED
+    assert all(d["day"] <= changed.isoformat() for d in old)
     assert fair.fair_key([*old, *storms(4)], FAR)["storms"] == 4
-    assert fair.fair_key([made(fair.A_CHANGED)], FAR)["storms"] == 0
-    assert fair.fair_key([made(fair.A_CHANGED + timedelta(days=1))], FAR)["storms"] == 1
+    assert fair.fair_key([made(changed)], FAR)["storms"] == 0
+    assert fair.fair_key([made(changed + timedelta(days=1))], FAR)["storms"] == 1
     # The fifth storm counts once the rule has checked its day.
     five = storms(5)
     fifth = date.fromisoformat(five[4]["day"])
