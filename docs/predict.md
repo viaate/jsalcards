@@ -3192,6 +3192,27 @@ A number of the block is a ruling. Down may be done by hand under this winter's 
 every state, or `by_hand` for one (`{il: 0.5}` keeps half of its number's way). Up only by a new plan.
 Nothing learns them.
 
+### Is a cold weather advisory out?
+
+`pipeline/snowlight/predict/cold_advisories.py` answers it for each district's day, by the rule an alert
+has for its class: in effect between 6 PM the evening before and 9 AM, local time, over at least half the
+district's schools. The wind chill advisory, its name before October 2024, counts the same. An advisory
+makes no class and starts no extra pass, so it waits for the next :07 or :37.
+
+An advisory that runs to 8 AM leaves the feed at 8, while the morning it was out for goes on. So the
+pass keeps each one by zone for 30 hours, in its private state (`cold_advisories`, only with the switch
+on). What left the feed counts on only where it was really out for the morning:
+
+- it reached the end it stated, or its office said that it was about to run out;
+- or it was under way when it was last seen, from 5 AM of the day itself: schools had decided by it. It
+  then counts for that day alone.
+
+Any other one that is gone before its stated end was taken back and counts for nothing, whether or not
+anybody saw the cancel (the feed never holds one), and so does a zone that an update leaves out. One last
+seen more than 90 minutes before its end (our own reading had a gap) counts as none, as one that cannot
+be read does. An update of an advisory under way gives its own time as the start, so the first start is
+kept.
+
 ### How often a place gets such cold
 
 `data/predict/cold-mornings.json.gz` (89 KB, weather counts alone, no outcome) holds for 18,011 districts

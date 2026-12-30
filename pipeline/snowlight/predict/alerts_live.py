@@ -178,12 +178,15 @@ def withdrawn(
     return found
 
 
-def running_out(alerts: Iterable[NwsAlert]) -> list[tuple[str, frozenset[str], datetime]]:
-    """The (event key, zones, end) of the class-making events whose newest message says they are
+def running_out(
+    alerts: Iterable[NwsAlert], codes: Mapping[str, object] = CLASS_BY_CODE
+) -> list[tuple[str, frozenset[str], datetime]]:
+    """The (event key, zones, end) of the events of ``codes`` whose newest message says they are
     about to run out (``EXP``). The NWS sends most of these up to half an hour before the end, in
     the place of the message the feed held, so :func:`live_events` no longer reads the event while
     it is still in force. Only the words read this (``why.alert_over``,
-    :func:`snowlight.predict.serve.standing_at`): no class, memory or digest does."""
+    :func:`snowlight.predict.serve.standing_at`), and the memory of the cold weather advisories
+    (:mod:`snowlight.predict.cold_advisories`): no class, alert memory or digest does."""
     found: list[tuple[str, frozenset[str], datetime]] = []
     for alert in alerts:
         if alert.status != "Actual" or alert.message_type not in {"Alert", "Update"}:
@@ -191,7 +194,7 @@ def running_out(alerts: Iterable[NwsAlert]) -> list[tuple[str, frozenset[str], d
         for vtec in alert.vtec:
             code = f"{vtec.phenomena}.{vtec.significance}"
             end = alert.ends or vtec.end
-            if vtec.action == "EXP" and code in CLASS_BY_CODE and end is not None and alert.ugc:
+            if vtec.action == "EXP" and code in codes and end is not None and alert.ugc:
                 found.append((f"{vtec.office}.{code}.{vtec.etn:04d}", frozenset(alert.ugc), end))
     return found
 
