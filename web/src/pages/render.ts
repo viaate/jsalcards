@@ -23,7 +23,16 @@ import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
 import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { ABOUT_PATH, ASK, INDEX_PATH, namesPath, SITE, SNOW_DAY_PATH } from './slug.ts';
+import {
+  ABOUT_PATH,
+  ASK,
+  ASK_EXAMPLE,
+  askAddress,
+  INDEX_PATH,
+  namesPath,
+  SITE,
+  SNOW_DAY_PATH,
+} from './slug.ts';
 import { tight } from './tight.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
@@ -134,6 +143,8 @@ export interface StateEntry {
   /** Its public schools outside a district, listed on the state's page. */
   readonly others: readonly SchoolEntry[];
   readonly schools: number;
+  /** One of its schools, as somebody asks for it by name (askExampleIn in build.ts). */
+  readonly example: string;
   /** What is posted for its districts and its schools outside one; null where no page may say. */
   readonly posted: StatePosts | null;
   /** The same for its private schools alone, for their own page. */
@@ -1015,10 +1026,12 @@ function stateLines({ name, posted, highest }: StateEntry): string {
 
 /**
  * How to find one school from a page that lists states or districts: the address that takes its
- * name, near the top. On a state's page, its lists by name too.
+ * name, near the top, and one that has a name in it, as a link, for a reader that opens only what
+ * it was given. On a state's page, its lists by name too.
  */
-function askLine(address: string, one: string, at: string): string {
-  return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)}</p>`;
+function askLine(address: string, one: string, at: string, example: string): string {
+  const open = escapeHtml(example);
+  return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)} ${escapeHtml(stateFormat.askExample)} <a class="ask" href="${open}" rel="nofollow">${open}</a></p>`;
 }
 function nameFold({ code }: StateEntry, keys: readonly string[]): string {
   const links = keys.map((key) => link(namesPath(code, key), key.toUpperCase())).join(' ');
@@ -1049,6 +1062,7 @@ export function statePage(state: StateEntry, css: string, keys: readonly string[
       `${ASK}?state=${state.code.toLowerCase()}`,
       stateFormat.askOne(state.name),
       stateFormat.askAt(state.code),
+      askAddress(state.example, state.code),
     ),
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
@@ -1117,6 +1131,9 @@ export interface ExampleSchool {
   readonly state: string;
   readonly namesPath: string;
   readonly start: string;
+  /** Its state's page, and the file of its district's schools by id: links of /about/. */
+  readonly statePath: string;
+  readonly idsPath: string;
 }
 
 /**
@@ -1196,7 +1213,7 @@ export function indexPage(
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
     AREA_BUTTON,
-    askLine(ASK, findCopy.askOne, findCopy.askAt),
+    askLine(ASK, findCopy.askOne, findCopy.askAt, askAddress(ASK_EXAMPLE)),
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
     list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),

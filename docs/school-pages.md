@@ -15,14 +15,14 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                                                                                                                                                                                |
 | `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`, then what is posted for the school, if anything is; over them the day and time, how many have something posted, and when chances are back (below); a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
 | `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                                                                                    |
-| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below)                                                                                                                                                                                                                                                                            |
+| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, links for tools, our accounts (below)                                                                                                                                                                                                                                                           |
 | `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                                                                                            |
 | `/pages/now.json`                   | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap)                                                                                                                                                                                                                                                                                                          |
 | `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                                                                                                                                                                                 |
 | `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                                                                                               |
 | `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                                                                                                                                                                    |
 | `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                                                                                                                                                                     |
-| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
+| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to tell whether a copy of a page is old, what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -35,8 +35,9 @@ reason points at the panel's rows; then, only where there is a chance, one sente
 school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
 Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
 the directory gives it). Under the page's build time a person reads "The live map may be newer
-than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
-(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
+than this page."; that an AI tool opens the plain address, with nothing added to it, is in
+`/llms.txt` alone (`LLMS_FRESH`).
+No page carries a credit, source or license line: the credit request is in
 `/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
 chance come from, in general words and naming no list's owner: that question is what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
@@ -144,7 +145,9 @@ state's page, whenever the file was read. It ends with "How to find a school" (`
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
 
-Under the button, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md).
+Under the button, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md),
+with one address that has a name in it as a link: some tools open only links they were given. On a state's page it asks
+about a school of that state, its high school with the most students (`askExampleIn` in `src/pages/build.ts`).
 A state's page lists districts, not schools, so it also has a folded row of links to that state's own name lists.
 
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
@@ -325,7 +328,12 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
 - **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
   person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
   count of schools; the hours the closings are read are held to `pipeline/snowlight/live/cadence.py`
-  by `web/tests/about-page.test.ts`. Its JSON-LD names the organization, with "Snowlight Map" as its
+  by `web/tests/about-page.test.ts`. "How Snowlight guesses" opens `/snow-day-chance/#how`, which
+  says it without a script. Under "Links for apps and other tools" (`toolRows`) stands every plain
+  page and list as a link that works, with its whole address in words: `/ask` and two questions put
+  to it, the example school's page, its state's, its list by name, its district's file by id, the
+  sitemap and `/llms.txt`; beside them, how old what a page says can be.
+  Its JSON-LD names the organization, with "Snowlight Map" as its
   other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
   block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
   state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
@@ -433,7 +441,8 @@ first found the page saying something new:
   every district's page by itself, once: the new words are first on them then.
   `web/tests/page-words.test.ts` fails when the words change, and says what to do;
 - a page that is new on the site: its first build;
-- for `/about/`, its words, the row to `/developers/` among them, or its count of schools.
+- for `/about/`, its words, its links for tools and the row to `/developers/` among them, or its
+  count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from

@@ -119,7 +119,7 @@ function moment(instant: Date, timeZone: string): string {
 
 /**
  * Under a school page's build time, for a person who may hold an old copy of the page. How an AI
- * tool asks for a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
+ * tool gets a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
  */
 function builtNote(): string {
   return 'The live map may be newer than this page.';
@@ -610,6 +610,8 @@ function stateAskOne(state: string): string {
 function stateAskAt(code: string): string {
   return `Put its name at the end of this address: ${ASK}?state=${code.toLowerCase()}&q= with a plus sign for each space. Or open the list with the first two letters of its name.`;
 }
+/** After that, before the address with one of the state's schools in it. */
+const ASK_FOR_EXAMPLE = 'For example:';
 
 /** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */
 export const stateFormat = /* @__PURE__ */ deepFreeze({
@@ -622,6 +624,7 @@ export const stateFormat = /* @__PURE__ */ deepFreeze({
   highest: stateHighest,
   askOne: stateAskOne,
   askAt: stateAskAt,
+  askExample: ASK_FOR_EXAMPLE,
   /** Over the lists by name, two letters each. */
   byName: 'Schools by the first two letters of their names',
 });

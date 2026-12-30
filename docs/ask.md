@@ -29,8 +29,9 @@ A small, fast AI model opens one page, runs no script and answers from the first
   have something posted: "closed today?" asked in the evening and "closed tomorrow?" asked at noon both get their day.
 - `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
 - `format=json` gives the very answer of `/v1/search`.
-- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state,
-  and has its name in the heading.
+- Nothing asked: two sentences that say how, with five questions and one for programs, each as a link that works
+  (`ASK_EXAMPLES` in `web/src/pages/slug.ts`), and that the same address gives a newer answer a minute later.
+  `/ask?state=ks` (a state's page links it) keeps the state, has its name in the heading and links that state's page.
 - What was typed stands on the page in one place, after "You asked", without signs that turn text around or close the
   quotes. The title is always the same: a chat shows it beside the link, as if Snowlight had said it.
 - It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the
@@ -44,7 +45,8 @@ A small, fast AI model opens one page, runs no script and answers from the first
   schools. So does the door when the Worker is gone.
 
 Some AI tools open no address they put together themselves, only links they have seen. For
-those the front page, the states' pages and the name lists lead on by links (docs/school-pages.md).
+those the front page, `/about/`, the states' pages (each with a school of its own state) and the name lists lead on by
+links (docs/school-pages.md).
 
 ## What a name can be
 

@@ -19,7 +19,8 @@ import type { PagesSummary, RawInputs } from '../src/pages/build';
 import { ACCOUNTS, LOGO_PATH } from '../src/pages/about';
 import type { ChangesFile } from '../src/pages/changes';
 import { LIST_GAP, PAGE_CSS } from '../src/pages/render';
-import { ASK_EXAMPLE, SITE, askAddress } from '../src/pages/slug';
+import { PREDICTIONS_FRESH_MS } from '../src/data/school-day';
+import { ASK, ASK_EXAMPLE, ASK_EXAMPLES, SITE, askAddress } from '../src/pages/slug';
 import { NO_FIXES, detailsIndex, meta, shard } from './fixtures/school-pages';
 
 const WEB = path.resolve(import.meta.dirname, '..');
@@ -63,6 +64,7 @@ const lines = [
   ...aboutCopy.closings.lines,
   ...aboutCopy.chance.lines,
   ...aboutCopy.find.lines,
+  ...aboutCopy.tools.lines,
 ];
 
 describe('the words of /about/', () => {
@@ -122,6 +124,7 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       aboutCopy.closings.heading,
       aboutCopy.chance.heading,
       aboutCopy.find.heading,
+      aboutCopy.tools.heading,
       aboutCopy.accounts.heading,
     ]);
     const paragraphs = [...doc.querySelectorAll('main p')].map(({ textContent }) => textContent);
@@ -178,13 +181,43 @@ describe('the page /about/ (src/pages/about.ts)', () => {
       a.getAttribute('href'),
     );
     expect(hrefs).toEqual([
-      '/?how',
+      '/snow-day-chance/#how',
       '/snow-day-chance/',
       askAddress(ASK_EXAMPLE),
       '/',
       '/schools/',
+      ASK,
+      ...ASK_EXAMPLES.slice(1).map((question) => askAddress(question)),
+      '/schools/ks/belinder-elementary-201164001521/',
+      '/schools/ks/',
+      '/schools/ks/names/be.txt',
+      '/schools/ids/2011640.txt',
+      '/sitemap.xml',
+      '/llms.txt',
       ...ACCOUNTS.map(({ url }) => url),
     ]);
+  });
+
+  it('gives apps and other tools each plain page as a link that works, its whole address in words', () => {
+    const { files } = build();
+    const doc = parse(html(files));
+    const rows = [...(doc.querySelector('#tools ~ ul')?.querySelectorAll('a') ?? [])];
+    expect(rows).toHaveLength(9);
+    for (const link of rows) {
+      const href = link.getAttribute('href') ?? '';
+      const address = href.startsWith('/') ? `${SITE}${href}` : href;
+      expect(link.querySelector('small')?.textContent).toBe(address);
+      // A link, never a pattern to fill in, and a file this very build wrote.
+      expect(address).toMatch(/^https:\/\/[a-z./]+[\w./?=+-]*$/u);
+      if (href.startsWith('/')) {
+        expect(files.has(href.slice(1).replace(/\/$/u, '/index.html')), href).toBe(true);
+      }
+    }
+    // How old what they say can be: what a build may say of a live file (lines.ts freshAt).
+    expect(aboutCopy.tools.lines.join(' ')).toContain('at most 90 minutes older');
+    expect(PREDICTIONS_FRESH_MS).toBe(90 * 60_000);
+    // How the chance is made is told by a page that needs no script, at that place of it.
+    expect(files.get('snow-day-chance/index.html')).toContain('<h2 id=how>');
   });
 
   it('is reached from the front page and the lists, never from a school’s or a district’s page', () => {

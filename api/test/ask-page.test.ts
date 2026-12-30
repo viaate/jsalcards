@@ -216,6 +216,21 @@ describe('/ask', () => {
     }
   });
 
+  it('has questions with a name in them as links that work, for a reader that opens only those', async () => {
+    const { body } = await get('/ask?state=ks');
+    const links = [...body.matchAll(/<a href="([^"]+)"/g)].map(([, href]) =>
+      href!.replaceAll('&amp;', '&'),
+    );
+    const asked = links.filter((href) => href.startsWith('https://api.snowlightmap.com/ask?q='));
+    assert.equal(asked.length, 6);
+    assert.equal(new Set(asked).size, 6);
+    assert.equal(asked.filter((href) => href.endsWith('&format=json')).length, 1);
+    // Each is a whole address: none is a pattern to fill in.
+    for (const href of asked) assert.match(href, /\?q=[\w+]+(?:&format=json)?$/);
+    assert.ok(links.includes('https://snowlightmap.com/schools/ks/'));
+    assert.doesNotMatch((await get('/ask')).body, /schools\/ks\//);
+  });
+
   it('keeps the state it was opened for, as a state’s page links it, and no other word', async () => {
     const asked = async (state: string): Promise<string> => (await get(`/ask?state=${state}`)).body;
     assert.ok((await asked('ks')).includes('<input type="hidden" name="state" value="ks">'));

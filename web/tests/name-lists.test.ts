@@ -211,6 +211,14 @@ describe('a state’s page, which lists districts', () => {
     expect(html).toContain(`href="${ASK}?state=ks" rel=nofollow`);
   });
 
+  it('has one address with a school of the state in it, as a link that works: a high school, where it has one', () => {
+    const { files } = build(MORNING, {});
+    const example = `${ASK}?state=ks&q=Alder+Valley+High+Exampleton`;
+    expect(files.get('schools/ks/index.html')).toContain(
+      `For example: <a class=ask href="${example.replace('&', '&amp;')}" rel=nofollow>${example.replace('&', '&amp;')}</a>`,
+    );
+  });
+
   it('links every one of the state’s lists by name, and none that is not there', () => {
     const { files } = build(MORNING, {});
     const linked = [...page().matchAll(/href=\/(schools\/ks\/names\/\w+\.txt)/gu)].map(

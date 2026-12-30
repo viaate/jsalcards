@@ -19,7 +19,7 @@ import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { snowDayCopy } from '../src/copy-snow-day';
 import { parseShard, recordOf } from '../src/data/details';
 import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
-import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
+import { NO_STATUS, PREDICTIONS_FRESH_MS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
@@ -947,7 +947,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     // Before all of that, the one address that answers by itself (docs/ask.md).
     const ask = /\n## Ask about one school\n\n(Fetch .*)\n\n## /u.exec(llms)?.[1] ?? '';
     expect(ask).toContain(`Fetch ${ASK}?q= with the name, city and state`);
-    expect(ask).toContain(`For example ${askAddress(ASK_EXAMPLE)}. `);
+    expect(ask).toContain(`For example ${askAddress(ASK_EXAMPLE)} or `);
     expect(llms.indexOf(ask)).toBeLessThan(llms.indexOf('## How to read a page'));
     expect(nameKey('Hollywood Senior High')).toBe('ho');
     expect(nameKey('A&M Consolidated')).toBe('am');
@@ -1408,7 +1408,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
-  it('opens each school page with its build time and points a person to the live map; the ?t= rule for AI tools is in llms.txt alone', () => {
+  it('opens each school page with its build time and points a person to the live map; where an AI tool gets a new copy is in llms.txt', () => {
     const files = build();
     const page =
       [...files.entries()].find(([file]) =>
@@ -1416,17 +1416,13 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
       )?.[1] ?? '';
     expect(page).toMatch(/<p>Page built <time datetime=[^>]+Z>[^<]+ [A-Z]{2,5}<\/time><\/p>/u);
     expect(page).toContain('<p>The live map may be newer than this page.</p>');
-    // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
+    // Where an AI tool opens it again: at its plain address, which its own file says.
     expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
-    expect(LLMS_FRESH).toContain(
-      'Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
-    );
-    expect(LLMS_FRESH).toContain(
-      'Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer.',
-    );
-    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
-      expect(visible(html), file).not.toContain('?t=');
-    }
+    expect(LLMS_FRESH).toContain('Open the plain address of a page, with nothing added to it.');
+    expect(LLMS_FRESH).toContain('never more than 90 minutes older than the page');
+    expect(PREDICTIONS_FRESH_MS).toBe(90 * 60_000);
+    // Nothing sends a tool to an address with anything added: no search engine knows that one.
+    for (const [file, text] of files) expect(text, file).not.toContain('?t=');
     // Both lines are first on the page as it is read, and out of a search result's words. Google
     // reads data-nosnippet only where its markup is whole.
     const note = /<\/header><div data-nosnippet>(.*?)<\/div>/u.exec(page)?.[1] ?? '';
@@ -1900,8 +1896,8 @@ describe('sitemaps, links and titles', () => {
           // How to ask about one school: the lists and /about/ alone, not a school's own page.
           expect(file).toMatch(/^(?:schools|schools\/[a-z]{2}|about)\/index\.html$/u);
         } else if (href.endsWith('.txt')) {
-          // The lists for tools, at the foot of /schools/, and a state's own on its page.
-          expect(file).toMatch(/^schools\/(?:[a-z]{2}\/)?index\.html$/u);
+          // The lists for tools, at the foot of /schools/ and on /about/, and a state's own on its page.
+          expect(file).toMatch(/^(?:schools\/(?:[a-z]{2}\/)?|about\/)index\.html$/u);
           expect(files.has(href.slice(1)), href).toBe(true);
         } else if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
           expect(written.has(href), `${file} ${href}`).toBe(true);
@@ -1909,7 +1905,7 @@ describe('sitemaps, links and titles', () => {
           from.add(`/${file.replace(/index\.html$/u, '')}`);
           linked.set(href, from);
         } else if (href === '/?how') {
-          expect(['about/index.html', 'snow-day-chance/index.html']).toContain(file);
+          expect(file).toBe('snow-day-chance/index.html');
         } else if (file !== 'about/index.html') {
           // /about/'s own links: tests/about-page.test.ts.
           expect(href, file).toMatch(

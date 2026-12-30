@@ -50,10 +50,17 @@ function stateFolder(state: string): string {
 export const ASK = 'https://api.snowlightmap.com/ask';
 /** The question every page shows as its example. */
 export const ASK_EXAMPLE = 'Hollywood Senior High Los Angeles CA';
+/** With others: /ask, /about/ and the guide for tools have each as a link that works. */
+export const ASK_EXAMPLES = [
+  ASK_EXAMPLE,
+  'Pioneer High School Ann Arbor MI',
+  'Ann Arbor Public Schools MI',
+] as const;
 
-/** The address of a question: "…/ask?q=Hollywood+Senior+High". */
-export function askAddress(question: string): string {
-  return `${ASK}?q=${encodeURIComponent(question).replace(/%20/gu, '+')}`;
+/** The address of a question: "…/ask?q=Hollywood+Senior+High", or of one in `state` alone. */
+export function askAddress(question: string, state: string | null = null): string {
+  const words = encodeURIComponent(question).replace(/%20/gu, '+');
+  return `${ASK}?${state === null ? '' : `state=${stateFolder(state)}&`}q=${words}`;
 }
 
 /** "/schools/". */

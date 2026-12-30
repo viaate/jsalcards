@@ -8,7 +8,15 @@
  * Worker's own address too. Its limits are those of brake.ts. Nothing is logged but a constant word,
  * and nobody's question is written down.
  */
-import { ASK, ASK_EXAMPLE, INDEX_PATH, SITE, askAddress } from '../../web/src/pages/slug.ts';
+import {
+  ASK,
+  ASK_EXAMPLE,
+  ASK_EXAMPLES,
+  INDEX_PATH,
+  SITE,
+  askAddress,
+  statePath,
+} from '../../web/src/pages/slug.ts';
 import { STATES } from '../../web/src/search/states.ts';
 import { ask, daysText, stateGiven, type Answered, type Asked } from './ask';
 import { Brake, askerOf } from './brake';
@@ -136,12 +144,16 @@ function empty(state: string): string {
       '<p>Examples:</p>',
       '<ul>',
       ...[
-        ASK_EXAMPLE,
+        ...ASK_EXAMPLES,
         'is Pioneer High School in Ann Arbor closed today',
         'Ann Arbor Public Schools snow day tomorrow',
       ].map((q) => `<li>${asking(q)}</li>`),
       '</ul>',
-      '<p>Programs can add “&amp;format=json”.</p>',
+      '<p>Each answer is made when you ask. For a newer one, open the same address again a minute later.</p>',
+      `<p>Programs can add “&amp;format=json”: ${link(`${askAddress(ASK_EXAMPLE)}&format=json`, ' rel="nofollow"')}</p>`,
+      ...(name === undefined
+        ? []
+        : [`<p>Schools in ${name}: ${link(`${SITE}${statePath(state)}`)}</p>`]),
       ...MORE,
     ],
     '',

@@ -43,7 +43,7 @@ import type { SchoolEntry } from './render.ts';
 import type { LocalDate } from '../types/generated/index.ts';
 import {
   ASK,
-  ASK_EXAMPLE,
+  ASK_EXAMPLES,
   askAddress,
   SITE,
   ID_KEY_OTHER,
@@ -433,11 +433,13 @@ export const LLMS_TELL = [
 export const LLMS_NO_GUESS =
   "- Never guess a page's address; take it from the name lists or the id files.";
 
-/** How an AI tool keeps from answering with an old copy of a page (Dec 2). */
-export const LLMS_FRESH = [
-  '- Some fetch tools keep pages for hours. Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
-  '- Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer. A fresh page can still show a chance made hours ago (chances are made a few times a day), so always give your user the Updated time of each line.',
-].join('\n');
+/**
+ * Where an AI tool gets a new copy of a page: at the address the site itself gives. One with anything
+ * added is an address no search engine knows, and to many a tool one it was never given. The 90
+ * minutes are school-day.ts PREDICTIONS_FRESH_MS.
+ */
+export const LLMS_FRESH =
+  '- Open the plain address of a page, with nothing added to it. Each page is rebuilt every few minutes, and its status and chance are never more than 90 minutes older than the page. Always give your user the Updated time of each line.';
 
 /** The credit request (the owner's ruling of Nov 30): in /llms.txt alone. */
 export const LLMS_CREDIT =
@@ -463,11 +465,11 @@ export function llmsText(schools: number, states: number): string {
     '',
     '## Ask about one school',
     '',
-    `Fetch ${ASK}?q= with the name, city and state at the end, as people say them, and a plus sign for each space. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${askAddress(ASK_EXAMPLE)}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
+    `Fetch ${ASK}?q= with the name, city and state at the end, as people say them, and a plus sign for each space. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${ASK_EXAMPLES.map((question) => askAddress(question)).join(' or ')}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
     '',
     '## How to read a page',
     '',
-    'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and ends with its Updated time.',
+    'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and has its Updated time under it.',
     '',
     LLMS_NO_CHANCE,
     '',
@@ -494,7 +496,7 @@ export function llmsText(schools: number, states: number): string {
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day; its page starts with the closings Snowlight has found for today and the snow day chance, in words with their time`,
     `- [${snowDayCopy.heading}](${SITE}${SNOW_DAY_PATH}): the highest snow day chance, each state’s highest, with their day and time, and how the chance is made`,
-    `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is`,
+    `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is, with links to the plain pages and lists for tools`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (small letters and digits only, never capitals, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and then what is posted for the school, where something is; the top says when the list was made and whether anything is; a long list points to longer ones by the next letter`,
     `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page. A letter in a private school's id can be capital or small in this file's address (A1234.txt or a1234.txt), but not in the address of the school's own page: take that from the line`,
     '',

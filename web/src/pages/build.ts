@@ -98,6 +98,8 @@ import {
   privatePath,
   schoolPath,
   statePath,
+  idKey,
+  idsPath,
 } from './slug.ts';
 import {
   idLists,
@@ -170,7 +172,23 @@ function exampleOf(schools: readonly SchoolEntry[]): ExampleSchool | null {
     state: stateName,
     namesPath: namesPath(state, start),
     start,
+    statePath: statePath(state),
+    idsPath: idsPath(idKey(school.id)),
   };
+}
+
+/**
+ * What a state's page shows as asked about one of its schools: the high school with the most
+ * students that is a building, not an online one, or where it has none the school with the most, by
+ * its name and city.
+ */
+function askExampleIn(schools: readonly SchoolEntry[]): string {
+  const rank = ({ name, kind, grades, enrollment }: SchoolEntry): number =>
+    (kind === 'virtual' || /\b(?:online|virtual)\b/iu.test(name) ? 0 : 2e9) +
+    (schoolType(grades) === 'HighSchool' ? 1e9 : 0) +
+    (enrollment ?? 0);
+  const [first] = [...schools].sort((a, b) => rank(b) - rank(a) || (a.id < b.id ? -1 : 1));
+  return [first?.name, first?.city].filter((part) => typeof part === 'string').join(' ');
 }
 
 /** What the build wrote, for its log and the tests. */
@@ -784,6 +802,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       const privatePosted = statePosts(privateListed, place, raw.builtAt);
       const named = (some: readonly { readonly path: string; readonly name: string }[]): unknown =>
         some.map(({ path, name }) => [path, name]);
+      const example = askExampleIn(found.schools);
       return {
         code,
         name: STATE_NAMES.get(code) ?? code,
@@ -793,6 +812,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
         privatePath: privatePath(code),
         others,
         schools: found.schools.length,
+        example,
         posted,
         privatePosted,
         highest: highestIn(code, inState),
@@ -803,6 +823,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
             named(others),
             inState.map(({ path, name, listTown }) => [path, name, listTown]),
             privates.length,
+            example,
           ]),
         }),
         privateModified:
@@ -819,10 +840,11 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
 
   const counts = { schools: schools.length, states: states.length };
   const developers = raw.developers === true;
+  const example = exampleOf(schools);
   const aboutModified = changes.see('about', ABOUT_PATH, {
     status: null,
     chance: null,
-    facts: aboutKey(counts, developers),
+    facts: aboutKey(counts, example, developers),
   });
 
   raw.keep?.(changes.file(), changes.changed, changes.rewrite());
@@ -861,7 +883,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
     // A build of its own writes that page, after this one, so its day is not known here.
     ...(developers ? [{ path: DEVELOPERS_PATH, modified: null }] : []),
   ];
-  write(fileOf(ABOUT_PATH), aboutPage(counts, aboutModified, css, developers));
+  write(fileOf(ABOUT_PATH), aboutPage(counts, example, aboutModified, css, developers));
   // A district has its town only where its state has another of its name, as in the state's list.
   const listTowns = new Map(districts.map(({ path, listTown }) => [path, listTown]));
   const snowUnit = (unit: UnitChance['unit']): UnitFacts => {
@@ -895,10 +917,7 @@ export function buildPages(raw: RawInputs, write: WriteFile): PagesSummary {
       css,
     ),
   );
-  write(
-    fileOf(INDEX_PATH),
-    indexPage(states, schools.length, exampleOf(schools), css, answer.input),
-  );
+  write(fileOf(INDEX_PATH), indexPage(states, schools.length, example, css, answer.input));
   write(NOW_FILE, `${JSON.stringify(answer.facts)}\n`);
   raw.front?.(frontAnswer(answer, raw.builtAt));
   // Each state's schools by the first letters of their names, one plain line a school.

@@ -125,9 +125,9 @@ const closedAt = (n: number): MadeRow[] =>
 
 /** Under what is closed: how to ask about one school (docs/ask.md), on a state's page and on /schools/. */
 const ASK_KANSAS =
-  'Ask about one school in Kansas. Put its name at the end of this address: https://api.snowlightmap.com/ask?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name.';
+  'Ask about one school in Kansas. Put its name at the end of this address: https://api.snowlightmap.com/ask?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name. For example: https://api.snowlightmap.com/ask?state=ks&q=Alder+Elementary+Exampleton';
 const ASK_ANY =
-  'Ask about one school. Put its name and state at the end of this address: https://api.snowlightmap.com/ask?q= with a plus sign for each space.';
+  'Ask about one school. Put its name and state at the end of this address: https://api.snowlightmap.com/ask?q= with a plus sign for each space. For example: https://api.snowlightmap.com/ask?q=Hollywood+Senior+High+Los+Angeles+CA';
 /** The first of what a state's page folds away: its lists by name (tests/name-lists.test.ts). */
 const NAMES = 'Schools by the first two letters of their names';
 
