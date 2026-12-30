@@ -413,12 +413,6 @@ static float4 water(Whole in, float land, texture2d<float> near, texture2d<float
     float big = smoothstep(0.2, 0.5, crowd);
     float heart = inner * big;
 
-    // The shore on land: small gaps inside a crowd close, and a dense group swells less at its outer side.
-    float low = look.shore.x * (1.0 - look.shore.y * (1.0 - smoothstep(1.05, 2.1, v)));
-    float x = v / look.shore.z;
-    float closes = 1.0 + inner * x / (1.0 + x / 16.0);
-    float swells = 1.0 + 0.12 * max(v - 1.0, 0.0) / (1.0 + v / 14.0) * (1.0 - inner);
-    float L = log(n * closes / (low * swells));
     // Asked for at every pixel, for a pixel's neighbors have to answer too.
     float share = on_land(land, in.at.xy);
     float2 inward = float2(dfdx(inner), dfdy(inner)) * pixels;
@@ -428,14 +422,31 @@ static float4 water(Whole in, float land, texture2d<float> near, texture2d<float
     float4 Nr = near.sample(smooth_sampler, uv + dx, level(0.0)), Nl = near.sample(smooth_sampler, uv - dx, level(0.0));
     float4 Nd = near.sample(smooth_sampler, uv + dy, level(0.0)), Nu = near.sample(smooth_sampler, uv - dy, level(0.0));
     float2 rises = float2(sum(Nr - Nl), sum(Nd - Nu)) / n;
+    // How far off the spot is, if all that is lit here is lit at one spot.
+    float steep = length(rises) + 1e-6, off = steep * s2;
+
+    // The shore's level. How alone a drop is, is asked in its middle, or one beside a big town would be a small drop on one side and a
+    // big one on the other.
+    float2 middle_at = rises * s2 * min(2.0 * half_width / off, 1.0);
+    float round_it = sum(wide.sample(smooth_sampler, uv + middle_at * 2.0 * look.beside.xy, level(0.0)));
+    float low = look.shore.x * (1.0 - look.shore.y * (1.0 - smoothstep(1.05, 2.1, round_it)));
+    // Small gaps inside a crowd close, and a dense group swells less at its outer side: the more, the farther off it is. Held as much
+    // everywhere, a school a little off a dense town was dry, for its own spot is no higher than 1. It has to come slowly, or a neck
+    // between the two is torn.
+    float x = v / look.shore.z;
+    float closes = 1.0 + inner * x / (1.0 + x / 16.0);
+    float held = 0.12 * smoothstep(0.0, 3.4, off / half_width);
+    float swells = 1.0 + held * max(v - 1.0, 0.0) / (1.0 + v / 14.0) * (1.0 - inner);
+    float L = log(n * closes / (low * swells));
+
     float k = inner * x / v / ((1.0 + x / 16.0) * (1.0 + x / 16.0)) / closes;
-    if (v > 1.0) k -= 0.12 * (15.0 / 14.0) / ((1.0 + v / 14.0) * (1.0 + v / 14.0)) * (1.0 - inner) / swells;
+    if (v > 1.0) k -= held * (15.0 / 14.0) / ((1.0 + v / 14.0) * (1.0 + v / 14.0)) * (1.0 - inner) / swells;
     float2 slope = rises + dv * k;
     float g = length(slope) + 1e-6;
     float D = from_shore(L, g, s2);
     float2 toward = slope / g;
     // Nought in the middle of a gap: the whole slope of L, with what `inner` changes by.
-    float turn = length(slope + inward * (x / (1.0 + x / 16.0) / closes + 0.12 * max(v - 1.0, 0.0) / (1.0 + v / 14.0) / swells)) * s;
+    float turn = length(slope + inward * (x / (1.0 + x / 16.0) / closes + held * max(v - 1.0, 0.0) / (1.0 + v / 14.0) / swells)) * s;
     float inside = clamp(D * pixels + 0.5, 0.0, 1.0);
 
     // A small gap in a crowd does not open at once: it is thin water first, and all the thinner the bigger the gap gets.
@@ -448,10 +459,8 @@ static float4 water(Whole in, float land, texture2d<float> near, texture2d<float
     // Beyond the coast no pool goes on: there is a school's own bead, and only where one stands at the very shore. A drop on its own
     // stays whole there, be it one school's or that of three in one yard.
     if (land < 1.0) {
-        float steep = length(rises) + 1e-6;
-        // How far off the spot is, if all that is lit here is lit at one spot, and how many times more is lit round it than that spot
-        // alone would give: once for a drop, twice where two run together, and four times and more in a full pool and between two.
-        float off = steep * s2;
+        // How many times more is lit round it than that spot alone would give: once for a drop, twice where two run together, and four
+        // times and more in a full pool and between two.
         float more = v / (n * exp(0.5 * off * off * (1.0 / s2 - 1.0 / (w * w))));
         float alone = 1.0 - smoothstep(1.3, 2.1, more);
         float own = min(from_shore(log(n / (low * 1.1)), steep, s2), half_width * (mix(0.5, 1.1, alone) - smoothstep(2.1, 3.0, more)) - off);

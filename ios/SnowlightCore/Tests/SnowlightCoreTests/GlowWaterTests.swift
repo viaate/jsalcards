@@ -70,6 +70,32 @@ final class GlowWaterTests: XCTestCase {
         }
     }
 
+    /// A school a little off a big town that is closed too is not dry, though the many beside it hold their own shore back. It has its
+    /// drop, as big as another's, and where dry land lies between the two it is round to 0.7 points. And the town's
+    /// water ends where it has to, also that of 500 schools in one spot, which is the middle of New York.
+    func testASchoolBesideABigTownIsNotDry() {
+        for zoom in zooms {
+            for (count, wide) in [(60, 3.0), (300, 8.0)] {
+                let town = scattered(count, wide).map { (at: $0.at, kind: 0) }
+                for far in stride(from: 4.0, through: 22, by: 2) {
+                    let place = SIMD2(wide + far, 0)
+                    let pool = Pool(zoom, town + [(at: place, kind: 0)])
+                    let what = "\(far) points off a town of \(count) within \(wide), zoom \(zoom)"
+                    XCTAssertGreaterThan(pool.seen(place).inside, 0.99, what)
+                    let away = pool.reach(from: place, SIMD2(1, 0)), along = pool.reach(from: place, SIMD2(0, 1))
+                    XCTAssertGreaterThan(min(away, along), 0.8 * pool.half, what)
+                    if pool.reach(from: place, SIMD2(-1, 0)) < far - 1 {
+                        XCTAssertEqual(away, along, accuracy: 0.7, "round, " + what)
+                    }
+                }
+            }
+            for (count, wide) in [(60, 3.0), (500, 2.0), (1500, 8.0)] {
+                let pool = Pool(zoom, scattered(count, wide))
+                XCTAssertLessThan(pool.reach(from: SIMD2(-wide, 0), SIMD2(-1, 0)), 12, "a town of \(count) within \(wide), zoom \(zoom)")
+            }
+        }
+    }
+
     /// Where more are closed the water is deeper, up to a storm's heart; and one alone is well seen, but not deep.
     func testMoreSchoolsAreDeeperWater() {
         for zoom in zooms {
@@ -185,7 +211,7 @@ final class GlowWaterTests: XCTestCase {
                 XCTAssertEqual([along.floor, down.floor].map { [$0.y, $0.z, $0.w] }, [[1, 1, 0], [1, 1, 0]], "nothing is lifted")
                 XCTAssertEqual(along.floor.x, 1)
                 XCTAssertTrue(along.step.y == 0 && down.step.x == 0 && along.step.x > 0 && down.step.y > 0 && along.step.z == down.step.z)
-                XCTAssertTrue(along.step.w >= 3 * along.step.z - 0.001 && along.step.w <= 24, "\(along.step.w) pixels each way")
+                XCTAssertTrue(along.step.w >= 4 * along.step.z - 0.001 && along.step.w <= 32, "\(along.step.w) pixels each way")
                 // A drop is drawn as far as it is seen: a four hundredth of its middle is far under the level of any shore.
                 XCTAssertEqual(Double(frame.gathering.core.x), GlowFrame.dropReach * narrow * frame.target, accuracy: 1e-3)
                 XCTAssertLessThan(exp(-frame.gathering.core.y), 1e-4)
@@ -414,7 +440,7 @@ private struct Pool {
         for drop in drops {
             let way = drop.at - at
             let far = way.x * way.x + way.y * way.y
-            if far < 9 * w * w {
+            if far < 16 * w * w {
                 wide[drop.kind] += exp(-far / (2 * w * w))
                 near[drop.kind] += far < pow(GlowFrame.dropReach * s, 2) ? exp(-far / (2 * s * s)) : 0
             }
@@ -446,20 +472,60 @@ private struct Pool {
         return lead
     }
 
-    private typealias Height = (l: Double, inner: Double, x: Double, closes: Double, swells: Double, dv: SIMD2<Double>, near: SIMD4<Double>, wide: SIMD4<Double>)
+    /// A drop's half width beside others, points.
+    var half: Double {
+        return n(look.shape.y)
+    }
+
+    /// How far the water goes that way, points.
+    func reach(from at: SIMD2<Double>, _ way: SIMD2<Double>) -> Double {
+        var far = 0.0
+        for step in [1, 0.1] {
+            while far < 40, seen(at + way * (far + step)).inside > 0.5 {
+                far += step
+            }
+        }
+        return far
+    }
+
+    private struct Height {
+        let near: SIMD4<Double>
+        let wide: SIMD4<Double>
+        /// How the narrow sum rises a point, in its own size, and the wide one.
+        let rises: SIMD2<Double>
+        let dv: SIMD2<Double>
+        /// How far off the spot is, if all that is lit here is lit at one spot, and the shore's level there.
+        let off: Double
+        let low: Double
+        let inner: Double
+        let x: Double
+        let closes: Double
+        let held: Double
+        let swells: Double
+        /// More than nought in the water.
+        let l: Double
+    }
 
     private func height(_ at: SIMD2<Double>) -> Height {
         let here = sums(at)
         let (right, left) = (sums(at + SIMD2(0.5, 0)), sums(at - SIMD2(0.5, 0)))
         let (down, up) = (sums(at + SIMD2(0, 0.5)), sums(at - SIMD2(0, 0.5)))
-        let v = here.wide.sum() + 1e-9
+        let (n0, v) = (here.near.sum() + 1e-9, here.wide.sum() + 1e-9)
         let dv = SIMD2((right.wide - left.wide).sum(), (down.wide - up.wide).sum())
         let inner = 1 - smooth(0.25, 1.3, length(dv) / v * n(look.shape.z))
-        let low = n(look.shore.x) * (1 - n(look.shore.y) * (1 - smooth(1.05, 2.1, v)))
+        let (s, half) = (n(look.shape.x), n(look.shape.y))
+        let rises = SIMD2((right.near - left.near).sum(), (down.near - up.near).sum()) / n0
+        let off = (length(rises) + 1e-6) * s * s
+        let round = sums(at + rises * s * s * min(2 * half / off, 1)).wide.sum()
+        let low = n(look.shore.x) * (1 - n(look.shore.y) * (1 - smooth(1.05, 2.1, round)))
         let x = v / n(look.shore.z)
         let closes = 1 + inner * x / (1 + x / 16)
-        let swells = 1 + 0.12 * max(v - 1, 0) / (1 + v / 14) * (1 - inner)
-        return (l: log((here.near.sum() + 1e-9) * closes / (low * swells)), inner: inner, x: x, closes: closes, swells: swells, dv: dv, near: here.near, wide: here.wide)
+        let held = 0.12 * smooth(0, 3.4, off / half)
+        let swells = 1 + held * max(v - 1, 0) / (1 + v / 14) * (1 - inner)
+        return Height(
+            near: here.near, wide: here.wide, rises: rises, dv: dv, off: off, low: low, inner: inner, x: x, closes: closes, held: held, swells: swells,
+            l: log(n0 * closes / (low * swells))
+        )
     }
 
     private func fromShore(_ height: Double, _ slope: Double) -> Double {
@@ -475,18 +541,15 @@ private struct Pool {
             return Seen(near: here.near, wide: here.wide, inside: 0, beyond: 0, depth: 0, kind: .zero)
         }
         let s = n(look.shape.x)
-        let (right, left) = (sums(at + SIMD2(0.5, 0)), sums(at - SIMD2(0.5, 0)))
-        let (down, up) = (sums(at + SIMD2(0, 0.5)), sums(at - SIMD2(0, 0.5)))
         var k = here.inner * here.x / v / pow(1 + here.x / 16, 2) / here.closes
         if v > 1 {
-            k -= 0.12 * (15.0 / 14) / pow(1 + v / 14, 2) * (1 - here.inner) / here.swells
+            k -= here.held * (15.0 / 14) / pow(1 + v / 14, 2) * (1 - here.inner) / here.swells
         }
-        let rises = SIMD2((right.near - left.near).sum(), (down.near - up.near).sum()) / n0
-        let way = rises + here.dv * k
+        let way = here.rises + here.dv * k
         let slope = length(way) + 1e-6
         // Nought in the middle of a gap: the whole slope of the height, with what `inner` changes by. The shader asks the pixel at its side.
         let inward = SIMD2(height(at + SIMD2(1 / pixels, 0)).inner - here.inner, height(at + SIMD2(0, 1 / pixels)).inner - here.inner) * pixels
-        let turn = length(way + inward * (here.x / (1 + here.x / 16) / here.closes + 0.12 * max(v - 1, 0) / (1 + v / 14) / here.swells)) * s
+        let turn = length(way + inward * (here.x / (1 + here.x / 16) / here.closes + here.held * max(v - 1, 0) / (1 + v / 14) / here.swells)) * s
         let shore = fromShore(here.l, slope)
         let gap = smooth(0, 0.1, here.inner) * smooth(log(2), log(6), log(v))
         let fills = gap * min(max(1 + (here.l - turn * turn / 4.8) / 1.5, 0), 1)
@@ -495,12 +558,10 @@ private struct Pool {
 
         // Over the sea: a drop on its own is what it is on land, and all else ends but for a small bead.
         let (half, w) = (n(look.shape.y), n(look.shape.z))
-        let steep = length(rises) + 1e-6
-        let off = steep * s * s
+        let (off, steep) = (here.off, here.off / (s * s))
         let more = v / (n0 * exp(0.5 * off * off * (1 / (s * s) - 1 / (w * w))))
         let alone = 1 - smooth(1.3, 2.1, more)
-        let low = n(look.shore.x) * (1 - n(look.shore.y) * (1 - smooth(1.05, 2.1, v)))
-        let bead = min(fromShore(log(n0 / (low * 1.1)), steep), half * (0.5 + 0.6 * alone - smooth(2.1, 3.0, more)) - off)
+        let bead = min(fromShore(log(n0 / (here.low * 1.1)), steep), half * (0.5 + 0.6 * alone - smooth(2.1, 3.0, more)) - off)
         let beyond = min(max(max(bead, shore - 4 * half * (1 - alone)) * pixels + 0.5, 0), 1)
 
         guard !isChances else {
@@ -510,7 +571,10 @@ private struct Pool {
         }
         let big = smooth(0.2, 0.5, many(v, n(look.depth.x)))
         let lead = leads(here.near, here.wide)
-        let sides = [right, left, down, up].map { leads($0.near, $0.wide) }
+        let sides = [SIMD2(0.5, 0), SIMD2(-0.5, 0), SIMD2(0, 0.5), SIMD2(0, -0.5)].map { (way: SIMD2<Double>) -> SIMD4<Double> in
+            let there = sums(at + way)
+            return leads(there.near, there.wide)
+        }
         let least = (0.8 + (n(look.beside.w) - 0.8) * big) / s
         let bend = length(SIMD2(sides[0].max() - sides[1].max(), sides[2].max() - sides[3].max()))
         let sure = smooth(0.4, 1.3, bend * s)

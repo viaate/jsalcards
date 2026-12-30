@@ -138,7 +138,9 @@ extension GlowFrame {
         let (own, wide) = (dropSigma, GlowCurves.at(GlowFrame.wide, view.zoom))
         // The halving spreads it a little by itself: each of its pixels is a mean of four by four.
         let sigma = max(wide * wide - own * own - 0.3125 * texel * texel, 0).squareRoot() / texel
-        return (sigma: sigma, radius: Int((3 * sigma).rounded(.up)), weight: wide * wide / (own * own))
+        // As far as four of it: at three a thousand schools of one city still tell, and the edge of that ran through a drop beside them as
+        // fine lines.
+        return (sigma: sigma, radius: Int((4 * sigma).rounded(.up)), weight: wide * wide / (own * own))
     }
 
     public func waterBlurring(down: Bool) -> GlowPass {
