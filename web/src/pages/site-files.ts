@@ -44,6 +44,7 @@ import type { LocalDate } from '../types/generated/index.ts';
 import {
   ASK,
   ASK_EXAMPLE,
+  ASK_EXAMPLES,
   askAddress,
   SITE,
   ID_KEY_OTHER,
@@ -58,6 +59,7 @@ import {
   NAME_KEY,
   nameKey,
   namesPath,
+  districtNamesPath,
   plainName,
 } from './slug.ts';
 
@@ -223,10 +225,86 @@ function postedOf({ status }: SchoolEntry, from: LocalDate): string {
 
 /** The first two letters of a state's names, as its lists are filed: "al", "bi". */
 export function nameKeys(schools: readonly SchoolEntry[]): string[] {
-  const keys = schools.flatMap(({ name }) => [nameKey(name), nameKey(name.replace(THE, ''))]);
-  return [...new Set(keys)].filter((key) => key !== '').sort();
+  return keysOf(schools).filter((key) => key.length === NAME_KEY);
 }
 const THE = /^the\s+/iu;
+
+/** The first letters of names, each with a leading "The" and without it. */
+function keysOf(named: readonly { readonly name: string }[], length = NAME_KEY): string[] {
+  const keys = named.flatMap(({ name }) => [name, name.replace(THE, '')]);
+  return [...new Set(keys.map((name) => nameKey(name, length)))].sort();
+}
+
+/** Those whose name's first letters are `key`, with a leading "The" or without it. */
+function under<T extends { readonly name: string }>(named: readonly T[], key: string): T[] {
+  return named.filter((each) => keysOf([each], key.length).includes(key));
+}
+
+/** A state as its lists by one letter need it: its districts and all its schools, by name. */
+export interface Lettered {
+  readonly code: string;
+  readonly name: string;
+  readonly districts: readonly { readonly name: string; readonly path: string }[];
+  readonly schools: readonly SchoolEntry[];
+}
+
+/** The first letters and digits of a state's schools and districts: "a", "b". */
+export function letterKeys({ districts, schools }: Lettered): string[] {
+  return keysOf([...districts, ...schools], 1);
+}
+
+/**
+ * The first step to a state's schools and districts: /schools/<st>/names/<a>.txt for each first
+ * letter or digit, with the address of each of its lists by two letters (nameLists), then its
+ * districts with their pages. A large state's page has more than 300 links to those lists before
+ * its first district, and some readers are given only a page's first links: these few stand before
+ * everything else (render.ts letterFold). Where a letter's list would be over NAME_LIST_BYTES, its
+ * districts are in lists of their own, by the next letter. None says what is posted, so none gets old.
+ */
+export function letterLists(
+  state: Lettered,
+  write: (file: string, text: string) => void,
+): ListsFound {
+  const found = { files: 0, most: 0, bytes: 0 };
+  const put = counted(write, found);
+  const { code, name, districts, schools } = state;
+  const lineOf = (each: { readonly name: string; readonly path: string }): string =>
+    `${plainField(each.name)} | ${SITE}${each.path}`;
+  const listLine = (key: string, path: string, ofDistricts: boolean): string =>
+    lookupFormat.letterLine(key, ofDistricts, `${SITE}${path}`);
+  const lists = nameKeys(schools);
+  // A name of one letter alone has no list by two.
+  const short = schools.filter((each) => keysOf([each]).some((key) => key.length < NAME_KEY));
+  for (const letter of letterKeys(state)) {
+    const own = under(districts, letter);
+    const first = [
+      lookupFormat.letterHeader(name, letter),
+      lookupFormat.letterStatus,
+      ...lists
+        .filter((key) => key.startsWith(letter))
+        .map((key) => listLine(key, namesPath(code, key), false)),
+      ...short.filter((each) => keysOf([each]).includes(letter)).map(lineOf),
+    ];
+    const whole = [...first, ...own.map(lineOf), ''].join('\n');
+    if (bytesOf(whole) <= NAME_LIST_BYTES) {
+      put(namesPath(code, letter), whole);
+      continue;
+    }
+    const keys = keysOf(own).filter((key) => key.startsWith(letter));
+    for (const key of keys) {
+      const lines = under(own, key).map(lineOf);
+      put(
+        districtNamesPath(code, key),
+        [lookupFormat.districtsHeader(name, key), lookupFormat.letterStatus, ...lines, ''].join(
+          '\n',
+        ),
+      );
+    }
+    const longer = keys.map((key) => listLine(key, districtNamesPath(code, key), true));
+    put(namesPath(code, letter), [...first, ...longer, ''].join('\n'));
+  }
+  return found;
+}
 
 /**
  * A state's name lists, from its schools sorted by name: /schools/<st>/names/<ab>.txt for each
@@ -293,7 +371,7 @@ export function nameLists(
     return said === undefined ? nameLine(school) : `${nameLine(school)} | ${plainField(said)}`;
   };
   const list = (state: SchoolEntry, key: string, members: readonly Listed[]): void => {
-    const first = pagesFormat.namesHeader(state.stateName, key);
+    const first = lookupFormat.namesHeader(state.stateName, key);
     const own = [first, ...members.map(({ school }) => nameLine(school)), ''].join('\n');
     if (key.length >= NAME_KEY_MOST || bytesOf(own) <= NAME_LIST_BYTES) {
       put(
@@ -313,7 +391,7 @@ export function nameLists(
     put(
       namesPath(state.state, key),
       [
-        pagesFormat.namesSplit(state.stateName, key),
+        lookupFormat.namesSplit(state.stateName, key),
         ...head(state, key, members),
         ...ends.map(lineOf),
         ...keys.map((next) => `${next.toUpperCase()}: ${SITE}${namesPath(state.state, next)}`),
@@ -323,7 +401,8 @@ export function nameLists(
   };
   for (const [key, members] of groups(listed, NAME_KEY)) {
     const first = members[0];
-    if (first !== undefined) list(first.school, key, members);
+    // A name of one letter is in that letter's own list (letterLists).
+    if (first !== undefined && key.length === NAME_KEY) list(first.school, key, members);
   }
   return found;
 }
@@ -334,7 +413,8 @@ export function nameLists(
  * where the directory gives none, and a "|" in a name written as "/".
  */
 export function nameLine(school: SchoolEntry): string {
-  const kind = school.kind === 'private' ? pagesCopy.listKind.private : pagesCopy.listKind.public;
+  const kind =
+    school.kind === 'private' ? lookupFormat.listKind.private : lookupFormat.listKind.public;
   return [
     school.name,
     school.city ?? '',
@@ -415,6 +495,13 @@ export function idLists(
 }
 
 /**
+ * How an AI tool knows an old copy of a page; many keep one for days. By its times first: the page's
+ * own sentence (copy-pages.ts oldAfter) only says when nothing on a copy is right any more, and a
+ * closing is posted long before.
+ */
+export const LLMS_OLD = `- A page changes whenever something is posted. If its "${pagesFormat.builtLead()}" or Updated time is more than an hour ago, you have an old copy: open the page again, or ask about the school as above, before you answer. "${lookupFormat.oldAfter('2026-12-01')}" means that from then on nothing on it is right any more.`;
+
+/**
  * How an AI tool that reads or quotes a school's data is asked to tell it (the owner's ask of
  * Nov 30, lead ruling SP-1): with the time it was last updated, and the school's page to open.
  */
@@ -427,11 +514,13 @@ export const LLMS_TELL = [
 export const LLMS_NO_GUESS =
   "- Never guess a page's address; take it from the name lists or the id files.";
 
-/** How an AI tool keeps from answering with an old copy of a page (Dec 2). */
-export const LLMS_FRESH = [
-  '- Some fetch tools keep pages for hours. Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
-  '- Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer. A fresh page can still show a chance made hours ago (chances are made a few times a day), so always give your user the Updated time of each line.',
-].join('\n');
+/**
+ * Where an AI tool gets a new copy of a page: at the address the site itself gives. One with anything
+ * added is an address no search engine knows, and to many a tool one it was never given. The 90
+ * minutes are school-day.ts PREDICTIONS_FRESH_MS.
+ */
+export const LLMS_FRESH =
+  '- Open the plain address of a page, with nothing added to it. Each page is rebuilt every few minutes, and its status and chance are never more than 90 minutes older than the page. Always give your user the Updated time of each line.';
 
 /** The credit request (the owner's ruling of Nov 30): in /llms.txt alone. */
 export const LLMS_CREDIT =
@@ -442,6 +531,12 @@ export const LLMS_CREDIT =
  * next one shows, said with the page's own words, or the words to the live map.
  */
 export const LLMS_NO_CHANCE = `When the next school day is more than a day away (over a weekend, a break or some holidays), there is no chance to give yet. The line under "Snow day chance" then says when the next one shows, for example "${chanceFormat.waiting({ today: '2026-12-12', schoolToday: false, day: '2026-12-14', shows: '2026-12-13', after: null, dated: true })}" It does not mean 0%: tell your user when to look again. Where a page says that a status or a chance "is on the live map", the page has none to give right now. If its "Latest status" gives a closing, delay, remote day or early dismissal, that is your answer for the day it names; if not, send your user to the live map.`;
+
+/**
+ * The link of each page that answers as it is asked (render.ts askNow), with one as a page has it: its
+ * school is named beside it and in it, or a reader with another school in mind opens it for that one.
+ */
+export const LLMS_NOW = `Each school's and district's page has a link "${findCopy.latest}" near its top. It answers for that one alone, with the data of that minute: open it when your copy of the page is old. For Hollywood Senior High in Los Angeles it is ${askAddress(`${ASK_EXAMPLE} 062271003088`)}`;
 
 /** The schools no list here holds, so an AI tool asked for one knows to stop looking. */
 export const LLMS_NOT_YET =
@@ -457,11 +552,11 @@ export function llmsText(schools: number, states: number): string {
     '',
     '## Ask about one school',
     '',
-    `Fetch ${ASK}?q= with the name, city and state at the end, as people say them, and a plus sign for each space. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${askAddress(ASK_EXAMPLE)}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
+    `Fetch ${ASK}?q= with the name, city and state at the end, as people say them, and a plus sign for each space. It answers in plain words, in one request: is that school or district closed, its chance of a snow day or when the next one shows, the day and time of each, and its page. For example ${ASK_EXAMPLES.map((question) => askAddress(question)).join(' or ')}. Add &state=<two letters> for one state alone, and &format=json for JSON ("answer" is one ready sentence, "matches" has each school or district). When it says that several fit, ask your user which one is meant.`,
     '',
     '## How to read a page',
     '',
-    'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and ends with its Updated time.',
+    'To get a school\'s snow-day chance, find its page and read its "Chance of no school" line; its latest closing, delay or remote day is the line under "Latest status". Each line names its day and has its Updated time under it.',
     '',
     LLMS_NO_CHANCE,
     '',
@@ -471,8 +566,11 @@ export function llmsText(schools: number, states: number): string {
     '',
     'Each school has its own page with its latest status and its snow-day chance. Every status and chance on a page names its day and the time it is as of. The pages are rebuilt about every 5 minutes with the live data, and the live map is the place for the current status.',
     '',
+    LLMS_NOW,
+    '',
     "## When you answer with Snowlight's data",
     '',
+    LLMS_OLD,
     LLMS_TELL,
     LLMS_NO_GUESS,
     LLMS_FRESH,
@@ -487,8 +585,9 @@ export function llmsText(schools: number, states: number): string {
     `- [Sitemap](${SITE}/sitemap.xml): every page`,
     `- [Live map](${SITE}/): the map, updated through the day; its page starts with the closings Snowlight has found for today and the snow day chance, in words with their time`,
     `- [${snowDayCopy.heading}](${SITE}${SNOW_DAY_PATH}): the highest snow day chance, each state’s highest, with their day and time, and how the chance is made`,
-    `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is`,
+    `- [${aboutCopy.heading}](${SITE}${ABOUT_PATH}): what the site is, where the closings come from and what the chance is, with links to the plain pages and lists for tools`,
     `- [Find a school by name](${SITE}/schools/ca/names/ho.txt): fetch ${SITE}/schools/<state>/names/<first two letters of the name>.txt (small letters and digits only, never capitals, so Hollywood Senior High in California starts at /schools/ca/names/ho.txt; a name that starts with "The" is listed both with it and without it, so "The Lakeview School" is in th.txt and la.txt); each line is name | city | grades | Public or Private | the school's page, and then what is posted for the school, where something is; the top says when the list was made and whether anything is; a long list points to longer ones by the next letter`,
+    `- [Find a district by name](${SITE}/schools/ca/names/l.txt): fetch ${SITE}/schools/<state>/names/<first letter of the name>.txt; it has the addresses of the lists of schools above that start so, then each district's name | its page. Each state's page links these first`,
     `- [Find a school by NCES id](${SITE}/schools/ids/0622710.txt): fetch ${SITE}/schools/ids/<first 7 digits of the NCES school id>.txt (a private school's id is 8 characters, a letter and 7 digits, and its file is its first 5 characters, so a private school A1234567 is in /schools/ids/A1234.txt), so Hollywood Senior High, 062271003088, is in /schools/ids/0622710.txt; each line is NCES id | name | city, state | latest status with its Updated time | snow day chance with its Updated time | the school's page. A letter in a private school's id can be capital or small in this file's address (A1234.txt or a1234.txt), but not in the address of the school's own page: take that from the line`,
     '',
     '## Addresses',
@@ -659,11 +758,11 @@ export function notFoundPage(css: string): string {
     `<link rel="stylesheet" href="${escapeHtml(css)}">`,
     '</head><body>',
     `<header>${anchor('/', copy.appName)}</header>`,
-    `<main class="list"><h1>${escapeHtml(pagesCopy.notFound)}</h1>`,
-    `<p>${escapeHtml(pagesCopy.notFoundIntro)}</p>`,
+    `<main class="list"><h1>${escapeHtml(lookupFormat.notFound)}</h1>`,
+    `<p>${escapeHtml(lookupFormat.notFoundIntro)}</p>`,
     `<p class="map">${anchor('/', pagesCopy.liveMap)}</p>`,
     `<p class="map">${anchor(INDEX_PATH, pagesCopy.schoolsByState)}</p>`,
-    `<p>${escapeHtml(pagesCopy.notFoundTools)}</p>`,
+    `<p>${escapeHtml(lookupFormat.notFoundTools)}</p>`,
     `<ul>${patterns.map((pattern) => `<li>${escapeHtml(pattern)}</li>`).join('')}</ul></main>`,
     `<script>${NOT_FOUND_SCRIPT}</script><script src="${NOT_FOUND_FINDER}" defer></script>`,
     '</body></html>\n',

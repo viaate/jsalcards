@@ -35,6 +35,7 @@ import type { StatusKey } from '../copy.ts';
 import { decodeDay } from '../data/closings.ts';
 import { mapDay, zoneOf, zonesOf } from '../data/map-day.ts';
 import type { MapZones } from '../data/map-day.ts';
+import type { WhyDetail } from '../data/forecast-detail.ts';
 import {
   NO_STATUS,
   PREDICTIONS_AHEAD_MS,
@@ -80,16 +81,24 @@ export interface Block {
   readonly timeZone: string;
   /**
    * What of the lines a page's lastmod counts as a change (changes.ts): each posted row's day and
-   * what it says, '' for none; for a chance, its day, '' for the words in its place while the next
-   * is waited for (`waits`).
+   * what it says, '' for none; for a chance, its day (the build adds how high it is and what it is
+   * from, changes.ts chanceKey), '' for the words in its place while the next is waited for (`waits`).
    */
   readonly key: string;
+  /**
+   * The day after which this is old: a chance's own; the last day before the next one shows; for a
+   * status with something posted, the day the map shows. A page says the earlier of its two
+   * (render.ts oldOnce).
+   */
+  readonly until?: LocalDate | undefined;
   /** Whether it is no chance but the words in its place: when the next one shows. */
   readonly waits?: true;
   /** A chance's chance of no school, 0 to 1. */
   readonly chance?: number;
   /** A chance's one plain reason, as the panel says it under the chance, or null for none. */
   readonly reason?: string | null;
+  /** What that reason is from: the file's own why of the day, or null where it gives none. */
+  readonly why?: WhyDetail | null;
   /** A status's days, as its first sentence answers for them (copy-pages.ts answer); null for none posted. */
   readonly days?: readonly PostedDay[];
 }
@@ -405,6 +414,7 @@ export function statusBlock(context: LiveContext, school: number, district: numb
       timeZone,
       days: rows.map((row) => ({ day: row.day, status: row.status })),
       key: keys.sort().join(' '),
+      ...(posted[0] === undefined ? {} : { until: shown ?? posted[0].day }),
     };
   } catch {
     // A zone or a value the formatters refuse: no status rather than a wrong one.
@@ -412,9 +422,9 @@ export function statusBlock(context: LiveContext, school: number, district: numb
   }
 }
 
-/** The calendar day after `day`. */
-export function nextDay(day: LocalDate): LocalDate {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+/** The calendar day after `day`, or `days` after it. */
+export function nextDay(day: LocalDate, days = 1): LocalDate {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /**
@@ -473,7 +483,7 @@ export function chanceBlock(
       // is for, there is none to come.
       if (!waitsForNextDay(outlook, NONE_DECIDED, at)) return null;
       const today = format.localDay(at, outlook.timeZone);
-      const next = nextChance(today).day;
+      const { day: next, shows } = nextChance(today);
       const taken =
         posts === null
           ? postedRows(status, today).some(({ day }) => day === next)
@@ -485,9 +495,12 @@ export function chanceBlock(
         generatedAt: predictions.generated_at,
         timeZone: outlook.timeZone,
         key: '',
+        // On the day it shows, a copy without it is old; that day itself is the last one left then.
+        until: shows > today ? nextDay(shows, -1) : today,
         waits: true,
       };
     }
+    const why = forecast.detail?.why ?? null;
     const reason =
       school === null || unit === null || explain === null
         ? null
@@ -498,7 +511,7 @@ export function chanceBlock(
             district,
             unit,
             at,
-            base: forecast.detail?.why?.base,
+            base: why?.base,
           });
     return {
       lines: [pagesFormat.chanceLine(forecast.day, forecast.noSchool, forecast.delay)],
@@ -506,8 +519,10 @@ export function chanceBlock(
       generatedAt: predictions.generated_at,
       timeZone: outlook.timeZone,
       key: forecast.day,
+      until: forecast.day,
       chance: forecast.noSchool,
       reason,
+      why,
     };
   } catch {
     return null;

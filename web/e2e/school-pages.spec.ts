@@ -127,6 +127,7 @@ test.describe('the open site', () => {
   let server: PreviewServer | undefined;
   let site = '';
   let today = '';
+  let next = '';
   /** When the live files were made: each block's Updated time. */
   let made = '';
 
@@ -149,7 +150,7 @@ test.describe('the open site', () => {
     // The live files of this moment (liveFiles): Shawnee Mission East closed on its today, and
     // its chance the next day's, whatever the time of day the build runs.
     const files = liveFiles(Date.now());
-    today = files.days[0];
+    [today, next] = files.days;
     made = files.at;
     const live = path.join(root, 'live');
     mkdirSync(path.join(live, 'live'), { recursive: true });
@@ -219,7 +220,15 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`);
     await expect(page.locator('h1')).toHaveText('Shawnee Mission East High');
     await expect(page.locator('main')).toContainText(closed);
-    await expect(page.locator('main p.at')).toHaveText([updated, updated]);
+    // Once, under the closing: the day after which a copy of the page is old, the one the map
+    // showed at the build (the next from 3:30 PM). The chance under it is for the next.
+    const first = page.locator('main p.at').first();
+    const isNext = (await first.textContent())?.includes(`After ${format.day(next)},`) === true;
+    const shown = format.day(isNext ? next : today);
+    await expect(page.locator('main p.at')).toHaveText([
+      `${updated}. After ${shown}, this copy is old: open this page again.`,
+      updated,
+    ]);
     await expect(page.locator('main')).toContainText(
       /Chance of no school on \w{3}, \w{3} \d+: \d+%/u,
     );

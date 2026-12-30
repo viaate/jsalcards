@@ -21,6 +21,8 @@
  *                   and for one that is no name's
  *     #7                                                   how long the words after it are
  *     <word> <how many names have it>
+ *   i<bucket>.bin   every school and district by its NCES id, a line each without its words, the
+ *                   schools of a district with it (idFile)
  *   all.bin         the first line of the others alone: it says that the folder is there
  *
  * A line has all that an answer says of a school but its closing and its chance, so no other file
@@ -83,6 +85,8 @@ export function schoolsInTowns(text: string, key: string): Map<string, number> {
 /** There whenever the folder is: a word file that is missing beside it holds no word. */
 export const FIND_HEAD = 'all.bin';
 export const wordFile = (bucket: number): string => `w${String(bucket)}.bin`;
+/** The file that has the line of an id: a school's first 7 digits are its district's. */
+export const idFile = (id: string): string => `i${String(bucketOf(id.slice(0, 7)))}.bin`;
 /** The file of the words that start as `word` does. */
 export const lettersFile = (word: string): string => `d${word.charAt(0)}.bin`;
 
@@ -302,6 +306,8 @@ export function packFind(
   const { generated_on, schools, districts } = directory;
   const head = `${[FIND_FORMAT, generated_on, schools, districts].join('\t')}\n`;
   add(FIND_HEAD, head);
+  for (const each of listed)
+    add(idFile(each.id), `#${each.state}\n${'\t'.repeat(6)}${factsOf(each).join('\t')}\n`, head);
   for (const [key, states] of byWord) {
     const text = [...states].map(([state, lines]) => `#${state}\n${lines.join('\n')}\n`).join('');
     add(wordFile(bucketOf(key)), `@${key}\n${text}`, head);
@@ -495,6 +501,17 @@ export function wordsOf(
     each(text.slice(from, from + length), Number(text.slice(from + length + 1, end)));
     from = end + 1;
   }
+}
+
+/** The school or district of `id` in the text of its file: for `state` alone, or in its own first. */
+export function entryOfId(text: string, id: string, state: string | null): Entry | null {
+  for (let at = -1; (at = text.indexOf(`\t${id}\t`, at + 1)) >= 0;) {
+    const from = text.lastIndexOf('\n#', at) + 2;
+    const inState = text.slice(from, from + 2);
+    if (state === null || state === inState)
+      return entryOf(text.slice(from + 3, text.indexOf('\n', at)), inState);
+  }
+  return null;
 }
 
 /** A line taken apart. */

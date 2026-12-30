@@ -14,15 +14,16 @@ and `/llms.txt`, so search engines and AI tools can read and index each school o
 | `/schools/<st>/<name>-<NCES id>/`   | a school                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `/districts/<st>/<name>-<NCES id>/` | a district: its status and chance, the districts near it (below), every school of it                                                                                                                                                                                                                                                                                                                                |
 | `/schools/<st>/names/<ab>.txt`      | plain text for tools: a state's schools whose names start with `<ab>` (letters and digits only, lower case), one line each, `name \| city \| grades \| Public or Private \| page`, then what is posted for the school, if anything is; over them the day and time, how many have something posted, and when chances are back (below); a list over 16,000 B points to longer ones by the next letter (in no sitemap) |
+| `/schools/<st>/names/<a>.txt`       | plain text for tools, by one letter or digit: the addresses of the lists by two (above) that start so, then the state's districts whose names do, `name \| page`; where those take it over 16,000 B they are in `<ab>-districts.txt`, by two letters (in no sitemap)                                                                                                                                                |
 | `/schools/ids/<key>.txt`            | plain text for tools: the schools whose NCES ids start with `<key>`, one line each, `NCES id \| name \| city, state \| latest status · Updated time \| snow day chance · Updated time \| page` (below; in no sitemap); one whose `<key>` has a letter is there with it small too                                                                                                                                    |
-| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, our accounts (below)                                                                                                                                                                                                                                                                            |
+| `/about/`                           | "What is Snowlight Map?": what the site is, where the closings come from, what the chance is, how to find a school, links for tools, our accounts (below)                                                                                                                                                                                                                                                           |
 | `/snow-day-chance/`                 | "Snow day calculator: tomorrow’s chance by school or ZIP code": the highest chances by state, a box to find a school, and how the chance is made (below)                                                                                                                                                                                                                                                            |
 | `/pages/now.json`                   | what the front page's running map cannot read for itself ("The front page's answer", below; in no sitemap)                                                                                                                                                                                                                                                                                                          |
 | `/404.html`                         | what GitHub Pages serves for any address with no file: how to find a school (below)                                                                                                                                                                                                                                                                                                                                 |
 | `/sitemap.xml`, `/sitemaps/*.xml`   | every page, with its lastmod where it is known ("When a page last changed", below): `schools-1.xml` to `schools-3.xml`, `districts-1.xml` and `hubs-1.xml` (the map, the lists, `/snow-day-chance/`, `/about/` and, once it is there, `/developers/`), the names search engines have read since Dec 1                                                                                                               |
 | `/<key>.txt`                        | IndexNow's key ("Telling search engines", below)                                                                                                                                                                                                                                                                                                                                                                    |
 | `/robots.txt`                       | every crawler let in, the main AI crawlers by name, the sitemap                                                                                                                                                                                                                                                                                                                                                     |
-| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to ask for a new copy of a page (`?t=`), what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
+| `/llms.txt`                         | what the site is and is called, how to tell a user when the data was last updated and where to check it, never to guess a page's address, how to ask about one school (`/ask`, docs/ask.md), how to tell whether a copy of a page is old, what a page says where it has no chance to give, that schools in Alaska and Hawaii have no page yet, the name lists and id files, and the credit request                  |
 
 A school's page says its latest status and its chance of a snow day as Snowlight had them when
 the site was built, each line dated and with its `Updated` time (the live file's `generated_at`,
@@ -35,12 +36,18 @@ reason points at the panel's rows; then, only where there is a chance, one sente
 school it is for, so nobody takes it for another of the same name: "This chance is for Shawnee
 Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208." (each part where
 the directory gives it). Under the page's build time a person reads "The live map may be newer
-than this page."; how an AI tool asks for a new copy (`?t=`) is in `/llms.txt` alone
-(`LLMS_FRESH`). No page carries a credit, source or license line: the credit request is in
+than this page."; that an AI tool opens the plain address, with nothing added to it, is in
+`/llms.txt` alone (`LLMS_FRESH`).
+No page carries a credit, source or license line: the credit request is in
 `/llms.txt` alone (the owner's ruling of Nov 30). `/about/` alone says where the closings and the
 chance come from, in general words and naming no list's owner: that question is what it is for.
 A school's page opens with its build time and that line; both are marked `data-nosnippet`, so a
 search engine's result never quotes them.
+
+Under its name, after what it is and where, a school's and a district's page has its own question as a link, "Ask for its
+latest" (`askNow`), with its name, place and NCES id, so that it brings that one alone: whoever reads an old copy of the
+page has today's answer one step away. It says "ask", for beside words like "right now" an old copy's status under it
+would read as the newest.
 
 While no school day is ahead in the predictions file (from a Friday's 7:30 AM until Sunday's first
 pass, on some holidays, in a break), there is no chance to say yet, and the page says when the next one
@@ -54,6 +61,21 @@ posted for the school, its panel gives no such line, but its page still does: a 
 day of the break gets its next chance when the others do. Only where the posted day is the very day
 the next chance is for does the page point to the live map; a district's page does so where every
 school of it has a status for that day.
+
+A search engine or a chat tool can keep a page for weeks and read a chance out of it as if it were
+today's. So the chance's own line has its day in it, and after an `Updated` time the page says once
+after what day a copy of it is old (`copy-pages.ts` `thenOld`, `lines.ts` `Block.until`): "After Thu,
+Dec 17, this copy is old: open this page again." For a chance it is the chance's day, and where the
+next chance is waited for, the last day before that one shows (on that day itself, before it is
+there, that day). For a closing or another change posted it is the day the map shows. A page has it
+once, for two days on one page would leave a reader to choose (`render.ts` `oldOnce`): the earlier
+one, under the status where something is posted, else under the chance. A state's page has it at its
+top, after the time its closings were read, by the first day it speaks of, or its highest chance's
+where that is earlier; where the closings could not be read, after its highest chance. An id file has
+it once, in its first line; the lists by name hold no chance. The sentence says when a copy is old for
+certain, not that it is right until then: a closing can be posted ten minutes after the copy was made.
+So `/llms.txt` (`LLMS_OLD`) goes by the times first: a page whose build or `Updated` time is more than an
+hour ago is an old copy.
 
 Under the map link, a school's page and its district's page have a section headed "Past winters"
 (`history.ts`): what that standing file says of the district (a private school's own row), in the
@@ -133,7 +155,9 @@ state's page, whenever the file was read. It ends with "How to find a school" (`
 short paragraphs with one school's page, its name list and `/llms.txt` as links: a tool that keeps a
 page's sentences read nothing in the lists of links above them.
 
-Under the button, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md).
+Under the button, `/schools/` and each state's page say how to ask about one school by its name (`askLine`, docs/ask.md),
+with one address that has a name in it as a link: some tools open only links they were given. On a state's page it asks
+about a school of that state, its high school with the most students (`askExampleIn` in `src/pages/build.ts`).
 A state's page lists districts, not schools, so it also has a folded row of links to that state's own name lists.
 
 A row that opens a page has an arrow to the right, one that unfolds an arrow down; the closings' own
@@ -147,6 +171,10 @@ commas kept out of sight: "Alder Valley, 11 of 12 schools, Closed". On these lis
 hanging loses its end (`listName`): "… School District of the City of", or a county cut short, "…
 School District No. 4 in the county of Cedar and St". Its own page and the map keep it.
 
+A state's lists by name can be over 300 links, and some readers are given only a page's first links, 255 or so. So before
+all that is posted its page has a row with its lists by one letter (`letterLists`), 36 at most: the first 60 links of any
+state's page lead to every one of its districts, in two steps or three, and schools, in five at most, a storm day too.
+
 People stay on these pages and on `/schools/`; only a school's and a district's page sends them on
 to the map.
 
@@ -159,13 +187,17 @@ linked, with its distance and what is posted for it. A district is measured from
 schools, a private school from itself, by the staged `points.bin`. A district whose schools are all
 charter or online ones is named only where fewer than 8 others are in reach. A school's page names
 the nearest 4 and, of the other 4, those with something posted: there are some 118,000 of them, and
-all 8 on each would add 46 MB more. With more than 20,000 schools listed, it names the nearest 4
+all 8 on each would add 46 MB more. With more than 10,000 schools listed, it names the nearest 4
 alone. Without a closings file to read, the names and links stand alone; without the schools' places
 there is no section. A closing near a page moves no lastmod of it. Over the directory of Oct 14 and
 a storm day's closings (Dec 15, 1,693 schools) "Near here" is 79 MB of the pages, and the whole site
 about 847 MB. With half the country's schools closed on both days and a chance with its reason for
 every district (made up) the site came to 1,009 MB, past the limit below, so its school pages went
 without "Near here": 859 MB, written in 99 seconds (28 on the storm day).
+
+On Dec 30, with a link to its own answer on every page, the pages and sitemaps are 769 MB in a break, 777 MB on a calm
+school day and 790 MB with 6,000 schools listed (made up); all the rest of the site is 167 MB more. So such a storm is
+some 8 MB past the limit below, and takes "Near here" from the schools' pages for as long as it is up.
 
 The pages are written by `web/tools/school-pages.ts` (with `web/src/pages/`) at the end of
 `vite build`, from the directory `npm run stage` staged and the live files
@@ -314,7 +346,12 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
 - **`/about/`** (`src/pages/about.ts`, words in `src/copy-about.ts`) says what Snowlight is, for a
   person and for a search engine or an AI tool asked what "Snowlight Map" is. The build fills in the
   count of schools; the hours the closings are read are held to `pipeline/snowlight/live/cadence.py`
-  by `web/tests/about-page.test.ts`. Its JSON-LD names the organization, with "Snowlight Map" as its
+  by `web/tests/about-page.test.ts`. "How Snowlight guesses" opens `/snow-day-chance/#how`, which
+  says it without a script. Under "Links for apps and other tools" (`toolRows`) stands every plain
+  page and list as a link that works, with its whole address in words: `/ask` and two questions put
+  to it, the example school's page, its state's, its list by name, its district's file by id, the
+  sitemap and `/llms.txt`; beside them, how old what a page says can be.
+  Its JSON-LD names the organization, with "Snowlight Map" as its
   other name and our accounts on Instagram, TikTok and X as `sameAs`; the front page's `WebSite`
   block gives that other name too. The menu's last row and the footer of each list (`/schools/`, a
   state's, its private schools') lead to it. The 136,000 school and district pages do not, for the
@@ -397,6 +434,9 @@ nothing was posted, or that it was open. So each list says it itself (`nameLists
 What is posted never changes which lists there are (their size is taken without it), and no list is in a sitemap, in the
 record of changed pages or told to a search engine.
 
+The lists by one letter lead only to lists and to districts' pages. They say that what is posted is on each page, and the
+same on every day.
+
 ## When a page last changed
 
 A search engine trusts a sitemap's lastmod only where it is right every time, and the site is
@@ -407,15 +447,28 @@ first found the page saying something new:
 - a closing, delay, remote day or early dismissal posted, changed or taken down, or over: for the
   school's page, its district's and its state's list (and the private schools'), but not for a page
   that names it only under "Near here";
-- a chance for another day. The number alone moves with every forecast and is no change, and nor
-  are the words in a chance's place (when the next one shows, or that it is on the live map): they
-  leave the record as it was (`lines.ts` `Block.key`), so from a Friday's chance to Monday's is one
-  change, on the Sunday, and a winter break has none until its last day, when the first chance
-  after it is there (`web/tests/pages-wait.test.ts`). A page first seen while it waits is kept as
-  having no chance yet, so its first chance counts too, also where the record starts in a break;
+- a chance for another day, or for the same day one that climbs to 10%, 30% or 50% (`chanceKey`). It
+  climbs each step once a day: one that falls is no change, nor is one that rises again over the same
+  step. Within a step the number moves with every forecast and is none either;
+- on a school's page, which gives the chance's one plain reason, an alert that comes, goes or is
+  over: the reason is another then, whatever the number. Over the forecasts of Dec 13 to 16, 2026, the
+  steps and the alerts together made 1% to 8% more changes than the new days alone;
+- a chance that leaves the page: its day is under way (7:30 AM) and no school day comes right after
+  it, on a Friday or on the last day before a break. What stands in its place then (when the next one
+  shows) turns with the calendar and is no change, whatever it says, and nor are the words that point
+  to the live map where a live file could not be read (`lines.ts` `Block.key`). So a weekend is two
+  changes, Friday morning's and the Sunday's on which Monday's chance is there, and a winter break
+  has none between its last school day and the Sunday before school (`web/tests/pages-wait.test.ts`);
 - the school's or the district's own facts, by a new directory or a new standing file (its past
   winters);
-- for `/about/`, its words, the row to `/developers/` among them, or its count of schools.
+- the words all of these pages share, written anew. No build can tell that by itself, so `REWRITTEN`
+  in `src/pages/changes.ts` says when it last happened, and is moved by hand to the day such a change
+  goes live. The first build that has another `REWRITTEN` than the record dates every school's and
+  every district's page by itself, once: the new words are first on them then.
+  `web/tests/page-words.test.ts` fails when the words change, and says what to do;
+- a page that is new on the site: its first build;
+- for `/about/`, its words, its links for tools and the row to `/developers/` among them, or its
+  count of schools.
 
 Each build keeps what it saw of every page in `web/.pages/seen.json` (5.4 MB for the 136,438
 pages of Dec 27; about 0.5 s of the build), and the next reads it. `preview.yml` carries it from
@@ -424,9 +477,12 @@ nothing new keeps nothing new. Beside the pages it keeps the posted rows of each
 by day, which tell a closing that is over from one taken back ("Telling search engines", below). A
 build from before Dec 29, 2026 passes over them and keeps none; after such a record a closing that
 is over is told as a status once, and nothing is told again. A live file that a build could not read
-changes nothing. A page seen for the first time, and every page when the record is lost, has no
-lastmod until something of it changes; `/schools/` and the map never have one. The `Updated` times on the page are the
-files' own, as before.
+changes nothing. When the record is lost, no page has a lastmod until something of it changes, on a
+school day the same morning: no date is better than a wrong one. `/schools/` and the map never have
+one. The record also keeps the `REWRITTEN` it was made with, and when a build first had it. A record
+without it is an older build's (December 2026), and every page of it is dated by the build that
+follows. The `Updated` times on the page
+are the files' own, as before.
 
 ## Telling search engines
 
@@ -436,22 +492,88 @@ It is on: turn it off by `"on": false` in `web/indexnow.json`, and on again the 
 beside it is no secret: `web/public/<key>.txt` serves it, which is how an engine knows the sender
 has the site; a new key needs both changed.
 
-While it is on, the build picks the addresses that changed since the last one
-(`tools/indexnow.ts`): what a status changed first, then the highest chances, at most 10,000 a UTC
-day and at most 3,000 of them for anything but a status, so the evening every chance turns to a
-new day leaves room for a storm's closings. A school's or a district's page whose posted day is
-only over, with nothing else new, does not count as a status there: such pages come after the new
-closings and before the chances, at most 1,000 a day of those 3,000. Midnight in the east is 05:00
-UTC, and after a storm day thousands of them would otherwise use up the UTC day's 10,000 before the
-new morning's closings are posted. A closing taken back while its day goes on is a status, and so is
-every change of a state's list, of which there are few. The page's lastmod moves in every case. The
-pick and the day's count are kept with the record above before anything is sent; with no record of today, today counts as used. So the first build
-after the switch is turned on sends nothing, and sending starts with the first build of the next UTC
-day, with only what changed since the build before it. After the deploy,
-`scripts/indexnow.mjs` sends that pick in one request, only from this repository's default branch,
-and says in the run's notices how many it sent and what the answer was. It never tries twice and
-never fails a deploy. A run started again by hand (attempt 2 and up) sends nothing: it could send
-the same addresses twice while the day counts them once. `node scripts/indexnow.mjs .pages --dry` says what a build here would send.
+While it is on, the build picks from the addresses that changed since the last one
+(`tools/indexnow.ts`), at most 10,000 a UTC day and at most 5,000 of them for anything but a status,
+so that the morning every chance turns to a new day leaves a storm's closings their 5,000. In this
+order:
+
+1. what a status changed;
+2. a school's or a district's page whose posted day is only over, with nothing else new, at most
+   1,000 a day. Midnight in the east is 05:00 UTC, and after a storm day thousands of them would
+   otherwise use up the UTC day before the new morning's closings are posted. A closing taken back
+   while its day goes on is a status, and so is every change of a state's list, of which there are
+   few;
+3. a chance of 30% or more that is new: for a new day, or risen to 30% or 50% on its day, or with
+   another reason; the highest first;
+4. new facts, a new page among them;
+5. the rounds (below), districts before high schools.
+
+A page's lastmod moves in every case, told or not.
+
+### Rounds
+
+New words (`REWRITTEN`, above) are on all 136,591 school and district pages at once, and so is a new
+chance day each school morning: a day has no room for that. So two kinds of page have rounds, the
+18,227 districts and the 19,066 high schools (grades 9 and up), and the other schools' pages are left
+to their lastmod in the sitemaps.
+
+**New words** have one round, in which each of those pages is told once: by address, so every district
+before the first high school, at most 5,000 a day, in 8 days or more. It begins at 16:00 UTC on the
+second day after the words came (`WORDS_WAIT`; the day's new chances are on the pages by that hour), so
+words that change twice within two days are told once. `web/.pages/indexnow.json` keeps the last
+address told (`round`), and a day the closings took only makes the round longer, up to 21 days after
+the words came (`WORDS_DAYS`): then they are not new any more, and it is over however far it got. So
+rounds turned on a month later tell nothing old. A page with something posted, or with a chance of 30%
+or more, is passed over: it is told of the closing, and of the chance when it climbs there and on each
+new day of it. `REWRITTEN` moved again begins the round anew.
+
+**A new chance day**, once no such round is open, is told for 8 parts of about 4,700 of those pages, one
+a day by the page's address: such a page is told when its chance turns, or climbs a step, on its own
+day. What is left of a part when the UTC day ends is not told later (`waiting`).
+
+**The closings go first.** The rounds take at most 500 addresses with one build (`PARCEL`), after all
+else that build tells, and only while 5,000 of the day's 10,000 are left when they have (`ROUNDS_LEAVE`).
+So a storm's evening has its 5,000 whatever the rounds took before it, and on a day on which 5,000 or
+more closings were told by 16:00 UTC there is no round. A small parcel also keeps small what is lost
+to an answer of too many (below).
+
+`"rounds": false` in `web/indexnow.json` stops the rounds alone; a file without the word has them off.
+With `"on": false` a build picks nothing and keeps the record as it was, so a round goes on from where it
+was once that is turned on again, and never starts over.
+
+What IndexNow's own rules say (read Dec 30, 2026) sets the limits of this:
+
+- it is for an address "which has been added, updated, or deleted"
+  (https://www.indexnow.org/documentation), "not intended for retroactive submission of older
+  changes", and unchanged pages are not to be sent again (https://www.indexnow.org/faq). So there is
+  no round for pages an engine only holds an old copy of: every address told has something new on it
+  since the build before, or the new words of all pages, and is told once for it;
+- "If your entire site has been recently updated ... it is acceptable to submit all URLs" (the same
+  page): the ground for a round after new words;
+- the same page also says to "focus IndexNow submissions on meaningful changes" and "avoid submitting
+  every small layout or cosmetic change", and gives as one reason for an answer of 422 that "the same
+  URL is being submitted repeatedly without meaningful changes". So `REWRITTEN` moves only for words
+  that tell a reader more, never for looks or a comma; changes of the words that are close together go
+  live within two days, for one round; and a page is told at most when a closing, the day, the step or
+  the reason of its chance, or a fact is another. If the log shows 422, turn the rounds off first;
+- at most 10,000 addresses in a request, and an answer of 429 means too many: wait as long as its
+  Retry-After says. `scripts/indexnow.mjs` then writes until when into `web/.hold/`, a day where the
+  answer does not say and at most seven, and `preview.yml` keeps that in a cache of its own
+  (`indexnow-hold-<time>`), which the build and the deploy both read. Until then nothing is told, the
+  closings neither: they are left to the sitemaps, as are the addresses of the request that was turned
+  down, at most 500 of them a round's. The builds pick nothing meanwhile, so no day's room is used up and
+  a round waits where it is; the log says "told to wait until" and when.
+
+### What is kept, and the one request
+
+The pick and the day's count are kept with the record above before anything is sent; with no record
+at all, today counts as used, and sending starts with the first build of the next UTC day. While the
+switch is off the builds keep the record, so the first one after it is turned on again tells what
+changed since the build before it. After the deploy, `scripts/indexnow.mjs` sends that pick in one request, only from this
+repository's default branch, and says in the run's notices how many it sent and what the answer was.
+It never tries twice and never fails a deploy. A run started again by hand (attempt 2 and up) sends
+nothing: it could send the same addresses twice while the day counts them once.
+`node scripts/indexnow.mjs .pages --dry` says what a build here would send.
 
 ## When the pages are built
 
@@ -508,7 +630,7 @@ back"); GitHub fires none for the watch's own runs, so they are not built twice.
 
 On the open site built with a live root (as deployed), each school page also names
 `/pages/<hash>.js` (`web/src/pages/live.ts`, bundled on its own by the plugin with the live
-roots and the directory's stamp; about 62 kB, 21 kB gzipped, and `web/tests/pages-live-size.test.ts`
+roots and the directory's stamp; about 64 kB, 22 kB gzipped, and `web/tests/pages-live-size.test.ts`
 keeps it there: of the panel's words it takes single ones alone). The map's scripts are untouched,
 its first script among them. For a visitor with JavaScript on, it reads `live/closings.json`
 and `predictions/latest.json` from the live root the map reads (its second root when the first
@@ -516,9 +638,10 @@ cannot be reached), when the page is shown and then every 5 minutes while it is,
 status and chance lines, and the first sentence, out again with the build's own rules (`web/src/pages/lines.ts`) at the
 visitor's time, each with its `Updated` time. Until both files are read, and while either is for
 another directory than the page's, the page stays as built, and so does a section whose file is
-the one it was built from (its reason under the chance too). A section from a newer file says
-its lines, its time and, under a chance, the sentence on which school it is for (made from the
-name, grades and address on the page, and gone with the chance), but not the chance's plain
+the one it was built from and whose lines are the same (its reason under the chance too). The day
+after which a copy is old is said once here as well, in the section the build would have it in. A
+section from a newer file says its lines, its time and, under a chance, the sentence on which school it
+is for (made from the name, grades and address on the page, and gone with the chance), but not the chance's plain
 reason: that needs the panel's whole why and the standing file, so the script leaves it to the
 live map (the build passes `reasonOf` to `chanceBlock`; the script does not, and carries none
 of it). Where the newer file has no school day ahead, the section says when the next chance shows,

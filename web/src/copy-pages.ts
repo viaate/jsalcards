@@ -61,13 +61,6 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
   districts: 'All districts',
   allPrivate: 'All private schools',
   otherSchools: 'Other public schools',
-  /** The row to the map on a state's page, where the live file could not be read. */
-  closedOnMap: 'See what’s closed on the live map',
-  /** Under the counties of a day, of the state's others; and on its private schools' page. */
-  otherCounties: 'Nothing posted in the other counties.',
-  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
-  /** On /schools/, over the states with nothing posted, under those with something. */
-  otherStates: 'Other states',
   /** A district's and a school's section on the districts around it (near.ts). */
   nearHere: 'Near here',
   /** Under it, where some of those districts have something posted: of the rest. */
@@ -80,17 +73,6 @@ export const pagesCopy = /* @__PURE__ */ deepFreeze({
     virtual: 'Virtual school',
     private: 'Private school',
   },
-  /** A name list's word for a school's kind: public (charter and virtual too) or private. */
-  listKind: {
-    public: 'Public',
-    private: 'Private',
-  },
-  /** The site's page for an address it has no page at (404.html). */
-  notFound: 'Page not found',
-  notFoundIntro:
-    'There is no page at this address. You can find your school on the live map, or by its state.',
-  /** Above the two address patterns (lookupFormat.notFoundByName and notFoundById). */
-  notFoundTools: 'For apps and other tools:',
 });
 
 /** The map's search field where /?near has no place to show (app/near-link.ts). */
@@ -119,7 +101,7 @@ function moment(instant: Date, timeZone: string): string {
 
 /**
  * Under a school page's build time, for a person who may hold an old copy of the page. How an AI
- * tool asks for a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
+ * tool gets a new copy is in /llms.txt (pages/site-files.ts LLMS_FRESH).
  */
 function builtNote(): string {
   return 'The live map may be newer than this page.';
@@ -171,6 +153,20 @@ function chanceLine(day: string, noSchool: number, delay: number): string {
 }
 
 /**
+ * Once on a page with a chance, the words in its place or a closing, after the Updated time: the day
+ * after which nothing on a copy of it is right any more, so that one read later is never told as
+ * today's. "After Tue, Dec 1, this copy is old: open this page again." It can be old long before: a
+ * page changes whenever something is posted (/llms.txt, pages/site-files.ts LLMS_OLD).
+ */
+function oldAfter(day: string): string {
+  return `After ${format.day(day)}, this copy is old: open this page again.`;
+}
+/** The same after the time in the "Updated" line, or nothing where the block has no such day. */
+function thenOld(day: string | undefined): string {
+  return day === undefined ? '' : `. ${oldAfter(day)}`;
+}
+
+/**
  * Which school a chance is for, so nobody takes it for another of the same name, in the facts the
  * page shows: "This chance is for Hollywood Senior High, grades 9–12, at 1521 N Highland Ave, Los
  * Angeles, CA 90028." Each part only where the directory gives it.
@@ -192,9 +188,9 @@ function namesSplit(state: string, key: string): string {
   return `Schools in ${state} whose names start with ${key.toUpperCase()}, by their next letter or digit. Each line: a list and its address, or name | city | grades | Public or Private | page`;
 }
 
-/** An id file's first line: "Schools whose NCES ids start with 0622710. Each line: ...". */
+/** An id file's first line: "Schools whose NCES ids start with 0622710. Each line: ... When a line’s day is over, ...". */
 function idsHeader(key: string): string {
-  return `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page`;
+  return `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page. When a line’s day is over, this copy is old: open this list again.`;
 }
 
 /**
@@ -205,9 +201,27 @@ function linesAsOf(lines: readonly string[], instant: Date, timeZone: string): s
   return `${lines.join('; ')}${DOT}${updated(instant, timeZone)}`;
 }
 
+/** The site's page for an address it has no page at (404.html): its heading, and its title. */
+const NOT_FOUND = 'Page not found';
+
 /** The 404 page's title. */
 function notFoundTitle(): string {
-  return `${pagesCopy.notFound} | ${copy.appName}`;
+  return `${NOT_FOUND} | ${copy.appName}`;
+}
+
+/** The first line of a letter's list: "Schools and districts in California whose names start with S. ...". */
+function letterHeader(state: string, letter: string): string {
+  return `Schools and districts in ${state} whose names start with ${letter.toUpperCase()}. Each line: the next letter and the list with those names, or a name | its page`;
+}
+
+/** The first line of a list of districts alone. */
+function districtsHeader(state: string, key: string): string {
+  return `Districts in ${state} whose names start with ${key.toUpperCase()}. Each line: name | page`;
+}
+
+/** A line of a letter's list: "SA schools: https://...", "SA districts: https://...". */
+function letterLine(key: string, districts: boolean, address: string): string {
+  return `${key.toUpperCase()} ${districts ? 'districts' : 'schools'}: ${address}`;
 }
 
 /** How the 404 page says to find a school by its name, at `site`. */
@@ -356,9 +370,8 @@ export const pagesFormat = /* @__PURE__ */ deepFreeze({
   someSchools,
   nothingNear,
   chanceLine,
+  thenOld,
   forecastFor,
-  namesHeader,
-  namesSplit,
   openOnMap,
   kindIn,
   districtIn,
@@ -413,7 +426,20 @@ function namesPosted({ state, key, schools, posted, days, at, timeZone }: NamesP
  * refresh (src/pages/live.ts), which bundles pagesFormat whole, carries none of them.
  */
 export const lookupFormat = /* @__PURE__ */ deepFreeze({
+  /** A name list's word for a school's kind: public (charter and virtual too) or private. */
+  listKind: {
+    public: 'Public',
+    private: 'Private',
+  },
+  notFound: NOT_FOUND,
+  notFoundIntro:
+    'There is no page at this address. You can find your school on the live map, or by its state.',
+  /** Above the two address patterns (notFoundByName and notFoundById). */
+  notFoundTools: 'For apps and other tools:',
   idsHeader,
+  oldAfter,
+  namesHeader,
+  namesSplit,
   namesPosted,
   /** The same line where the closings, or the schools' clocks (in the forecast), could not be read. */
   namesUnread: `This list can’t say what is posted right now. The latest is on the live map: ${SITE}/`,
@@ -421,6 +447,11 @@ export const lookupFormat = /* @__PURE__ */ deepFreeze({
   namesChance: 'Each school’s page has its chance of a snow day.',
   linesAsOf,
   notFoundTitle,
+  letterHeader,
+  districtsHeader,
+  letterLine,
+  /** The second line of both: a list with no word on closings was read as "nothing is posted". */
+  letterStatus: 'What is posted is on each page, not in this list.',
   /** How it says to ask about one school (docs/ask.md). */
   notFoundAsk: `By name, with the answer in plain words: ${ASK}?q= with its name and state at the end, and a plus sign for each space.`,
   notFoundByName,
@@ -442,6 +473,8 @@ export const findCopy = /* @__PURE__ */ deepFreeze({
   tools:
     'Apps and other tools can find it in a plain list, by the state and the first two letters of the name. Here are one school, one such list and the guide:',
   guide: 'Guide for apps and other tools',
+  /** On a school's and a district's page, after what it is and where: its own answer at /ask. */
+  latest: 'Ask for its latest',
   /** Over the pages the finder offers, and over one alone. */
   mean: 'Did you mean one of these?',
   meanOne: 'Did you mean this one?',
@@ -592,10 +625,14 @@ function stateAskOne(state: string): string {
 function stateAskAt(code: string): string {
   return `Put its name at the end of this address: ${ASK}?state=${code.toLowerCase()}&q= with a plus sign for each space. Or open the list with the first two letters of its name.`;
 }
+/** After that, before the address with one of the state's schools in it. */
+const ASK_FOR_EXAMPLE = 'For example:';
 
 /** The words of the states' pages and their list alone, apart from pagesFormat as listFormat is. */
 export const stateFormat = /* @__PURE__ */ deepFreeze({
   heading: stateHeading,
+  /** Over the lists by one letter, before all that is posted. */
+  byLetter: 'Schools and districts by the first letter',
   title: stateTitle,
   indexTitle,
   districts: stateDistricts,
@@ -604,6 +641,14 @@ export const stateFormat = /* @__PURE__ */ deepFreeze({
   highest: stateHighest,
   askOne: stateAskOne,
   askAt: stateAskAt,
+  askExample: ASK_FOR_EXAMPLE,
   /** Over the lists by name, two letters each. */
   byName: 'Schools by the first two letters of their names',
+  /** The row to the map on a state's page, where the live file could not be read. */
+  closedOnMap: 'See what’s closed on the live map',
+  /** Under the counties of a day, of the state's others; and on its private schools' page. */
+  otherCounties: 'Nothing posted in the other counties.',
+  otherCountiesPrivate: 'Nothing posted for private schools in the other counties.',
+  /** On /schools/, over the states with nothing posted, under those with something. */
+  otherStates: 'Other states',
 });

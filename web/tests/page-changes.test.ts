@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { PageChanges, shortKey } from '../src/pages/changes';
+import { PageChanges, REWRITTEN, chanceKey, shortKey } from '../src/pages/changes';
 import type { ChangesFile, PageKeys } from '../src/pages/changes';
+import type { WhyDetail } from '../src/data/forecast-detail';
 
 const FIRST = new Date('2026-12-01T12:00:00.400Z');
 const LATER = new Date('2026-12-01T12:05:00.900Z');
@@ -55,31 +56,101 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
     expect(builds([FIRST, blind], [LATER, closed])).toEqual([null, null]);
   });
 
-  it('takes no chance yet as no change, and the first one after it as one', () => {
+  it('moves for a chance that leaves the page and for the next one, and never while it waits', () => {
     const none = { ...OPEN, chance: '' };
     const blind = { ...OPEN, chance: null };
     const next = { ...OPEN, chance: '2026-12-05' };
-    const LATE = '2026-12-01T12:10:00.000Z';
-    // A chance, none yet, then the next one: one change, at the end.
-    expect(builds([FIRST, OPEN], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
-    // The same chance again after none, as a file read late gives it: no change.
-    expect(builds([FIRST, OPEN], [LATER, none], [LAST, OPEN])).toEqual([null, null, null]);
+    const SECOND = '2026-12-01T12:05:00.000Z';
+    const THIRD = '2026-12-01T12:10:00.000Z';
+    expect(builds([FIRST, OPEN], [LATER, none], [LAST, next])).toEqual([null, SECOND, THIRD]);
+    expect(builds([FIRST, OPEN], [LATER, none], [LAST, none])).toEqual([null, SECOND, SECOND]);
     // Seen first with none, even through a build that cannot say.
-    expect(builds([FIRST, none], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
-    expect(builds([FIRST, none], [LATER, blind], [LAST, next])).toEqual([null, null, LATE]);
-    expect(builds([FIRST, blind], [LATER, none], [LAST, next])).toEqual([null, null, LATE]);
+    expect(builds([FIRST, none], [LATER, none], [LAST, next])).toEqual([null, null, THIRD]);
+    expect(builds([FIRST, none], [LATER, blind], [LAST, next])).toEqual([null, null, THIRD]);
+    expect(builds([FIRST, blind], [LATER, none], [LAST, next])).toEqual([null, null, THIRD]);
+    // A chance no build could say for a while had not left.
+    expect(builds([FIRST, OPEN], [LATER, blind], [LAST, OPEN])).toEqual([null, null, null]);
   });
 
-  it('counts what changed, dates nothing it has no record of, and refuses a record it cannot read', () => {
+  it('moves for a chance’s step only as it climbs within its day', () => {
+    const chance = (day: string, noSchool: number, why?: WhyDetail): PageKeys => ({
+      ...OPEN,
+      chance: chanceKey(day, noSchool, why),
+    });
+    const [WED, THU] = ['2026-12-02', '2026-12-03'];
+    const SECOND = '2026-12-01T12:05:00.000Z';
+    const THIRD = '2026-12-01T12:10:00.000Z';
+    for (const [was, then, is, says] of [
+      [0.02, 0.09, 0.0999, [null, null, null]],
+      [0.02, 0.1, 0.29, [null, SECOND, SECOND]],
+      [0.29, 0.3, 0.5, [null, SECOND, THIRD]],
+      // Down and up again over the same step.
+      [0.31, 0.02, 0.4, [null, null, null]],
+      [0.6, 0.2, 0.99, [null, null, null]],
+      [0.31, 0.02, 0.5, [null, null, THIRD]],
+    ] as const) {
+      expect(
+        builds([FIRST, chance(WED, was)], [LATER, chance(WED, then)], [LAST, chance(WED, is)]),
+        `${String(was)} ${String(then)} ${String(is)}`,
+      ).toEqual(says);
+    }
+    // Another day begins anew, at its own step, and climbs from there.
+    expect(
+      builds([FIRST, chance(WED, 0.6)], [LATER, chance(THU, 0.2)], [LAST, chance(THU, 0.3)]),
+    ).toEqual([null, SECOND, THIRD]);
+    // An alert that comes is a change though the chance falls, and it keeps its step.
+    const calm: WhyDetail = { base: { kind: 'pooled', points: 1, scope: 'region' } } as WhyDetail;
+    const alert = {
+      base: { kind: 'class', points: 30, alert: 'winter_storm_warning', standing: 'usual' },
+    } as WhyDetail;
+    expect(
+      builds(
+        [FIRST, chance(WED, 0.6, calm)],
+        [LATER, chance(WED, 0.4, alert)],
+        [LAST, chance(WED, 0.6, alert)],
+      ),
+    ).toEqual([null, SECOND, SECOND]);
+  });
+
+  it('keys a chance by its day, its step and the alert or weather its reason is from', () => {
+    const base = { kind: 'class', points: 30, standing: 'usual' } as const;
+    const why = (detail: object): WhyDetail => detail as WhyDetail;
+    const pooled = { kind: 'pooled', points: 1, scope: 'region' } as const;
+    for (const [noSchool, detail, key] of [
+      [0, null, '2026-12-02 0'],
+      [0.1, null, '2026-12-02 1'],
+      [0.3, null, '2026-12-02 2'],
+      [0.5, null, '2026-12-02 3'],
+      [0.05, why({ base: pooled }), '2026-12-02 0'],
+      [0.05, why({ base: pooled, alertOver: true }), '2026-12-02 0 over'],
+      [0.05, why({ base: pooled, alertOut: true }), '2026-12-02 0 out'],
+      [
+        0.4,
+        why({ base: { ...base, alert: 'ice_storm_warning' } }),
+        '2026-12-02 2 ice_storm_warning',
+      ],
+      [0.4, why({ base: { ...base, weather: 'advisory' } }), '2026-12-02 2 advisory'],
+    ] as const) {
+      expect(chanceKey('2026-12-02', noSchool, detail), key).toBe(key);
+    }
+    // While the page says when the next one shows, no number and no reason count.
+    expect(chanceKey('', 0.7, why({ base: { ...base, alert: 'ice_storm_warning' } }))).toBe('');
+  });
+
+  it('counts what changed and what is new, and refuses a record it cannot read', () => {
     const first = new PageChanges(null, FIRST);
     for (const id of ['1', '2', '3']) first.see(id, `/${id}/`, OPEN);
     expect([first.changed, first.dated]).toEqual([[], 0]);
     const second = new PageChanges(first.file(), LATER);
     second.see('1', '/1/', { ...OPEN, facts: 'b' });
     second.see('2', '/2/', OPEN);
-    expect(second.see('4', '/4/', OPEN)).toBeNull();
-    expect(second.changed).toEqual([{ path: '/1/', why: 'facts', chance: null }]);
-    expect(second.dated).toBe(1);
+    // A page the record does not have is on the site since this build.
+    expect(second.see('4', '/4/', OPEN)?.toISOString()).toBe('2026-12-01T12:05:00.000Z');
+    expect(second.changed).toEqual([
+      { path: '/1/', why: 'facts', chance: null },
+      { path: '/4/', why: 'facts', chance: null },
+    ]);
+    expect(second.dated).toBe(2);
     // A page gone from the site is gone from the record.
     expect(Object.keys(second.file().pages)).toEqual(['1', '2', '4']);
     for (const bad of [undefined, 'x', [], { schema_version: 2, pages: {} }, { schema_version: 1 }])
@@ -101,11 +172,11 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
     const first = new PageChanges(null, FIRST);
     for (const id of ['1', '2']) first.see(id, `/${id}/`, OPEN);
     const second = new PageChanges(first.file(), LATER);
-    second.see('1', '/1/', { status: 'x', chance: '2026-12-03', facts: 'b' }, 0.4);
-    second.see('2', '/2/', { ...OPEN, chance: '2026-12-03', facts: 'b' }, 0.1);
+    second.see('1', '/1/', { status: 'x', chance: '2026-12-03', facts: 'b' }, 'school', 0.4);
+    second.see('2', '/2/', { ...OPEN, chance: '2026-12-03', facts: 'b' }, 'school', 0.1);
     expect(second.changed).toEqual([
-      { path: '/1/', why: 'status', chance: 0.4 },
-      { path: '/2/', why: 'chance', chance: 0.1 },
+      { path: '/1/', why: 'status', chance: 0.4, kind: 'school' },
+      { path: '/2/', why: 'chance', chance: 0.1, kind: 'school' },
     ]);
   });
 
@@ -184,8 +255,92 @@ describe('when a page last really changed (src/pages/changes.ts)', () => {
         schema_version: 1,
         pages: { 1: [shortKey([MON]), '2026-12-02', 'a', 0] },
         posted: { 1: MON },
+        rewritten: REWRITTEN,
       });
       expect(whys([posted(tuesday)], record).record).toMatchObject({ posted: {} });
+    });
+  });
+
+  describe('the words all the pages share, written anew (REWRITTEN)', () => {
+    /** A build after `record`, LATER, of a school's page, a district's and a list. */
+    function next(
+      record: object,
+      keys: PageKeys = OPEN,
+    ): { times: (string | null)[]; whys: string[]; file: ChangesFile } {
+      const changes = new PageChanges(record, LATER);
+      const times = [
+        changes.see('1', '/1/', keys, 'school'),
+        changes.see('2', '/2/', keys, 'district'),
+        changes.see('list', '/list/', { status: '', chance: null, facts: 'a' }),
+      ].map((at) => at?.toISOString() ?? null);
+      return { times, whys: changes.changed.map(({ why }) => why), file: changes.file() };
+    }
+    const row = ['', '2026-12-02', 'a', 0];
+    const pages = { 1: row, 2: ['', '2026-12-02', 'a', 1_795_000_000], list: ['', null, 'a', 0] };
+    const NOW = '2026-12-01T12:05:00.000Z';
+
+    it('date every school’s and district’s page by the first build that has them, once', () => {
+      const other = { schema_version: 1, pages, rewritten: '2026-11-01T00:00:00Z' };
+      const first = next(other);
+      expect(first.times).toEqual([NOW, NOW, null]);
+      expect(first.whys).toEqual(['words', 'words']);
+      expect(first.file.rewritten).toBe(REWRITTEN);
+      // Anything else new of a page comes before its words.
+      expect(next(other, { ...OPEN, chance: '' }).whys).toEqual(['chance', 'chance']);
+      const again = next(first.file);
+      expect([again.times, again.whys]).toEqual([[NOW, NOW, null], []]);
+    });
+
+    it('are given on, for the districts’ and high schools’ pages, with when they came', () => {
+      const other = { schema_version: 1, pages, rewritten: '2026-11-01T00:00:00Z' };
+      const see = (record: object, at: Date, keys: PageKeys): PageChanges => {
+        const changes = new PageChanges(record, at);
+        changes.see('1', '/1/', keys, 'school');
+        changes.see('2', '/2/', keys, 'high');
+        return changes;
+      };
+      const first = see(other, FIRST, OPEN);
+      expect(first.rewrite()).toEqual({ at: new Date('2026-12-01T12:00:00Z'), pages: [] });
+      const second = see(first.file(), LATER, OPEN);
+      expect(second.rewrite()).toEqual({
+        at: new Date('2026-12-01T12:00:00Z'),
+        pages: [{ path: '/2/', why: 'words', chance: null, kind: 'high' }],
+      });
+      // One that this build found changed is among those, and is not said twice.
+      const third = see(second.file(), LAST, { ...OPEN, chance: '' });
+      expect(third.rewrite().pages).toEqual([]);
+      expect(third.changed).toHaveLength(2);
+      expect(see(third.file(), LAST, { ...OPEN, chance: '' }).rewrite().pages).toHaveLength(1);
+      // Nor one that was told of its closing.
+      const posted = { rows: '2026-12-02:a', today: '2026-12-02' };
+      const closed = see(third.file(), LAST, { ...OPEN, status: 'x', chance: '', posted });
+      expect(
+        see(closed.file(), LAST, { ...OPEN, status: 'x', chance: '', posted }).rewrite(),
+      ).toEqual({
+        at: new Date('2026-12-01T12:00:00Z'),
+        pages: [],
+      });
+      // After a record that does not say when they came, none is.
+      expect(
+        see({ schema_version: 1, pages, rewritten: REWRITTEN }, LATER, OPEN).rewrite(),
+      ).toEqual({
+        at: null,
+        pages: [{ path: '/2/', why: 'words', chance: null, kind: 'high' }],
+      });
+    });
+
+    it('leave a page of a record that knows no time of it without one', () => {
+      const { times, whys } = next({ schema_version: 1, pages, rewritten: REWRITTEN });
+      expect([times, whys]).toEqual([[null, '2026-11-18T11:06:40.000Z', null], []]);
+    });
+
+    it('date them all after a record from before REWRITTEN was kept, too', () => {
+      const { times, whys, file } = next({ schema_version: 1, pages });
+      expect([times, whys]).toEqual([
+        [NOW, NOW, null],
+        ['words', 'words'],
+      ]);
+      expect(next(file).whys).toEqual([]);
     });
   });
 

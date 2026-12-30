@@ -313,7 +313,8 @@ export function snowDayPage(input: SnowDay, css: string): string {
         ...days.map(dayMarkup),
         days.length > 0 && !input.closings ? gray(snowDayCopy.noClosings) : '',
         gray(snowDayCopy.limits),
-        `<h2>${escapeHtml(snowDayCopy.about)}</h2>`,
+        // Where /about/ says how the chance is made.
+        `<h2 id="how">${escapeHtml(snowDayCopy.about)}</h2>`,
         ...[how, when, cannot].map(({ heading, lines }) => fold(heading, words(lines))),
         rowList([row('/?how', legalLinksCopy.how, null, '')], true),
       ].join(''),

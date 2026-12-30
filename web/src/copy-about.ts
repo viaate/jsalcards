@@ -63,6 +63,18 @@ export const aboutCopy = /* @__PURE__ */ deepFreeze({
     ],
     ask: `Or ask for one school’s answer in plain words: open ${ASK}?q= with its name, city and state at the end, and a plus sign for each space. For example:`,
   },
+  /** The plain pages and lists, each as a link that works, for a program that follows links alone. */
+  tools: {
+    heading: 'Links for apps and other tools',
+    lines: [
+      'Each address here is a plain page or list. It needs no script and no key.',
+      'Open it as it is, with nothing added. Snowlight makes each one again every few minutes.',
+      'The closings and chances on a page are at most 90 minutes older than the page. Each part says when it was updated.',
+    ],
+    /** One district's file of schools by their NCES ids. */
+    ids: 'One district’s schools, by their id numbers',
+    sitemap: 'Every page, as a sitemap',
+  },
   accounts: { heading: 'Our accounts' },
 });
 

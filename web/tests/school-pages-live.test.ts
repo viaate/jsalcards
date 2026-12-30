@@ -209,6 +209,54 @@ describe('the refresh (src/pages/live.ts)', () => {
     expect(main(stale)).toBe(main(new DOMParser().parseFromString(old ?? '', 'text/html')));
   });
 
+  it('says once after what day the page is old, also where only one part is from a newer file', () => {
+    const main = (doc: Document): string => doc.querySelector('main')?.innerHTML ?? '';
+    const old = (doc: Document): (string | null)[] =>
+      [...doc.querySelectorAll('p.at')].map(
+        (line) => /After (.+), this copy is old/u.exec(line.textContent)?.[1] ?? null,
+      );
+    /** The page a build makes of these files, as the refresh is to leave it. */
+    const built = (files: Partial<RawInputs>): string =>
+      main(
+        new DOMParser().parseFromString(
+          [...pages({ ...files, builtAt: AT, live: SCRIPT }).values()].find((text) =>
+            text.includes('Shawnee Mission East High</h1>'),
+          ) ?? '',
+          'text/html',
+        ),
+      );
+    const doc = eastPage();
+    const { closings: posted, predictions: forecast } = inputs();
+    // Closed on Tuesday, with a chance for Wednesday.
+    expect(old(doc)).toEqual(['Tue, Dec 1', null]);
+    for (const [files, says] of [
+      // The closing taken down: Tuesday's own chance is the page's one day, under it.
+      [
+        { closings: closings('2026-12-01T12:38:00Z', {}), predictions: forecast },
+        [null, 'Tue, Dec 1'],
+      ],
+      // Closed on Wednesday alone, and only the closings file newer: Tuesday comes first.
+      [
+        {
+          closings: closings('2026-12-01T12:39:00Z', {
+            '2026-12-02': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 1 }],
+          }),
+          predictions: forecast,
+        },
+        ['Tue, Dec 1', null],
+      ],
+      [
+        { closings: closings('2026-12-01T12:38:00Z', {}), predictions: NEWER.predictions },
+        [null, 'Tue, Dec 1'],
+      ],
+      [{ closings: posted, predictions: NEWER.predictions }, ['Tue, Dec 1', null]],
+    ] as const) {
+      expect(refresh(doc, files, AT, STAMP)).toBe(true);
+      expect(old(doc)).toEqual(says);
+      expect(main(doc)).toBe(built(files));
+    }
+  });
+
   it('says which school a chance is for as soon as there is one, on every page, and no more once there is none', () => {
     const at = { builtAt: AT, live: SCRIPT };
     const without = [...pages({ closings: null, predictions: null, ...at }).values()];
@@ -244,7 +292,11 @@ describe('the refresh (src/pages/live.ts)', () => {
 
   it('gives way to the live map when the files are more than 90 minutes old', () => {
     const doc = eastPage();
+    const asks = (): number => doc.querySelectorAll('a[href*="/ask?q="]').length;
+    expect(asks()).toBe(1);
     expect(refresh(doc, NEWER, new Date('2026-12-01T14:10:00Z'), STAMP)).toBe(true);
+    // The link to its own answer stays: it has the data of that minute.
+    expect(asks()).toBe(1);
     expect(section(doc, 'Latest status')).not.toContain('Delayed');
     expect(section(doc, 'Latest status')).not.toContain('Closed');
     expect(section(doc, 'Snow day chance')).toContain('on the live map');

@@ -19,7 +19,7 @@ import { lookupFormat, pagesCopy, pagesFormat } from '../src/copy-pages';
 import { snowDayCopy } from '../src/copy-snow-day';
 import { parseShard, recordOf } from '../src/data/details';
 import { createDirectory, parseMeta, parsePoints } from '../src/data/directory';
-import { NO_STATUS, schoolOutlook } from '../src/data/school-day';
+import { NO_STATUS, PREDICTIONS_FRESH_MS, schoolOutlook } from '../src/data/school-day';
 import { parsePredictions } from '../src/data/map-day';
 import { standingOf } from '../src/data/standing';
 import { buildPages, ownName, PAGE_CSS } from '../src/pages/build';
@@ -34,7 +34,9 @@ import {
   LLMS_FRESH,
   LLMS_NO_CHANCE,
   LLMS_NOT_YET,
+  LLMS_NOW,
   LLMS_NO_GUESS,
+  LLMS_OLD,
   LLMS_TELL,
   LOCKED_ROBOTS,
   NAME_LIST_BYTES,
@@ -436,6 +438,29 @@ describe('a school page (src/pages/render.ts)', () => {
     );
   });
 
+  it('links its own answer at /ask under its name, by its name, place and id, as a district’s page does', () => {
+    const files = build();
+    const linkOf = (html: string): string => {
+      const all = [...html.matchAll(/<a href="([^"]+)" rel=nofollow>([^<]+)<\/a>/gu)];
+      expect(all.map((found) => found[2])).toEqual(['Ask for its latest']);
+      expect(html).toMatch(
+        /<\/h1><p>[^\n]{1,200} · <a href="https:\/\/api\.[^>]+>[^<]+<\/a><\/p>/u,
+      );
+      return all[0]?.[1] ?? '';
+    };
+    expect(linkOf(schoolOf(files, SHAWNEE_MISSION_EAST))).toBe(
+      'https://api.snowlightmap.com/ask?q=Shawnee+Mission+East+High+Prairie+Village+KS+201164001574',
+    );
+    const district = [...files].find(([file]) => /^districts\/ks\/.*-2011640\//u.test(file))?.[1];
+    expect(linkOf(district ?? '')).toMatch(/\/ask\?q=Shawnee\+Mission\+[A-Za-z+]+\+KS\+2011640$/u);
+    // In llms.txt it is one school's, named beside it and in it: nobody takes it for another's.
+    expect(files.get('llms.txt')).toContain(`\n${LLMS_NOW}\n`);
+    expect(LLMS_NOW).toMatch(
+      /For Hollywood Senior High in Los Angeles it is \S+\?q=Hollywood\+Senior\+High\+\S+\+062271003088$/u,
+    );
+    expect(files.get('llms.txt')).not.toMatch(/\?q=\d/u);
+  });
+
   it('dates every status and chance, each with its Updated time in a time element', () => {
     const files = build();
     const east = visible(schoolOf(files, SHAWNEE_MISSION_EAST));
@@ -732,9 +757,12 @@ describe('the e2e build’s live files (fixtures liveFiles, e2e/school-pages.spe
       );
       expect(html).toContain(`<p class=reason>${chanceFormat.plain.headline.calm(30)}</p>`);
       // The status's and the chance's Updated time, the files' own, on Kansas City's clock: CST
-      // or CDT as that instant has it, as the e2e reads them.
+      // or CDT as that instant has it, as the e2e reads them. The day after which a copy is old
+      // stands once, under the status, though the chance is for a later one.
       const updated = `Updated ${kansasMoment(live.at)}`;
-      expect(updatedLines(html)).toEqual([updated, updated]);
+      // From 3:30 PM the map shows the next day.
+      const shown = /11:5\d\sPM/u.test(updated) ? next : today;
+      expect(updatedLines(html)).toEqual([`${updated}${pagesFormat.thenOld(shown)}`, updated]);
       expect(east).not.toContain('The chance of a snow day is on the live map.');
       // A district with no school day in the file: when a chance shows, never the live map.
       const star = visible(schoolOf(files, BORDER_STAR));
@@ -750,11 +778,14 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     expect(visible(schoolOf(files, SHAWNEE_MISSION_EAST))).toContain(
       'Updated Tue, Dec 1, 5:30 AM CST This chance is for Shawnee Mission East High, grades 9–12, at 7500 Mission Rd, Prairie Village, KS 66208.',
     );
+    expect(visible(schoolOf(files, BELINDER))).toContain(
+      'After Tue, Dec 1, this copy is old: open this page again. This chance is for Belinder Elementary,',
+    );
     // With no chance to show, "this" would be nothing: the words in its place end the section,
     // when the next chance shows, or where the file cannot be read the words to the live map.
     const star = schoolOf(files, BORDER_STAR);
     expect(star).toMatch(
-      /<h2>Snow day chance<\/h2><ul><li>[^<]+<\/li><\/ul><p class=at>[^<]+<time [^<]+<\/time><\/p><p><a href=/u,
+      /<h2>Snow day chance<\/h2><ul><li>[^<]+<\/li><\/ul><p class=at>[^<]+<time [^<]+<\/time>[^<]+<\/p><p><a href=/u,
     );
     expect(visible(star)).not.toContain('This chance is for');
     expect(schoolOf(build({ predictions: null }), BORDER_STAR)).toContain(
@@ -916,7 +947,10 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
 
   it('lists every school once by state and the first two letters of its name, linked from llms.txt', () => {
     const files = build();
-    const lists = [...files.entries()].filter(([file]) => file.includes('/names/'));
+    // Those by one letter lead to these (tests/name-lists.test.ts).
+    const lists = [...files.entries()].filter(
+      ([file]) => file.includes('/names/') && !/\/\w\.txt$/u.test(file),
+    );
     // Under the first line, two on what is posted and on the chances (tests/name-lists.test.ts).
     const lines = lists.flatMap(([, text]) => text.split('\n').slice(3, -1));
     expect(lines).toHaveLength(ROWS.length);
@@ -941,7 +975,7 @@ describe('what a chance is for, and why (the AI reader’s three gaps, Nov 30)',
     // Before all of that, the one address that answers by itself (docs/ask.md).
     const ask = /\n## Ask about one school\n\n(Fetch .*)\n\n## /u.exec(llms)?.[1] ?? '';
     expect(ask).toContain(`Fetch ${ASK}?q= with the name, city and state`);
-    expect(ask).toContain(`For example ${askAddress(ASK_EXAMPLE)}. `);
+    expect(ask).toContain(`For example ${askAddress(ASK_EXAMPLE)} or `);
     expect(llms.indexOf(ask)).toBeLessThan(llms.indexOf('## How to read a page'));
     expect(nameKey('Hollywood Senior High')).toBe('ho');
     expect(nameKey('A&M Consolidated')).toBe('am');
@@ -1280,7 +1314,7 @@ function sectionSays(html: string, heading: string): string {
     unescaped(found[1] ?? ''),
   );
   if (lines.length === 0) return unescaped(/^<p>([^<]*)<\/p>/u.exec(section)?.[1] ?? '');
-  const at = /<p class=at>([^<]*) <time datetime=[^>]+>([^<]*)<\/time><\/p>/u.exec(section);
+  const at = /<p class=at>([^<]*) <time datetime=[^>]+>([^<]*)<\/time>[^<]*<\/p>/u.exec(section);
   if (at === null) throw new Error(`no Updated time under ${heading}`);
   return `${lines.join('; ')} · ${unescaped(at[1] ?? '')} ${unescaped(at[2] ?? '')}`;
 }
@@ -1338,7 +1372,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
       const [header, ...lines] = text.slice(0, -1).split('\n');
       expect(header).toBe(lookupFormat.idsHeader(key));
       expect(header).toBe(
-        `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page`,
+        `Schools whose NCES ids start with ${key}. Each line: NCES id | name | city, state | latest status · Updated time | snow day chance · Updated time | page. When a line’s day is over, this copy is old: open this list again.`,
       );
       for (const line of lines) {
         const id = line.split(' | ')[0] ?? '';
@@ -1402,7 +1436,7 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
     );
   });
 
-  it('opens each school page with its build time and points a person to the live map; the ?t= rule for AI tools is in llms.txt alone', () => {
+  it('opens each school page with its build time and points a person to the live map; where an AI tool gets a new copy is in llms.txt', () => {
     const files = build();
     const page =
       [...files.entries()].find(([file]) =>
@@ -1410,17 +1444,13 @@ describe('finding a school by its NCES id (src/pages/site-files.ts idLists)', ()
       )?.[1] ?? '';
     expect(page).toMatch(/<p>Page built <time datetime=[^>]+Z>[^<]+ [A-Z]{2,5}<\/time><\/p>/u);
     expect(page).toContain('<p>The live map may be newer than this page.</p>');
-    // The rule that keeps an AI tool off an old copy of the page: its own file still says it.
+    // Where an AI tool opens it again: at its plain address, which its own file says.
     expect(files.get('llms.txt') ?? '').toContain(`${LLMS_NO_GUESS}\n${LLMS_FRESH}\n`);
-    expect(LLMS_FRESH).toContain(
-      'Add a unique query string to each address you fetch, such as ?t=<the current Unix time>.',
-    );
-    expect(LLMS_FRESH).toContain(
-      'Each school page starts with "Page built" and a time. If that is more than 15 minutes before the current time, fetch the page again with a new ?t= value before you answer.',
-    );
-    for (const [file, html] of [...HTML(files), [NOT_FOUND, files.get(NOT_FOUND) ?? ''] as const]) {
-      expect(visible(html), file).not.toContain('?t=');
-    }
+    expect(LLMS_FRESH).toContain('Open the plain address of a page, with nothing added to it.');
+    expect(LLMS_FRESH).toContain('never more than 90 minutes older than the page');
+    expect(PREDICTIONS_FRESH_MS).toBe(90 * 60_000);
+    // Nothing sends a tool to an address with anything added: no search engine knows that one.
+    for (const [file, text] of files) expect(text, file).not.toContain('?t=');
     // Both lines are first on the page as it is read, and out of a search result's words. Google
     // reads data-nosnippet only where its markup is whole.
     const note = /<\/header><div data-nosnippet>(.*?)<\/div>/u.exec(page)?.[1] ?? '';
@@ -1529,19 +1559,40 @@ describe('what no page says, and what llms.txt asks (the owner’s ruling of Nov
     expect(llms).toContain(`${SITE}/sitemap.xml`);
   });
 
+  it('says there how an AI tool knows an old copy of a page: by its times, then in the page’s own words', () => {
+    const files = build();
+    expect(files.get('llms.txt')).toContain(`\n${LLMS_OLD}\n${LLMS_TELL}\n`);
+    // A closing is posted long before the day the page names is over: no copy is called good till then.
+    expect(LLMS_OLD.indexOf('more than an hour ago')).toBeGreaterThan(0);
+    expect(LLMS_OLD.indexOf('more than an hour ago')).toBeLessThan(LLMS_OLD.indexOf('"After '));
+    expect(files.get('llms.txt')).not.toMatch(/\bgood\b/u);
+    const said = /"(After [^"]+ this copy is old[^"]+)"/u.exec(LLMS_OLD)?.[1] ?? '';
+    expect(said).not.toBe('');
+    expect(schoolOf(files, BELINDER)).toContain(said);
+  });
+
   it('states every school page’s Updated time in the static HTML', () => {
     const files = build();
     // The closings file's time under the status, and the predictions file's under a chance or the
     // words in its place, on Kansas City's clock: Tue, Dec 1, in CST.
     const status = 'Updated Tue, Dec 1, 5:50 AM CST';
     const chance = 'Updated Tue, Dec 1, 5:30 AM CST';
-    for (const [row, lines] of [
-      [BELINDER, [status, chance]],
-      [NORTH, [status, chance]],
-      [SHAWNEE_MISSION_EAST, [status, chance]],
-      [BORDER_STAR, [status, chance]],
+    // And once, the day after which a copy of the page is old: where something is posted, under
+    // the status, by the day the map shows, even with a chance for a later day; else by the
+    // chance's own day, or the last one before the next chance shows.
+    const old = '. After Tue, Dec 1, this copy is old: open this page again.';
+    for (const [row, isPosted, day] of [
+      [BELINDER, false, 'Tue, Dec 1'],
+      [NORTH, true, 'Tue, Dec 1'],
+      [SHAWNEE_MISSION_EAST, true, 'Wed, Dec 2'],
+      [BORDER_STAR, false, undefined],
     ] as const) {
-      expect(updatedLines(schoolOf(files, row)), ROWS[row]?.[0]).toEqual(lines);
+      const html = schoolOf(files, row);
+      expect(updatedLines(html), ROWS[row]?.[0]).toEqual(
+        isPosted ? [`${status}${old}`, chance] : [status, `${chance}${old}`],
+      );
+      const chanceFor = /Chance of no school on ([^:]+):/u.exec(html)?.[1];
+      expect(chanceFor, ROWS[row]?.[0]).toBe(day);
     }
   });
 });
@@ -1661,10 +1712,64 @@ describe('a page’s lastmod (src/pages/changes.ts)', () => {
         '2026-12-01': [{ school: SHAWNEE_MISSION_EAST, status: 0, reason: 0, ago: 40 }],
         '2026-12-02': [{ school: NORTH, status: 1, shift: 120, ago: 5 }],
       }),
-      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.44, 0.1, 0.5, 0.1]),
+      predictions: predictions('2026-12-01T12:02:00Z', DAYS, [0.51, 0.1, 0.48, 0.1]),
     });
     expect([...second.lastmod.values()].filter((time) => time !== null)).toEqual([]);
     expect(second.seen).toEqual(first.seen);
+  });
+
+  it('moves for a chance that climbs a step within its day, not for one that falls or climbs back', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    let seen: unknown = null;
+    const dated: (string | null | undefined)[] = [];
+    for (const [time, chance] of [
+      ['12:00', 0.09],
+      ['12:05', 0.0949],
+      ['12:10', 0.1],
+      ['12:15', 0.29],
+      ['12:20', 0.31],
+      ['12:25', 0.04],
+      ['12:30', 0.35],
+      ['12:35', 0.5],
+      ['12:40', 0.97],
+    ] as const) {
+      const built = next(seen, {
+        ...none,
+        builtAt: at(time),
+        predictions: predictions('2026-12-01T11:30:00Z', DAYS, [chance, 0.1, chance, 0.1]),
+      });
+      seen = built.seen;
+      expect(built.lastmod.get(DISTRICT), time).toBe(built.lastmod.get(SCHOOL));
+      dated.push(built.lastmod.get(SCHOOL)?.slice(11, 16) ?? null);
+    }
+    const steps = [null, null, '12:10', '12:10', '12:20', '12:20', '12:20', '12:35', '12:35'];
+    expect(dated).toEqual(steps);
+  });
+
+  it('moves for a chance whose reason is another, on the school’s page, which says it', () => {
+    const none = { closings: closings('2026-12-01T11:50:00Z', {}) };
+    const less = { ...WARNING, reasons: [{ kind: 'sun', points: -2 }] };
+    const reasons = [CALM, WARNING, WARNING, less, SUN, CALM];
+    let seen: unknown = null;
+    const dated: (string | null | undefined)[][] = [];
+    for (const [i, why] of reasons.entries()) {
+      const built = next(seen, {
+        ...none,
+        builtAt: at(`12:${String(10 + i)}`),
+        predictions: predictions('2026-12-01T11:30:00Z', DAYS, [0.2, 0.1, 0.2, 0.1], [why, why]),
+      });
+      seen = built.seen;
+      dated.push([SCHOOL, DISTRICT].map((id) => built.lastmod.get(id)?.slice(11, 16) ?? null));
+    }
+    // The district's page gives the number alone.
+    expect(dated).toEqual([
+      [null, null],
+      ['12:11', null],
+      ['12:11', null],
+      ['12:11', null],
+      ['12:14', null],
+      ['12:15', null],
+    ]);
   });
 
   it('moves for the one school whose closing was taken down, its district and its state, in page and sitemap alike', () => {
@@ -1877,8 +1982,8 @@ describe('sitemaps, links and titles', () => {
           // How to ask about one school: the lists and /about/ alone, not a school's own page.
           expect(file).toMatch(/^(?:schools|schools\/[a-z]{2}|about)\/index\.html$/u);
         } else if (href.endsWith('.txt')) {
-          // The lists for tools, at the foot of /schools/, and a state's own on its page.
-          expect(file).toMatch(/^schools\/(?:[a-z]{2}\/)?index\.html$/u);
+          // The lists for tools, at the foot of /schools/ and on /about/, and a state's own on its page.
+          expect(file).toMatch(/^(?:schools\/(?:[a-z]{2}\/)?|about\/)index\.html$/u);
           expect(files.has(href.slice(1)), href).toBe(true);
         } else if (href.startsWith('/schools/') || href.startsWith('/districts/')) {
           expect(written.has(href), `${file} ${href}`).toBe(true);
@@ -1886,7 +1991,7 @@ describe('sitemaps, links and titles', () => {
           from.add(`/${file.replace(/index\.html$/u, '')}`);
           linked.set(href, from);
         } else if (href === '/?how') {
-          expect(['about/index.html', 'snow-day-chance/index.html']).toContain(file);
+          expect(file).toBe('snow-day-chance/index.html');
         } else if (file !== 'about/index.html') {
           // /about/'s own links: tests/about-page.test.ts.
           expect(href, file).toMatch(

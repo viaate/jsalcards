@@ -133,6 +133,17 @@ def _index_uses(steps: list[Step], action: str) -> int:
     return index
 
 
+def _index_restore(steps: list[Step], path: str) -> int:
+    """The step that takes the folder ``path`` out of the cache."""
+    (index,) = [
+        i
+        for i, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith("actions/cache/restore@")
+        and cast("dict[str, str]", step["with"])["path"] == path
+    ]
+    return index
+
+
 @pytest.fixture
 def fake_uv(tmp_path: Path) -> Path:
     """A ``uv`` that logs its arguments and fails when told to."""
@@ -456,10 +467,10 @@ def test_what_the_last_build_saw_is_read_before_the_build_and_kept_after_the_che
     """A page's lastmod (web/src/pages/changes.ts) needs the last build's record: restored just
     before the site is built, saved once the built site has passed its checks, and never a reason
     for the deploy to stop or to wait long."""
-    restore = _index_uses(build_steps, "actions/cache/restore")
+    restore = _index_restore(build_steps, "web/.pages")
     save = _index_uses(build_steps, "actions/cache/save")
     build = _index(build_steps, SITE_BUILD)
-    assert restore == build - 1
+    assert restore == build - 2
     assert _index(build_steps, "test -f dist/data/files.json") < save
     assert save < _index_uses(build_steps, "actions/upload-pages-artifact")
     for step in (build_steps[restore], build_steps[save]):
@@ -477,11 +488,51 @@ def test_what_the_last_build_saw_is_read_before_the_build_and_kept_after_the_che
     }
 
 
+def test_the_build_knows_until_when_indexnow_is_told_nothing(
+    workflow: dict[str, object], build_steps: list[Step]
+) -> None:
+    """After an answer of too many (429) the builds pick no address: each reads until when from the
+    cache the deploy job keeps it in, just before the site is built, and never fails for it."""
+    step = build_steps[_index_restore(build_steps, "web/.hold")]
+    assert build_steps.index(step) == _index(build_steps, SITE_BUILD) - 1
+    assert step["continue-on-error"] is True
+    assert step["timeout-minutes"] == 1
+    jobs = workflow["jobs"]
+    assert isinstance(jobs, dict)
+    deploy_steps = jobs["deploy"]["steps"]
+    assert step["with"] == deploy_steps[_index_restore(deploy_steps, "web/.hold")]["with"]
+
+
+@pytest.mark.parametrize(
+    ("settings", "sends"), [('{"on": true, "rounds": true}', True), ('{"on": false}', False)]
+)
+def test_the_deploy_sends_only_while_the_switch_is_on(
+    build_steps: list[Step], tmp_path: Path, settings: str, sends: bool
+) -> None:
+    """The build keeps its record of the day while the switch of web/indexnow.json is off, so a
+    record alone does not say that there is a pick to send."""
+    keep = build_steps[_index(build_steps, 'echo "key=$KEY" >> "$GITHUB_OUTPUT"')]
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "indexnow.json").write_text(settings)
+    output = tmp_path / "output"
+    output.touch()
+    bash = shutil.which("bash")
+    assert bash is not None
+    done = subprocess.run(  # noqa: S603 - the workflow's own script, in a temp dir
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", _run(keep)],
+        cwd=tmp_path,
+        env={**os.environ, "KEY": "page-changes-1", "GITHUB_OUTPUT": str(output)},
+        check=False,
+    )
+    assert done.returncode == 0
+    assert output.read_text() == ("key=page-changes-1\n" if sends else "")
+
+
 def test_indexnow_is_told_only_after_the_deploy_and_never_fails_it(
     workflow: dict[str, object], build_steps: list[Step]
 ) -> None:
     """The addresses go out once they are live, from the default branch's deploy alone (the only
-    one there is), only where the build kept a pick, which it makes only while the switch of
+    one there is), only where the build kept its record of the day and the switch of
     web/indexnow.json is on, and with a time limit of its own on every step."""
     jobs = workflow["jobs"]
     assert isinstance(jobs, dict)
@@ -498,13 +549,29 @@ def test_indexnow_is_told_only_after_the_deploy_and_never_fails_it(
     assert [str(step.get("uses", step.get("run"))) for step in after] == [
         "actions/checkout@v4",
         "actions/cache/restore@v4",
-        "node web/scripts/indexnow.mjs web/.pages",
+        "actions/cache/restore@v4",
+        "node web/scripts/indexnow.mjs web/.pages --hold web/.hold",
+        "actions/cache/save@v4",
     ]
     for step in after:
-        assert step["if"] == "needs.build.outputs.indexnow != ''"
         assert step["continue-on-error"] is True
         assert step["timeout-minutes"] == 1
+    for step in after[:4]:
+        assert step["if"] == "needs.build.outputs.indexnow != ''"
     assert after[1]["with"] == {"path": "web/.pages", "key": "${{ needs.build.outputs.indexnow }}"}
+    # An answer of 429 holds the next deploys back: kept in a cache of its own when there is one.
+    hold = "indexnow-hold-"
+    assert after[2]["with"] == {
+        "path": "web/.hold",
+        "key": f"{hold}newest",
+        "restore-keys": hold,
+    }
+    assert after[3]["id"] == "tell"
+    assert after[4]["if"] == "steps.tell.outputs.held != ''"
+    assert after[4]["with"] == {
+        "path": "web/.hold",
+        "key": f"{hold}${{{{ steps.tell.outputs.held }}}}",
+    }
     for name in ("web/indexnow.json", "web/scripts/indexnow.mjs"):
         assert name in after[0]["with"]["sparse-checkout"]
         assert (REPO_ROOT / name).is_file()

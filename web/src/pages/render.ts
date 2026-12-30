@@ -14,7 +14,8 @@ import type { StatusKey } from '../copy.ts';
 import { answerFormat, LOW_CHANCE } from '../copy-answer.ts';
 import type { AnswerInput, Piece } from '../copy-answer.ts';
 import { format } from '../copy-format.ts';
-import { findCopy, findFormat, listFormat, pagesCopy, pagesFormat } from '../copy-pages.ts';
+import { findCopy, findFormat, listFormat, lookupFormat } from '../copy-pages.ts';
+import { pagesCopy, pagesFormat } from '../copy-pages.ts';
 import { stateFormat } from '../copy-pages.ts';
 import type { SchoolKind } from '../copy-pages.ts';
 import type { PastPart } from './history.ts';
@@ -23,8 +24,18 @@ import { answeredDays, byCounty, countSays, districtsWith } from './posted.ts';
 import { firstPosted, LIST_WHOLE } from './posted.ts';
 import { postLine, rowSays, saidDays, stateAnswer } from './posted.ts';
 import type { DayEntry, FirstPosted, PostedDays, Said, StatePosts, UnitPosts } from './posted.ts';
-import { ABOUT_PATH, ASK, INDEX_PATH, namesPath, SITE, SNOW_DAY_PATH } from './slug.ts';
+import {
+  ABOUT_PATH,
+  ASK,
+  ASK_EXAMPLE,
+  askAddress,
+  INDEX_PATH,
+  namesPath,
+  SITE,
+  SNOW_DAY_PATH,
+} from './slug.ts';
 import { tight } from './tight.ts';
+import type { LocalDate } from '../types/generated/index.ts';
 
 /** The iPhone app's golden check (ios/tools/gen-golden.mjs) takes the site's address from here. */
 export { SITE };
@@ -134,6 +145,8 @@ export interface StateEntry {
   /** Its public schools outside a district, listed on the state's page. */
   readonly others: readonly SchoolEntry[];
   readonly schools: number;
+  /** One of its schools, as somebody asks for it by name (askExampleIn in build.ts). */
+  readonly example: string;
   /** What is posted for its districts and its schools outside one; null where no page may say. */
   readonly posted: StatePosts | null;
   /** The same for its private schools alone, for their own page. */
@@ -143,6 +156,8 @@ export interface StateEntry {
    * the words for when the next chance shows; null where neither can be said.
    */
   readonly highest: HighestChance | string | null;
+  /** The day that chance is for, or the last one before the next shows: with it `highest` is old. */
+  readonly highestUntil: LocalDate | null;
   /** When its page and its private schools' last really changed (changes.ts), or null. */
   readonly modified: Date | null;
   readonly privateModified: Date | null;
@@ -419,10 +434,28 @@ export function page(frame: Frame, css: string): string {
 const KEEP_FOLDS =
   "{const a=[...document.querySelectorAll('details')].map(d=>[d,d.parentNode.firstChild.textContent.slice(0,11)+d.querySelector('span span').firstChild.data]),s=history.state||[];for(const[d,k]of a)s.includes(k)&&(d.open=!0);addEventListener('toggle',()=>history.replaceState(a.filter(([d])=>d.open).map(([,k])=>k),''),!0)}";
 
-/** "Updated <time>", in the block's own zone, the time element carrying the file's instant. */
-export function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
+/**
+ * A page of which its status or its chance alone says after what day a copy of it is old: two such
+ * days on one page would leave a reader to choose. It is the earlier of theirs, under the status
+ * where something is posted, else under the chance. The build and the live refresh (live.ts) both
+ * ask here.
+ */
+export function oldOnce<
+  Page extends { readonly status: Block | null; readonly chance: Block | null },
+>(page: Page): Page {
+  const { status, chance } = page;
+  if (status?.until === undefined || chance?.until === undefined) return page;
+  const [until] = [status.until, chance.until].sort();
+  return { ...page, status: { ...status, until }, chance: { ...chance, until: undefined } };
+}
+
+/**
+ * "Updated <time>", in the block's own zone, the time element carrying the file's instant; then,
+ * where the block has it, the day after which a copy of the page is old.
+ */
+export function updatedLine(block: Pick<Block, 'at' | 'timeZone' | 'until'>): string {
   const shown = pagesFormat.moment(block.at, block.timeZone);
-  return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time></p>`;
+  return `<p class="at">${escapeHtml(pagesFormat.updatedLead())} <time datetime="${escapeHtml(isoOf(block.at))}">${escapeHtml(shown)}</time>${escapeHtml(pagesFormat.thenOld(block.until))}</p>`;
 }
 
 /**
@@ -433,6 +466,17 @@ export function updatedLine(block: Pick<Block, 'at' | 'timeZone'>): string {
  */
 function plainAnswer(text: string | null): string {
   return text === null ? '' : `<p>${escapeHtml(text)}</p>`;
+}
+
+/**
+ * At the end of the line that says what the page is of, near its top and with no line of its own:
+ * the address that answers for this one alone as it is asked (docs/ask.md), for a reader that has an
+ * old copy of the page and opens only links. Its id decides, whatever else is called so. The words
+ * ask for something: words that say "now" would name what an old copy has under them.
+ */
+function askNow(name: string, city: string | null, state: string, id: string): string {
+  const question = [name, city, state, id].filter((part) => part !== null).join(' ');
+  return `${DOT}<a href="${escapeHtml(askAddress(question))}" rel="nofollow">${escapeHtml(findCopy.latest)}</a>`;
 }
 
 /** On a school's or a district's page, the paragraph under its name: what it is and where. */
@@ -631,9 +675,10 @@ export function schoolPage(school: SchoolEntry, paths: SchoolPaths): string {
     crumbs,
     here: school.name,
   };
+  school = oldOnce(school);
   const kind = `${escapeHtml(pagesFormat.kindIn(school.kind, placeOf(school)))}${
     school.district === null ? '' : `${DOT}${link(school.district.path, school.district.name)}`
-  }`;
+  }${askNow(school.name, school.city, school.state, school.id)}`;
   const facts: [string, string][] = [];
   const address = addressLines(school);
   if (address.length > 0) facts.push([pagesCopy.address, address.map(escapeHtml).join('<br>')]);
@@ -732,6 +777,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     here: district.name,
   };
   const { towns, counties } = district;
+  district = oldOnce(district);
   const facts: [string, string][] = [];
   if (towns.length > 0)
     facts.push([
@@ -745,7 +791,7 @@ export function districtPage(district: DistrictEntry, statePath: string, css: st
     ]);
   const body = [
     `<h1>${escapeHtml(district.name)}</h1>`,
-    `<p>${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}</p>`,
+    `<p>${escapeHtml(pagesFormat.districtIn(district.town === null ? district.stateName : `${district.town}, ${district.state}`))}${askNow(district.name, null, district.state, district.id)}</p>`,
     plainAnswer(answerOf(district.name, district.status)),
     blockSection(pagesCopy.latestStatus, district.status, pagesCopy.statusMissing),
     blockSection(pagesCopy.chance, district.chance, pagesCopy.chanceMissing),
@@ -925,14 +971,21 @@ function dayList(entries: readonly DayEntry[], counties: number, rest: string | 
 }
 
 /**
- * The top of a state's page: whether anything is closed, and when that was read. Nothing where no
- * page may say.
+ * The top of a state's page: whether anything is closed, when that was read, and the day after which
+ * a copy of the page is old: the first one it speaks of, or `chance`, its highest chance's, where
+ * that is earlier. Nothing where no page may say.
  */
-function postedTop(posted: StatePosts | null, privates: boolean): string {
+function postedTop(
+  posted: StatePosts | null,
+  privates: boolean,
+  chance: LocalDate | null = null,
+): string {
   if (posted === null) return '';
   const [first = '', ...more] = stateAnswer(posted, privates).map(escapeHtml);
   const said = [first, ...more.map((text) => `<small>${text}</small>`)].join(' ');
-  return `<p class="answer">${said}</p>${updatedLine(posted)}`;
+  const { at, timeZone } = posted;
+  const [until] = [posted.said[0], chance].flatMap((day) => day ?? []).sort();
+  return `<p class="answer">${said}</p>${updatedLine({ at, timeZone, until })}`;
 }
 
 /**
@@ -944,7 +997,7 @@ function postedDays(posted: StatePosts | null, privates: boolean): string {
   if (posted === null) return '';
   const { days, counties } = posted;
   const named = answeredDays(posted);
-  const rest = privates ? pagesCopy.otherCountiesPrivate : pagesCopy.otherCounties;
+  const rest = privates ? stateFormat.otherCountiesPrivate : stateFormat.otherCounties;
   const markup = ({ day, over, entries }: PostedDays): string => {
     const said = format.day(day);
     if (over) {
@@ -964,7 +1017,7 @@ function postedDays(posted: StatePosts | null, privates: boolean): string {
 
 /** A row to the map, where the page could not read what is closed. */
 function mapRow(posted: StatePosts | null): string {
-  return posted === null ? rowList([row('/', pagesCopy.closedOnMap, null, '')], true) : '';
+  return posted === null ? rowList([row('/', stateFormat.closedOnMap, null, '')], true) : '';
 }
 
 /**
@@ -972,7 +1025,7 @@ function mapRow(posted: StatePosts | null): string {
  * that is not over, by when, and how they are counted; then what is so of the others; then its
  * highest chance, or when the next one shows.
  */
-function stateLines({ name, posted, highest }: StateEntry): string {
+function stateLines({ name, posted, highest, highestUntil }: StateEntry): string {
   const first = posted?.days.find(({ over }) => !over);
   const lines: string[] = [];
   if (posted !== null && first !== undefined) {
@@ -998,25 +1051,41 @@ function stateLines({ name, posted, highest }: StateEntry): string {
             // A low chance is much the same all over the state: no one district has it.
             Math.round(highest.noSchool * 100) > LOW_CHANCE ? listName(highest.name) : null,
           );
-    lines.push(`<p>${escapeHtml(said)}</p>`);
+    // The top says after what day the page is old (postedTop), where there is one.
+    const old =
+      posted === null && highestUntil !== null ? ` ${lookupFormat.oldAfter(highestUntil)}` : '';
+    lines.push(`<p>${escapeHtml(said + old)}</p>`);
   }
   return lines.join('');
 }
 
 /**
  * How to find one school from a page that lists states or districts: the address that takes its
- * name, near the top. On a state's page, its lists by name too.
+ * name, near the top, and one that has a name in it, as a link, for a reader that opens only what
+ * it was given. On a state's page, its lists by name too.
  */
-function askLine(address: string, one: string, at: string): string {
-  return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)}</p>`;
+function askLine(address: string, one: string, at: string, example: string): string {
+  const open = escapeHtml(example);
+  return `<p><a class="ask" href="${escapeHtml(address)}" rel="nofollow">${escapeHtml(one)}</a>. ${escapeHtml(at)} ${escapeHtml(stateFormat.askExample)} <a class="ask" href="${open}" rel="nofollow">${open}</a></p>`;
 }
-function nameFold({ code }: StateEntry, keys: readonly string[]): string {
+/** Lists by name as a folded row: by one letter, or by two. */
+function nameFold(title: string, { code }: StateEntry, keys: readonly string[]): string {
+  if (keys.length === 0) return '';
   const links = keys.map((key) => link(namesPath(code, key), key.toUpperCase())).join(' ');
-  return fold(stateFormat.byName, '', `<p class="abc">${links}</p>`);
+  return fold(title, '', `<p class="abc">${links}</p>`);
 }
 
-/** `keys` are the letters of its lists by name (site-files.ts nameKeys). */
-export function statePage(state: StateEntry, css: string, keys: readonly string[] = []): string {
+/**
+ * `keys` are the letters of its lists by name (site-files.ts nameKeys), `letters` those of the lists
+ * that lead to them and to its districts (letterKeys): before what is posted, which on a storm day
+ * has hundreds of links, so that a reader of the first ones alone gets everywhere.
+ */
+export function statePage(
+  state: StateEntry,
+  css: string,
+  keys: readonly string[] = [],
+  letters: readonly string[] = [],
+): string {
   const frame = {
     path: state.path,
     title: stateFormat.title(state.name),
@@ -1032,17 +1101,19 @@ export function statePage(state: StateEntry, css: string, keys: readonly string[
   }));
   const body = [
     `<h1>${escapeHtml(stateFormat.heading(state.name))}</h1>`,
-    postedTop(state.posted, false),
+    postedTop(state.posted, false, state.highestUntil),
     stateLines(state),
     AREA_BUTTON,
     askLine(
       `${ASK}?state=${state.code.toLowerCase()}`,
       stateFormat.askOne(state.name),
       stateFormat.askAt(state.code),
+      askAddress(state.example, state.code),
     ),
+    nameFold(stateFormat.byLetter, state, letters),
     postedDays(state.posted, false),
     `<section class="all">${mapRow(state.posted)}`,
-    keys.length === 0 ? '' : nameFold(state, keys),
+    nameFold(stateFormat.byName, state, keys),
     fold(pagesCopy.districts, countMarkup(districts.length), pageRows(districts, first)),
     state.privates.length === 0
       ? ''
@@ -1107,6 +1178,9 @@ export interface ExampleSchool {
   readonly state: string;
   readonly namesPath: string;
   readonly start: string;
+  /** Its state's page, and the file of its district's schools by id: links of /about/. */
+  readonly statePath: string;
+  readonly idsPath: string;
 }
 
 /**
@@ -1186,10 +1260,10 @@ export function indexPage(
         : `<p class="answer">${escapeHtml(listFormat.dayClear(last, false))}</p>`,
     read[0] === undefined ? '' : updatedLine({ at: read[0].at, timeZone: INDEX_ZONE }),
     AREA_BUTTON,
-    askLine(ASK, findCopy.askOne, findCopy.askAt),
+    askLine(ASK, findCopy.askOne, findCopy.askAt, askAddress(ASK_EXAMPLE)),
     rowList([row(SNOW_DAY_PATH, pagesCopy.snowDays, null, '')], true),
     ...groups.map(([day, rows]) => list(format.day(day), rows)),
-    list(groups.length === 0 ? pagesCopy.schoolsByState : pagesCopy.otherStates, others),
+    list(groups.length === 0 ? pagesCopy.schoolsByState : stateFormat.otherStates, others),
     example === null ? '' : findSchool(example),
   ].join('');
   return page({ ...frame, jsonLd: pageLd('CollectionPage', frame.path, null, null), body }, css);

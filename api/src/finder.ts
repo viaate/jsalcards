@@ -11,11 +11,14 @@
  * found, but for one listed by its campus (part.ts).
  *
  * What is no name at all is looked for beside that (short.ts): a district's letters, a city of many
- * districts, a ZIP code. Each is one more file, and only for a text that has one.
+ * districts, a ZIP code. Each is one more file, and only for a text that has one. An NCES id settles
+ * alone which one is meant (byId): each school's page on the site links its own answer with it.
  */
 import {
   bucketOf,
   entryOf,
+  entryOfId,
+  idFile,
   keysFor,
   lettersFile,
   linesUnder,
@@ -1380,12 +1383,38 @@ function inOrder(name: string, found: readonly Match[]): Match[] {
   return [...districtsOf(found), ...found.filter(({ entry }) => !entry.isDistrict)];
 }
 
+/**
+ * An NCES id: a school's 12 digits, a district's 7, a private school's 8 letters and digits. Arizona's
+ * own number stands in brackets in a district's name.
+ */
+const NCES_ID = /(?<![0-9a-z(])(?:\d{12}|\d{7}|[0-9a-z]{2}\d{6})(?![0-9a-z])/iu;
+
+/** What an id in the text says, whatever is around it; an id that none has is as if not said. */
+async function byId(
+  text: string,
+  state: string | null,
+  readFile: ReadFile,
+): Promise<Finding | null> {
+  const [said] = NCES_ID.exec(text) ?? [];
+  if (said === undefined) return null;
+  const id = said.toUpperCase();
+  const entry = entryOfId((await readFile(idFile(id))) ?? '', id, state);
+  if (entry !== null) {
+    const found = [{ entry, cost: 0, part: false, byTown: false }];
+    return { ...nothing(entry.name), match: 'one', found, alike: 1 };
+  }
+  const rest = text.replace(said, ' ').trim();
+  return rest === '' ? nothing(text) : find(rest, state, readFile);
+}
+
 export async function find(
   text: string,
   state: string | null,
   readFile: ReadFile,
 ): Promise<Finding> {
   if (text.length > TEXT_MOST) return nothing(text, true);
+  const own = await byId(text, state, readFile);
+  if (own !== null) return own;
   const search = searchOf(state, readFile);
   const found =
     (await byZip(text, search)) ??

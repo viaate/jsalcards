@@ -216,6 +216,21 @@ describe('/ask', () => {
     }
   });
 
+  it('has questions with a name in them as links that work, for a reader that opens only those', async () => {
+    const { body } = await get('/ask?state=ks');
+    const links = [...body.matchAll(/<a href="([^"]+)"/g)].map(([, href]) =>
+      href!.replaceAll('&amp;', '&'),
+    );
+    const asked = links.filter((href) => href.startsWith('https://api.snowlightmap.com/ask?q='));
+    assert.equal(asked.length, 6);
+    assert.equal(new Set(asked).size, 6);
+    assert.equal(asked.filter((href) => href.endsWith('&format=json')).length, 1);
+    // Each is a whole address: none is a pattern to fill in.
+    for (const href of asked) assert.match(href, /\?q=[\w+]+(?:&format=json)?$/);
+    assert.ok(links.includes('https://snowlightmap.com/schools/ks/'));
+    assert.doesNotMatch((await get('/ask')).body, /schools\/ks\//);
+  });
+
   it('keeps the state it was opened for, as a state’s page links it, and no other word', async () => {
     const asked = async (state: string): Promise<string> => (await get(`/ask?state=${state}`)).body;
     assert.ok((await asked('ks')).includes('<input type="hidden" name="state" value="ks">'));
@@ -321,6 +336,31 @@ describe('/ask', () => {
     );
     assert.match(await body('2027-01-12T23:10:00Z'), /today\. Ask again in an hour\./);
     assert.equal((await ask(start + 86_400_000)).status, 200);
+  });
+
+  it('takes an NCES id for the one that is meant, whatever is said beside it', async () => {
+    const says = async (question: string): Promise<string> =>
+      (await told(`q=${question}`)).text.split('\n')[1]!;
+    // Each page's own link has the name, the place and the id.
+    assert.match(
+      await says(`Pine+Hollow+High+School+Pine+Hollow+MI+${HIGH}`),
+      /^Pine Hollow High School in Pine Hollow, MI has no closing/,
+    );
+    assert.match(await says(HIGH), /^Pine Hollow High School in Pine Hollow, MI has/);
+    assert.match(await says('is+2699990+closed'), /^Pine Hollow Area Schools \(MI\) has/);
+    // One of several that are called alike, and one that changed its name.
+    assert.match(await says('bellmoor+academy+Z9999908'), /^Bellmoor Academy - East Campus in/);
+    assert.match(await says('oak+glen+school+z9999905'), /^The Oak Glen School - Quenby Campus/);
+    // An id that none has is as if it was not said, and one in brackets is a state's own number.
+    assert.match(
+      await says('pine+hollow+high+school+269999000099'),
+      /^Pine Hollow High School in Pine Hollow, MI has/,
+    );
+    assert.doesNotMatch(await says('pine+hollow+high+school+(2699991)'), /Two Rivers/);
+    assert.match(await says('269999000099'), /^Snowlight found no school or district called/);
+    // A state that is asked for beside it stays the only one that is looked in.
+    assert.match(await says('2699991&state=wi'), /^Two Rivers Schools \(WI\) has/);
+    assert.match(await says(`pine+hollow+high+school+${HIGH}&state=ky`), /in Kentucky/);
   });
 
   it('says so in plain words when it can’t look, and is not kept', async () => {

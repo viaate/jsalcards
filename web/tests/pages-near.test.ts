@@ -104,7 +104,14 @@ const small = (
 
 const KANSAS = 'schools/ks/index.html';
 const KANSAS_PRIVATE = 'schools/ks/private/index.html';
-const htmlOf = (files: Map<string, string>, file: string): string => files.get(file) ?? '';
+/** Before what is posted, a state's page has its lists by one letter, folded away. */
+const LETTERS = 'Schools and districts by the first letter';
+/** A page without that row, which has a test of its own: the tests here are about what is posted. */
+const htmlOf = (files: Map<string, string>, file: string): string =>
+  (files.get(file) ?? '').replace(
+    new RegExp(`<details><summary>[^/]*${LETTERS}<.*?</details>`, 'u'),
+    '',
+  );
 
 /** Four hundred districts of one school each, in four counties. */
 const COUNTIES = ['Aspen County', 'Beech County', 'Clover County', 'Dogwood County'];
@@ -125,9 +132,9 @@ const closedAt = (n: number): MadeRow[] =>
 
 /** Under what is closed: how to ask about one school (docs/ask.md), on a state's page and on /schools/. */
 const ASK_KANSAS =
-  'Ask about one school in Kansas. Put its name at the end of this address: https://api.snowlightmap.com/ask?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name.';
+  'Ask about one school in Kansas. Put its name at the end of this address: https://api.snowlightmap.com/ask?state=ks&q= with a plus sign for each space. Or open the list with the first two letters of its name. For example: https://api.snowlightmap.com/ask?state=ks&q=Alder+Elementary+Exampleton';
 const ASK_ANY =
-  'Ask about one school. Put its name and state at the end of this address: https://api.snowlightmap.com/ask?q= with a plus sign for each space.';
+  'Ask about one school. Put its name and state at the end of this address: https://api.snowlightmap.com/ask?q= with a plus sign for each space. For example: https://api.snowlightmap.com/ask?q=Hollywood+Senior+High+Los+Angeles+CA';
 /** The first of what a state's page folds away: its lists by name (tests/name-lists.test.ts). */
 const NAMES = 'Schools by the first two letters of their names';
 
@@ -137,7 +144,8 @@ describe('a state’s page says what is closed', () => {
     expect(lines(mainOf(htmlOf(files, KANSAS)))).toEqual([
       'School closings and delays in Kansas',
       'No closings or delays posted for Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      // The day after which a copy is old, once, here and not after the chance.
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Tue, Dec 1, in Alder Valley.',
       'Show my area',
@@ -153,12 +161,26 @@ describe('a state’s page says what is closed', () => {
     expect(lines(mainOf(htmlOf(files, KANSAS_PRIVATE)))).toEqual([
       'Private school closings in Kansas',
       'No private school closings or delays posted for Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'All private schools, 1',
       'Cedar Hill Academy, Exampleton',
     ]);
     for (const file of [KANSAS, KANSAS_PRIVATE])
       expect(htmlOf(files, file)).not.toMatch(/<h2|class=day/u);
+  });
+
+  it('folds away its lists by one letter under how to ask, before the first closing', () => {
+    const files = small({ [TODAY]: [{ school: 0, status: 0 }] });
+    const top = topOf(files.get(KANSAS) ?? '');
+    const at = top.indexOf(ASK_KANSAS);
+    expect(top.slice(at)).toEqual([
+      ASK_KANSAS,
+      LETTERS,
+      'A B C',
+      'Alder Valley, 1 of 2 schools, Closed',
+    ]);
+    // On no other page.
+    expect([...files.values()].filter((text) => text.includes(LETTERS))).toHaveLength(1);
   });
 
   it('names a district for the highest chance, and none for a low one, which is much the same all over', () => {
@@ -188,7 +210,8 @@ describe('a state’s page says what is closed', () => {
       'School closings and delays in Kansas',
       '2 districts and 1 private school have closings or other changes Tue, Dec 1. ' +
         '1 district has a closing and an early dismissal Wed, Dec 2.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      // By the earlier of the days it speaks of: its closings are Tuesday's.
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       '1 district closed and 1 delayed Tue, Dec 1, posted by 6:00 AM CST. A district counts when at least half of its schools have it.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       // Of a day it is not closed for: Tuesday is decided.
@@ -219,7 +242,7 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(privates)).toEqual([
       'Private school closings in Kansas',
       '1 private school has a remote day Tue, Dec 1.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
       'Cedar Hill Academy, Exampleton, Remote',
     ]);
     expect(privates).toMatch(
@@ -402,7 +425,7 @@ describe('a state’s page says what is closed', () => {
     expect(topOf(htmlOf(friday, KANSAS))).toEqual([
       'School closings and delays in Kansas',
       'No closings or delays posted for Fri, Dec 4. 1 private school has a closing Mon, Dec 7.',
-      'Updated Fri, Dec 4, 6:00 AM CST',
+      'Updated Fri, Dec 4, 6:00 AM CST. After Fri, Dec 4, this copy is old: open this page again.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Highest snow day chance in Kansas: 60% Fri, Dec 4, in Alder Valley.',
       'Show my area',
@@ -416,7 +439,7 @@ describe('a state’s page says what is closed', () => {
     const saturday = build(madeInputs(SMALL, '2026-12-05T18:10:00Z', later));
     expect(topOf(htmlOf(saturday, KANSAS)).slice(1)).toEqual([
       'No closings or delays posted for Mon, Dec 7.',
-      'Updated Sat, Dec 5, 12:00 PM CST',
+      'Updated Sat, Dec 5, 12:00 PM CST. After Mon, Dec 7, this copy is old: open this page again.',
       'Snowlight has found nothing so far for the other schools and districts in Kansas. Some closings can be missing, and more can be posted at any time.',
       'Show my area',
       ASK_KANSAS,
@@ -723,11 +746,17 @@ describe('a state’s page says what is closed', () => {
         ),
       ).slice(1, 3);
     const both = '1 district has a closing Tue, Dec 1. 1 district has a closing Wed, Dec 2.';
-    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([both, 'Updated Tue, Dec 1, 2:49 PM CST']);
+    expect(at('2026-12-01T20:59:00Z', 1)).toEqual([
+      both,
+      'Updated Tue, Dec 1, 2:49 PM CST. After Tue, Dec 1, this copy is old: open this page again.',
+    ]);
     // 3:00 PM on Central time, 2:00 on Mountain.
     expect(at('2026-12-01T21:00:00Z', 1)[0]).toBe('1 district has a closing Wed, Dec 2.');
     // With all of them on Mountain time, it is not yet 3.
-    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([both, 'Updated Tue, Dec 1, 1:50 PM MST']);
+    expect(at('2026-12-01T21:00:00Z', 0)).toEqual([
+      both,
+      'Updated Tue, Dec 1, 1:50 PM MST. After Tue, Dec 1, this copy is old: open this page again.',
+    ]);
   });
 
   it('leaves the loose end off a name, on these lists alone', () => {
@@ -1113,8 +1142,8 @@ describe('the words of the lists', () => {
     const words = [
       ...said,
       ...[false, true].map((privates) => listFormat.dayClear(TODAY, privates)),
-      ...[pagesCopy.closedOnMap, pagesCopy.otherCounties, pagesCopy.otherCountiesPrivate],
-      pagesCopy.otherStates,
+      ...[stateFormat.closedOnMap, stateFormat.otherCounties, stateFormat.otherCountiesPrivate],
+      stateFormat.otherStates,
       ...STATUS_KEYS.flatMap((status) => [
         listFormat.counted(1200, status),
         listFormat.someOf(1, 1200, status),
@@ -1372,7 +1401,7 @@ describe('a district’s and a school’s page say what is closed near here', ()
       'Latest status',
       'Closed Tue, Dec 1',
       'No closing, delay or remote day posted for Wed, Dec 2.',
-      'Updated Tue, Dec 1, 6:00 AM CST',
+      'Updated Tue, Dec 1, 6:00 AM CST. After Tue, Dec 1, this copy is old: open this page again.',
     ]);
     expect(section(alder, 'Schools in Alder Valley')).not.toContain('Closed');
     const birch = page(files, 'districts/ks/birch');

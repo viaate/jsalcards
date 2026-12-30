@@ -15,6 +15,8 @@ import {
   bucketOf,
   findFolder,
   entryOf,
+  entryOfId,
+  idFile,
   linesUnder,
   packFind,
   schoolsInTowns,
@@ -312,6 +314,25 @@ describe('the finder’s files', () => {
       without.has(zipFile('49998')) ? [] : [zipFile('49998')],
     );
     expect(without.get(FIND_HEAD)).toBe(files.get(FIND_HEAD));
+  });
+
+  it('have every school and district by its id alone, a district’s schools beside it', () => {
+    const files = new Map<string, string>();
+    writeFindFiles(stage(), SOURCES, (name, bytes) => {
+      files.set(name, gunzipSync(bytes).toString());
+    });
+    expect(idFile('269999000003')).toBe(idFile('2699990'));
+    for (const listed of listedIn(folder, SOURCES)) {
+      const { id, name, state, position } = listed;
+      const text = files.get(idFile(id)) ?? '';
+      expect(stampOfFind(text)).toEqual(STAMP);
+      expect(entryOfId(text, id, state)).toMatchObject({ id, name, state, position });
+    }
+    const own = files.get(idFile('2699990')) ?? '';
+    // Without a state, a district of two is in its own.
+    expect(entryOfId(own, '2699990', null)).toMatchObject({ state: 'MI', first: 0, schools: 3 });
+    expect(entryOfId(own, '269999000003', 'MI')).toBeNull();
+    expect(entryOfId(own, '26999900000', null)).toBeNull();
   });
 
   it('are under a version made from the directory’s own files', () => {

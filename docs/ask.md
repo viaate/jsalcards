@@ -29,8 +29,9 @@ A small, fast AI model opens one page, runs no script and answers from the first
   have something posted: "closed today?" asked in the evening and "closed tomorrow?" asked at noon both get their day.
 - `state=<two letters>` asks in one state. A state that is none is taken for a word of the question.
 - `format=json` gives the very answer of `/v1/search`.
-- Nothing asked: two sentences that say how, with examples. `/ask?state=ks` (a state's page links it) keeps the state,
-  and has its name in the heading.
+- Nothing asked: two sentences that say how, with five questions and one for programs, each as a link that works
+  (`ASK_EXAMPLES` in `web/src/pages/slug.ts`), and that the same address gives a newer answer a minute later.
+  `/ask?state=ks` (a state's page links it) keeps the state, has its name in the heading and links that state's page.
 - What was typed stands on the page in one place, after "You asked", without signs that turn text around or close the
   quotes. The title is always the same: a chat shows it beside the link, as if Snowlight had said it.
 - It is HTML with hardly a tag, and each address stands in the words with a short link beside it, so that it reads the
@@ -44,7 +45,8 @@ A small, fast AI model opens one page, runs no script and answers from the first
   schools. So does the door when the Worker is gone.
 
 Some AI tools open no address they put together themselves, only links they have seen. For
-those the front page, the states' pages and the name lists lead on by links (docs/school-pages.md).
+those the front page, `/about/`, the states' pages (each with a school of its own state) and the name lists lead on by
+links (docs/school-pages.md).
 
 ## What a name can be
 
@@ -85,6 +87,10 @@ alone (A town, below). `state` takes two letters or the full name, and may be le
   the rest is looked up without it, two such words at most. What is found then is `close` and never `one`. Where the
   word stands beside the name, as a town would, the answer says that Snowlight doesn't know it and that this may
   not be the school that was meant. The words come from the files (`d<letter>.bin`), not from a list of slang.
+- An NCES id settles it, alone or beside a name, whatever the name is: a school's 12 digits, a district's 7, a private
+  school's 8 letters and digits. Each school's and district's page on the site links its own answer so
+  (`/ask?q=<name>+<city>+<state>+<id>`), as a name with its place is not always one school's. An id that no school has
+  is left out, and so is a number in brackets, which Arizona puts in the names of its districts.
 - Up to 120 letters and 12 words, and 200 letters with the question around it. A longer text finds nothing: cut
   short, it could lose its town. The answer then asks for the name, city and state alone, and does not say that there
   is no such school.
@@ -364,7 +370,7 @@ line out of `api/src/index.ts`.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | `web/src/search/said.ts`                                     | the rule: how far a text is from a name. The map's search uses it too, for a text it finds nothing for |
 | `web/src/search/filed.ts`, `find-format.ts`                  | under which words a name is filed, and the files                                                       |
-| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 2,066 files, 11.7 MB, about 4 seconds           |
+| `web/tools/find-files.ts`                                    | writes `data/schools/find/<version>/` with each build: 4,105 files, 15.0 MB, about 4 seconds           |
 | `api/src/question.ts`                                        | takes the question off a name                                                                          |
 | `api/src/part.ts`                                            | a name without its campus or part                                                                      |
 | `web/src/search/short-names.ts`                              | the letters and short names, for the finder and `/post`                                                |
