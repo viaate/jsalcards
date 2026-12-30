@@ -260,6 +260,8 @@
       }
 
       body {
+        /* Its first words' margin (#words) stays inside it: the page never moves down for them. */
+        display: flow-root;
         overflow: hidden;
         font-family: var(--font-sans);
         font-variant-numeric: tabular-nums;

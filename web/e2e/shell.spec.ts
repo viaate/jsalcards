@@ -10,6 +10,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1212,6 +1214,51 @@ test.describe('handover to the WebGL map', () => {
       await context.close();
     });
   }
+
+  test('nothing moves when the page comes in two pieces, its words before the script that puts them away', async ({
+    browser,
+    request,
+  }) => {
+    const html = await (await request.get('/')).text();
+    const cut = html.indexOf('</section>', html.indexOf('id="words"')) + '</section>'.length;
+    // The page alone, with none of its files: what is on screen is what its own HTML and CSS draw.
+    const server = createServer((asked, answer) => {
+      if (asked.url !== '/') {
+        answer.writeHead(404).end();
+        return;
+      }
+      answer.writeHead(200, { 'content-type': 'text/html' }).write(html.slice(0, cut));
+      setTimeout(() => answer.end(html.slice(cut)), 500);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      for (const viewport of [DESKTOP, PHONE]) {
+        const context = await newContext(browser, viewport);
+        const page = await context.newPage();
+        await page.goto(`http://127.0.0.1:${String(port)}/`);
+        await expect(page.locator('#words')).toHaveClass('sr-only');
+        const shifts = await page.evaluate(
+          () =>
+            new Promise<number[]>((resolve) => {
+              // Buffered: the shifts so far come at once, and with none nothing comes.
+              new PerformanceObserver((list) => {
+                resolve(
+                  list.getEntries().map((entry) => (entry as unknown as { value: number }).value),
+                );
+              }).observe({ type: 'layout-shift', buffered: true });
+              setTimeout(() => {
+                resolve([]);
+              }, 500);
+            }),
+        );
+        expect(shifts, viewport.name).toEqual([]);
+        await context.close();
+      }
+    } finally {
+      server.close();
+    }
+  });
 
   test('keeps the page itself, and the themes it carries, within budget', async ({ request }) => {
     const html = await (await request.get('/')).text();
