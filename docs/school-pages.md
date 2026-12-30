@@ -326,11 +326,12 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   `src/pages/ai-search-data.ts`) is a report: what a small chatbot could say about school closings
   before and after each update of the site, what helped, what did not and what is still weak. A row
   of `/about/` and the sitemap lead to it. It loads no script; its graphs are HTML squares with their
-  numbers beside them in words and in a table, and it alone of these pages has a light look too.
+  numbers beside them in words, and it alone of these pages has a light look too.
   - _To add a round_, write one more entry at the end of `ROUNDS` in the data module. The graphs, the
     tables and the sentences made of the rounds follow. `web/tests/ai-search.test.ts` then names each
     fixed sentence that the new numbers made untrue (`HOLDS`): write that sentence anew, not the test.
-    `FRONT_PAGE.now` says what the front page gives now and which round read it.
+    `CHANGES` in the words' module gives an update its few words. `FRONT_PAGE.now`, `frontNow` and
+    `saidNow` hold the front page and an answer as the newest round had them: read both anew.
   - _Every number_ has its file and field beside it there. Those records are not in the repository,
     as they hold the names of real schools; the page, its data and its test name none, nor a company,
     a chatbot or another site.
