@@ -78,7 +78,7 @@ describe('the page’s canonical address', () => {
     }
   });
 
-  it('takes over the front page’s own, which index.html serves', () => {
+  it('takes over the front page’s own, which index.html adds', () => {
     const served = document.createElement('link');
     served.rel = 'canonical';
     served.href = 'https://snowlightmap.com/';

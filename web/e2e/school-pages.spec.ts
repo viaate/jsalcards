@@ -908,10 +908,9 @@ test.describe('the open site', () => {
   }) => {
     test.setTimeout(180_000);
     const html = await (await request.get(`${site}/`)).text();
-    // As a reader with no script gets it: the day's words with their time, and its own address.
-    expect(html).toMatch(
-      /<link rel="?canonical"? href="?https:\/\/snowlightmap\.com\/"? data-front/u,
-    );
+    // As a reader with no script gets it: the day's words with their time. It is what every link to
+    // a school by id is served too, so it names no address until its script has read its own.
+    expect(html).not.toMatch(/<link[^>]*canonical/u);
     const words = /<p data-at=([^>]+)>(.+?)<\/p>/u.exec(html);
     expect(Date.parse(words?.[1] ?? '')).toBeGreaterThan(Date.parse(made) - 60_000);
     const served = (words?.[2] ?? '').replace(/<[^>]+>/gu, '').replace(/\u00a0/gu, ' ');
@@ -1060,6 +1059,15 @@ test.describe('the open site', () => {
     // A server of its own, to be gone.
     const own = await serve();
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    // Every canonical address a page has had, however short.
+    await context.addInitScript(() => {
+      const named: string[] = [];
+      Object.assign(window, { named });
+      new MutationObserver(() => {
+        for (const { href } of document.querySelectorAll<HTMLLinkElement>('link[rel=canonical]'))
+          if (named.at(-1) !== href) named.push(href);
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
     const page = await context.newPage();
     const been = addressesOf(page);
     const panel = page.locator('aside.detail h2.name');
@@ -1080,6 +1088,10 @@ test.describe('the open site', () => {
     await expect(panel).toHaveText('Shawnee Mission East High', { timeout: 90_000 });
     await expect(page).toHaveURL(`${own.url}${EAST}`);
     await expect(page.locator('div.page-text')).toHaveCount(0);
+    // The worker's copy of the front page never names itself there.
+    expect(await page.evaluate(() => (window as unknown as { named: string[] }).named)).toEqual([
+      `https://snowlightmap.com${EAST}`,
+    ]);
     await context.close();
   });
 

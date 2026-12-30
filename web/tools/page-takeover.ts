@@ -92,13 +92,13 @@ export function frontParts(html: string): FrontParts {
     else if (tag === 'style') kept.push(piece.trim());
     else if (tag === 'link') {
       const rel = own.get('rel') ?? '';
-      // The page has its own icon and its own canonical address.
-      if (rel === 'canonical' && !own.has('data-front')) {
+      if (rel === 'canonical') {
         throw new Error(
           'page takeover: index.html names a canonical address, as the waitlist does',
         );
       }
-      if (rel !== 'icon' && rel !== 'canonical') kept.push(piece.trim());
+      // The page has its own icon.
+      if (rel !== 'icon') kept.push(piece.trim());
     } else if (tag === 'meta') {
       if (name === 'viewport') viewport = plain(own.get('content') ?? '');
       else if (name === 'description') description = plain(own.get('content') ?? '');
@@ -108,9 +108,8 @@ export function frontParts(html: string): FrontParts {
       }
     } else if (own.get('type') === 'module') app = own.get('src') ?? '';
     else if (own.get('type') === 'application/json') kept.push(piece.trim());
-    // The front page's canonical address, which it takes out itself for a link to a school.
-    else if (own.size === 0 && /^[^;]*\[data-front\][^;]*\.remove\(\);?$/u.test(inside.trim()))
-      continue;
+    // The front page's canonical address, which it adds where the address is its own.
+    else if (own.size === 0 && inside.includes('data-front')) continue;
     // The front page's own redirect, for its bare address, and its facts for a search engine.
     else if (own.has('data-get-redirect') || own.get('type') === 'application/ld+json') continue;
     else if (own.size > 0) {
