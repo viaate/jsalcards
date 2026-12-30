@@ -26,7 +26,7 @@ const FRONT = [
   '<meta charset="utf-8" /><script data-get-redirect>go()</script>',
   '<meta name="viewport" content="width=device-width, viewport-fit=cover" />',
   '<title>The map &amp; all</title><meta name="description" content="See &quot;it&quot;." />',
-  '<link rel="canonical" href="/" data-front /><script>if(x)document.querySelector("[data-front]").remove();</script>',
+  '<script>if(!location.search)own.setAttribute("data-front","")</script>',
   '<meta property="og:title" content="A" /><meta name="twitter:card" content="b" />',
   '<script type="application/ld+json">{}</script>',
   '<link rel="icon" href="/i.png" /><link rel="manifest" href="/m.webmanifest" />',

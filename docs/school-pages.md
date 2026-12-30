@@ -353,9 +353,11 @@ Updated time | snow day chance · Updated time | page`: the very blocks the scho
   picture alone (78 B), and an app that makes a preview takes the page's own title and description. It
   counts as no change of a page (`changes.ts`), so no lastmod moved for it.
 - **One canonical address per place** (`src/app/page-link.ts`). The map's own addresses all serve the same
-  `index.html`, which names the front page as its canonical address; a script right under it takes
-  that out where the address has a query, so a school's link never says it is the front page. (A
-  reader that runs no script finds it at every address: a static host serves one file for them all.)
+  `index.html`, a static host's one file for them all, so as served it names no canonical address: a
+  script in its head adds the front page's where the address is the front page's own. A school's
+  link so never says it is the front page, to a reader with scripts or without. (Google's advice for
+  a page that cannot name the right one in its HTML: leave it out and set it by script, never set one
+  and change it; developers.google.com/search/docs, "Understand the JavaScript SEO basics".)
   Once the app's services start, the page has exactly one: the open school's or district's own page (`SchoolView.page`, `DistrictView.page`,
   made by `slug.ts` as the build makes it), `/?privacy`, `/?terms` or `/?how` while that page is
   shown, and `https://snowlightmap.com/` for anything else (`?at=`, a ZIP code, a past day). Over

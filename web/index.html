@@ -13,12 +13,19 @@
     <title>%copy.meta.title%</title>
     <meta name="description" content="%copy.meta.description%" />
     <!--
-      The front page's own address, for the front page alone: a school's link (?school=) is served
-      this same page, and says none until the app names the school's page (src/app/page-link.ts).
+      The front page's own address, for the front page alone, so by script: a school's link
+      (?school=) is served this same page, and must not name the front page even as served. It has
+      none until the app names the school's page (src/app/page-link.ts). Nor has a school's own page
+      where the worker answers it with this one, with no network (src/pwa/config.ts).
     -->
-    <link rel="canonical" href="https://snowlightmap.com/" data-front />
     <script>
-      if (location.search) document.querySelector('[data-front]').remove();
+      if (!/[?]|\d{6}/.test(location.pathname + location.search))
+        (function (link) {
+          link.rel = 'canonical';
+          link.href = 'https://snowlightmap.com/';
+          link.setAttribute('data-front', '');
+          document.head.appendChild(link);
+        })(document.createElement('link'));
     </script>
     <!--
       What a phone shows when the link is texted. The picture before this one, share-card.v1.png,
