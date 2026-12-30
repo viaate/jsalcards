@@ -338,6 +338,31 @@ describe('/ask', () => {
     assert.equal((await ask(start + 86_400_000)).status, 200);
   });
 
+  it('takes an NCES id for the one that is meant, whatever is said beside it', async () => {
+    const says = async (question: string): Promise<string> =>
+      (await told(`q=${question}`)).text.split('\n')[1]!;
+    // Each page's own link has the name, the place and the id.
+    assert.match(
+      await says(`Pine+Hollow+High+School+Pine+Hollow+MI+${HIGH}`),
+      /^Pine Hollow High School in Pine Hollow, MI has no closing/,
+    );
+    assert.match(await says(HIGH), /^Pine Hollow High School in Pine Hollow, MI has/);
+    assert.match(await says('is+2699990+closed'), /^Pine Hollow Area Schools \(MI\) has/);
+    // One of several that are called alike, and one that changed its name.
+    assert.match(await says('bellmoor+academy+Z9999908'), /^Bellmoor Academy - East Campus in/);
+    assert.match(await says('oak+glen+school+z9999905'), /^The Oak Glen School - Quenby Campus/);
+    // An id that none has is as if it was not said, and one in brackets is a state's own number.
+    assert.match(
+      await says('pine+hollow+high+school+269999000099'),
+      /^Pine Hollow High School in Pine Hollow, MI has/,
+    );
+    assert.doesNotMatch(await says('pine+hollow+high+school+(2699991)'), /Two Rivers/);
+    assert.match(await says('269999000099'), /^Snowlight found no school or district called/);
+    // A state that is asked for beside it stays the only one that is looked in.
+    assert.match(await says('2699991&state=wi'), /^Two Rivers Schools \(WI\) has/);
+    assert.match(await says(`pine+hollow+high+school+${HIGH}&state=ky`), /in Kentucky/);
+  });
+
   it('says so in plain words when it can’t look, and is not kept', async () => {
     const other = await startWorld();
     try {
