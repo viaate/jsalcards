@@ -197,6 +197,9 @@ case "day":
         (name: "sound-4", lights: "sound", ground: "sound4", at: (lat: 40.95, lon: -73.3), zoom: 4),
         (name: "sound-5.5", lights: "sound", ground: "sound5.5", at: (lat: 40.95, lon: -73.3), zoom: 5.5),
         (name: "bay-5.5", lights: "bay", ground: "bay5.5", at: (lat: 37.75, lon: -122.25), zoom: 5.5),
+        // Towns of 60 to 1,500 schools with three more a little off each: none of those may be dry.
+        (name: "beside-3", lights: "beside", ground: "plain", at: (lat: 40, lon: -90), zoom: 3), (name: "beside-4", lights: "beside", ground: "plain", at: (lat: 40, lon: -90), zoom: 4),
+        (name: "beside-5", lights: "beside", ground: "plain", at: (lat: 40, lon: -90), zoom: 5),
     ]
     try? FileManager.default.createDirectory(atPath: words[5], withIntermediateDirectories: true)
     for sight in sights {
