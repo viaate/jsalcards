@@ -3438,6 +3438,17 @@ describe('a very cold morning with no cold warning out', () => {
     expect(said).not.toContain('No cold warning');
   });
 
+  it('never says that the advisory is no warning while another winter alert is out', () => {
+    const out = { out: 'advisory' };
+    expect(viewOf(out, 56).headline).toContain('A cold weather advisory is out, not a warning.');
+    const late = { alert: 'cold', at: new Date('2027-01-14T16:00:00Z') };
+    for (const more of [{ alertOut: true }, { alertOut: true, alertFrom: late }]) {
+      const said = viewOf(out, 56, more).headline;
+      expect(said).toContain('A cold weather advisory is out for that day.');
+      expect(said).not.toContain('not a warning');
+    }
+  });
+
   it('names the snow alert the cold sets the chance over, out or over', () => {
     expect(viewOf({ weather: 'advisory' }, 56).headline).toMatch(
       /^A winter advisory is out for Thursday\. But the cold sets this chance\. It will feel/u,

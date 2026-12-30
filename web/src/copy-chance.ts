@@ -2021,8 +2021,9 @@ export interface ColdMorningInput {
 export interface ColdMorningSaid {
   /** The line of a watch, or of an alert that starts too late, said first. */
   readonly beside: string | null;
-  /** Another winter alert is out now, or starts too late for the day: which one is not known, so
-   * nothing is said of a cold warning. */
+  /** Another winter alert is out now, or starts too late for the day: which one is not known (a cold
+   * warning until noon today, say), so nothing is said of a cold warning, and the advisory is said
+   * to be this day's (by the weekday the line would read over grade 6). */
   readonly other: boolean;
   /** The page says right above that the chance went up. */
   readonly rose: boolean;
@@ -2315,7 +2316,9 @@ const headline = {
           ? `A cold weather advisory was out for ${weekday(day)}. It is over now, but it still sets this chance.`
           : out === 'new' && rose
             ? 'A cold weather advisory is out now.'
-            : 'A cold weather advisory is out, not a warning.',
+            : other
+              ? 'A cold weather advisory is out for that day.'
+              : 'A cold weather advisory is out, not a warning.',
       often === null
         ? feels !== null && feels < COLD_COUNTED
           ? 'This is one of the coldest mornings here.'

@@ -150,7 +150,10 @@ function coldMorningForms(day: string): string[] {
       row.coldMorning(cold, 11),
       row.coldMorning(cold, 1),
     );
-    out.push(headline.coldMorning(day, cold, { ...plainly, other: true, rose: true }));
+    out.push(
+      headline.coldMorning(day, cold, { ...plainly, other: true }),
+      headline.coldMorning(day, cold, { ...plainly, other: true, rose: true }),
+    );
     out.push(headline.coldMorning(day, cold, { ...plainly, was: 'Wednesday' }));
     for (const beside of [
       late,
@@ -1046,6 +1049,13 @@ describe('a very cold morning with no cold warning out (docs/predict.md, "A very
 
   it('says nothing of a cold warning while another winter alert is out that it cannot name', () => {
     expect(say({}, { other: true })).not.toMatch(/warning/u);
+    // A cold warning until noon today, and an advisory for the next day.
+    for (const out of ['new', 'advisory'] as const) {
+      const said = say({ out }, { other: true });
+      expect(said).toContain('at 7 AM. A cold weather advisory is out for that day. It gets');
+      expect(said).not.toMatch(/warning/u);
+    }
+    expect(say({ out: 'new' }, { other: true, rose: true })).toContain('is out now.');
   });
 
   it('counts such mornings only where they were counted', () => {
