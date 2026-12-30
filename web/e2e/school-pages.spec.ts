@@ -122,19 +122,61 @@ function addressesOf(page: Page): string[] {
   return been;
 }
 
+/**
+ * Notes, frame by frame, when the page of a closed school does not say so: neither its own text nor,
+ * once that has gone, its panel above the text at its foot. Read with `silent`.
+ */
+async function noteSilence(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const noted: string[] = [];
+    Object.assign(window, { noted });
+    let begun = false;
+    const look = (): void => {
+      const text = document.querySelector<HTMLElement>('body > main');
+      const panel = document.querySelector<HTMLElement>('aside.detail');
+      const foot = panel?.querySelector<HTMLElement>('.page-text')?.innerText ?? '';
+      const says = text?.innerText ?? panel?.innerText.replace(foot, '') ?? '';
+      begun ||= text !== null && document.readyState !== 'loading';
+      if (begun && !/\bclosed\b/iu.test(says))
+        noted.push(`${String(Math.round(performance.now()))} ms: ${says.slice(0, 80)}`);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+const silent = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as unknown as { noted: string[] }).noted);
+
 test.describe('the open site', () => {
   test.describe.configure({ mode: 'default' });
   let root = '';
   let server: PreviewServer | undefined;
   let site = '';
   let outDir = '';
-  /** The built site, answered as GitHub Pages answers, at a port of its own. */
-  const serve = async (): Promise<{ server: PreviewServer; url: string }> => {
+  /** The built site, answered as GitHub Pages answers, at a port of its own; without what `gone` names. */
+  const serve = async (
+    gone: () => RegExp | null = () => null,
+  ): Promise<{ server: PreviewServer; url: string }> => {
     const port = await freePort();
     const one = await preview({
       root: WEB,
       logLevel: 'warn',
-      plugins: [pagesNotFound(outDir)],
+      plugins: [
+        {
+          name: 'e2e:gone',
+          configurePreviewServer({ middlewares }) {
+            middlewares.use((request, response, next) => {
+              if (gone()?.test(request.url ?? '') !== true) {
+                next();
+                return;
+              }
+              response.statusCode = 404;
+              response.end();
+            });
+          },
+        },
+        pagesNotFound(outDir),
+      ],
       build: { outDir },
       preview: { host: '127.0.0.1', port, strictPort: true },
     });
@@ -696,16 +738,10 @@ test.describe('the open site', () => {
     ];
     const plain = await (await request.get(`${site}${EAST}`)).text();
     let said: string | undefined;
-    /** What the page says for good, in its order: its headings, and the facts under them. */
-    const lasting = [
-      'Kansas',
-      'Shawnee Mission East High',
-      'Public school in Prairie Village, KS',
-      'About the school',
-      '7500 Mission Rd',
-      'Shawnee Mission Public Schools',
-      'Schools by state',
-    ];
+    /** What the page says for good and its panel does not, in the page's order. */
+    const lasting = ['Kansas', 'Shawnee Mission Public Schools', 'Schools by state', 'Privacy'];
+    /** And what the panel says itself: not a second time at its foot. */
+    const inPanel = ['Shawnee Mission East High', 'Public school', '7500 Mission Rd'];
     for (const { name, args, as, map, driven } of visitors) {
       const own = await chromium.launch({ args });
       const context = await own.newContext({ serviceWorkers: 'block', ...as });
@@ -731,8 +767,8 @@ test.describe('the open site', () => {
         await expect(page.locator('h1'), name).toHaveCSS('font-weight', '700');
       }
       if (map) {
-        // What the page said besides its day's lines is at the panel's foot, in the page's own order,
-        // for anybody to read: nothing folded, nothing hidden.
+        // What the page said is in the panel, for anybody to read: nothing folded, nothing hidden.
+        // What is not the panel's own is at its foot, in the page's own order.
         const text = panel.locator('.page-text');
         await expect(text.locator('details'), name).toHaveCount(0);
         const words = (await text.innerText()).replace(/\s+/gu, ' ');
@@ -744,6 +780,15 @@ test.describe('the open site', () => {
           from = at;
         }
         expect(words, name).not.toContain(`Closed ${format.day(today)}`);
+        const all = (await panel.innerText()).replace(/\s+/gu, ' ');
+        for (const fact of inPanel) {
+          expect(all, `${name}: ${fact}`).toContain(fact);
+          expect(await text.locator('h1, h2, p, dl').allInnerTexts(), name).not.toContainEqual(
+            expect.stringContaining(fact),
+          );
+        }
+        // The reader is on the live map: no way to it, which on an iPhone may leave the site.
+        await expect(text.locator('a[href="/"]'), name).toHaveCount(0);
       } else {
         const words = await page.locator('body > main').evaluate((element) => element.textContent);
         said ??= words;
@@ -893,6 +938,41 @@ test.describe('the open site', () => {
     await context.close();
   });
 
+  test('a page that says a school is closed never stops saying so: not while the live files are late, nor where they never answer', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const files = liveFiles(Date.now());
+    for (const late of [6000, null]) {
+      const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+      const page = await context.newPage();
+      await page.route(`${LIVE}**`, async (route) => {
+        const { pathname } = new URL(route.request().url());
+        const closings = pathname.endsWith('live/closings.json');
+        if (closings && late === null) return;
+        if (closings) await new Promise((resolve) => setTimeout(resolve, late ?? 0));
+        await (
+          closings
+            ? route.fulfill({
+                headers: { 'access-control-allow-origin': '*' },
+                json: files.closings,
+              })
+            : route.abort()
+        ).catch(() => undefined);
+      });
+      await noteSilence(page);
+      await page.goto(`${site}${EAST}`);
+      const panel = page.locator('aside.detail');
+      await expect(page.locator('body > main')).toHaveCount(0, { timeout: 60_000 });
+      // By the live files once they are in; else by the page's own lines, once they are given up.
+      await expect(panel.getByTestId('page-day')).toHaveCount(late === null ? 1 : 0);
+      await expect(panel.getByText(/^Closed/u).first()).toBeVisible();
+      await page.waitForTimeout(1000);
+      expect(await silent(page), String(late)).toEqual([]);
+      await context.close();
+    }
+  });
+
   test('without WebGL a page is read again from its own address, a district’s with its lists', async () => {
     const own = await chromium.launch({ args: ['--disable-3d-apis'] });
     const context = await own.newContext({ serviceWorkers: 'block' });
@@ -951,7 +1031,7 @@ test.describe('the open site', () => {
     await page.goto(`${site}${EAST}`);
     await open(EAST, EAST_NAME);
     await expect(panel.locator('.page-text')).toHaveCount(1);
-    await expect(panel.locator('.page-text h1')).toBeVisible();
+    await expect(panel.locator('.page-text')).toBeVisible();
 
     // Another school, opened on the map: this small site has no list to search (e2e/app.spec.ts
     // picks one from the search), so its address by id stands in for the pick.
@@ -1227,6 +1307,52 @@ test.describe('the open site', () => {
     expect(await page.evaluate(() => (window as unknown as { named: string[] }).named)).toEqual([
       `https://snowlightmap.com${EAST}`,
     ]);
+    await context.close();
+  });
+
+  test('someone who has been here before reads the day all the while, and keeps the page where a file of a newer build is lost', async ({
+    browser,
+  }) => {
+    test.setTimeout(240_000);
+    let gone: RegExp | null = null;
+    const own = await serve(() => gone);
+    const context = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await context.newPage();
+    const panel = page.locator('aside.detail');
+    await page.goto(`${own.url}/`);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
+      timeout: 120_000,
+    });
+    await noteSilence(page);
+    await page.goto(`${own.url}${EAST}`);
+    await expect(page.locator('body > main')).toHaveCount(0, { timeout: 60_000 });
+    await expect(panel.locator('h2.name')).toHaveText('Shawnee Mission East High');
+    expect(await silent(page)).toEqual([]);
+    for (const name of ['index', 'DetailPanel', 'boot']) {
+      // The worker is that of the build before, so it has none of this build's own: the file comes
+      // from the site, or not at all.
+      gone = new RegExp(`/assets/${name}-[\\w-]+\\.js`, 'u');
+      const left = await page.evaluate(async (file) => {
+        let count = 0;
+        for (const key of await caches.keys()) {
+          const cache = await caches.open(key);
+          for (const { url } of await cache.keys())
+            if (new RegExp(file, 'u').test(url)) {
+              await cache.delete(url, { ignoreVary: true, ignoreSearch: true });
+              count++;
+            }
+        }
+        return count;
+      }, gone.source);
+      expect(left, name).toBeGreaterThan(0);
+      await page.goto('about:blank');
+      await page.goto(`${own.url}${EAST}`);
+      await expect(page.locator('#app'), name).toHaveCount(0, { timeout: 60_000 });
+      await page.waitForTimeout(1000);
+      await expect(page.locator('body > main h1'), name).toHaveText('Shawnee Mission East High');
+      expect(await silent(page), name).toEqual([]);
+    }
+    await own.server.close();
     await context.close();
   });
 

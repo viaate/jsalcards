@@ -572,25 +572,37 @@ there (no user agent, no referrer, no `navigator.webdriver`) and sends nobody to
 3. **The live map comes in the text's place.** The script holds the opener, so it asks at once for
    the answer ("How the map opens", below) and for the app's first files, and for a second script
    beside them (`takeover.ts`, 46 kB, 15 kB gzipped), which puts the map's page together out of sight
-   and starts the app. Once the panel says its answer, the two change places in one step. Both
-   scripts are made at the end of the build by `web/tools/page-takeover.ts` from the built
+   and starts the app. Once the panel says its answer, the two change places in one step. A page that
+   says its day, with its time, waits for that answer as long as it takes: a map that knows nothing of
+   the day yet never takes the place of a page that says the school is closed. Where no live file ever
+   answers that is about a minute, until the panel gives them up (`EARLY_WAIT_MS`, then
+   `PREDICTIONS_READ_TIMEOUT_MS`), with the page's text up and kept up as in 2 all the while. A page
+   that could say nothing of its day changes after 3 seconds.
+   Both scripts are made at the end of the build by `web/tools/page-takeover.ts` from the built
    `index.html`: its head, its shell, its small scripts and its opener, so none of that is in the
    pages. A piece of `index.html` the tool does not know stops the build, so nothing goes missing on
    the pages without a word.
-   They change at once for whoever has the service worker: the map's files are with them, and laying
-   the text out first would hold the answer up by 0.2 seconds on a slow phone.
-4. **The page's words stay in sight**, at the foot of the panel, as plain text and links: the name,
-   the past winters, the facts, the schools nearby, the way to the lists. Only what it says of a day
+   It is the same for whoever has been here before, with the map's service worker: their worker may
+   have only the files of the build before, and the text stays if a file of a newer one does not
+   come. The keyboard's place, if it was at a link of the text, goes on in the panel; how far
+   somebody had scrolled does not.
+4. **The page's words stay in sight.** The panel says itself what the place is called, what it is and
+   where, its facts, the schools near a school and a district's own schools. All else the page says
+   stands at the panel's foot as plain text and links (`lasting` in `takeover.ts`): the way up to its
+   state, the districts near by, the past winters, the way to all the district's schools and to the
+   lists. The link to the live map is not among them: the reader is there, and on an iPhone the front
+   page may lead to getsnowlight.com. What the page says of a day
    gives way to the panel's own, which says it from the live files: whether it is closed, the latest
-   status, the chance, and what is posted for the schools and districts in its lists. Where nothing
-   is posted the panel says so in the page's own sentence with the file's `Updated` time (`quietOf`:
-   from a file of this directory no more than 90 minutes old, as on the page). Another school's panel
-   has none of it. The front page's words (`#words`) stay out of
-   the page until its panel closes.
+   status, the chance, and what is posted for the districts in its list. Where nothing is posted the
+   panel says so in the page's own sentence with the file's `Updated` time (`quietOf`: from a file of
+   this directory no more than 90 minutes old, as on the page), under the chance where there is one,
+   so that on a small phone the number is seen first. Another school's panel has none of it. The
+   front page's words (`#words`) stay out of the page until its panel closes.
    Where the panel cannot say it, since the live files do not come, the page's own dated lines are not
    lost (`web/src/app/page-day.ts`): they stand in the panel's day, each with its `Updated` time, and
-   what is posted stays in the lists, until the first file is read or they are 90 minutes old. The
-   chance is so kept alone where only the chances do not come.
+   what is posted stays in the lists (a district's list of its schools too, then), until the first
+   file is read or they are 90 minutes old. The chance is so kept alone where only the chances do not
+   come.
 5. **Where the map cannot come** (no scripts, no WebGL 2, a file that does not load), the text stays
    as it was served, and with scripts it is kept up as in 2. It is so too while the map
    takes more than 20 seconds. If a script of the map is gone because the site is a newer build now,

@@ -171,17 +171,21 @@ describe('the map’s takeover of a page', () => {
     description: 'The country.',
     app: '/assets/index-1.js',
   };
+  const BUSY =
+    '<aside class="detail" aria-busy="true" tabindex="-1"><h2>Wrenwood Hill School</h2></aside>';
   let answer: () => void = () => undefined;
   const lost = vi.fn((error?: unknown): never => {
     throw error;
   });
 
-  function open(address = PAGE): void {
+  /** Opens the page, `dated` with the time its status is as of, as every page is that says its day. */
+  function open(address = PAGE, dated = false): void {
     history.replaceState(null, '', address);
     document.head.innerHTML =
       '<meta name=viewport content="width=device-width"><title>Its page</title><meta name=description content="Its words"><link rel=canonical href="https://snowlightmap.com/schools/ks/wrenwood-hill-school-201164001574/"><link rel=stylesheet href=/pages/a.css>';
     document.body.innerHTML =
-      '<header><a href=/>Snowlight</a></header><div data-nosnippet>Page built</div><main data-live="3,1"><h1>Wrenwood Hill School</h1><p>Public school</p><p>It is closed.</p><h2>Latest status</h2><ul><li>Closed</li></ul><h2>Snow day chance</h2><p>60%</p><h2>Past winters</h2><h3>Snow</h3><p>Rare here</p><h2>About the school</h2><dl><dt>County</dt><dd>Alder</dd></dl></main><footer>Live map</footer>';
+      '<header><a href=/>Snowlight</a></header><div data-nosnippet>Page built</div><main data-live="3,1"><h1>Wrenwood Hill School</h1><p>Public school</p><p>It is closed.</p><h2>Latest status</h2><ul><li>Closed</li></ul><h2>Snow day chance</h2><p>60%</p><h2>Past winters</h2><h3>Snow</h3><p>Rare here</p><h2>About the school</h2><dl><dt>County</dt><dd>Alder</dd></dl></main><footer><a href=/schools/>Schools by state</a> · <a href=/>Live map</a> · <a href=/?privacy>Privacy</a></footer>';
+    if (dated) document.querySelector('main ul')?.insertAdjacentHTML('afterend', AT);
     window.snowlightLost = lost;
     window.snowlightOpen = {
       answered: new Promise<void>((resolve) => {
@@ -190,6 +194,7 @@ describe('the map’s takeover of a page', () => {
     } as unknown as NonNullable<typeof window.snowlightOpen>;
     takeOver({ front, scripts: [], live: '/pages/live.js', renew: '/pages/renew.js' });
   }
+  const AT = '<p class=at>Updated <time datetime=2026-12-01T11:42:00Z>5:42 AM</time></p>';
   const GL = { getExtension: () => null };
   const scripts = (): string[] =>
     [...document.head.querySelectorAll('script')].map((each) => each.getAttribute('src') ?? '');
@@ -224,7 +229,7 @@ describe('the map’s takeover of a page', () => {
     const app = document.querySelector<HTMLElement>('#app');
     expect(text?.textContent).toContain('Wrenwood Hill SchoolPublic schoolIt is closed.');
     expect(app?.inert).toBe(true);
-    mount('<aside class="detail" aria-busy="true"><h2>Wrenwood Hill School</h2></aside>');
+    mount(BUSY);
     await tick();
     // The panel is there, its answer not yet.
     expect(text?.isConnected).toBe(true);
@@ -237,13 +242,12 @@ describe('the map’s takeover of a page', () => {
     expect(document.querySelector('meta[name=viewport]')?.getAttribute('content')).toBe(
       front.viewport,
     );
-    // What the page says for good is the panel's now, in its order: not the lines of a day, which the
-    // panel says from the live files, nor when the page was built, nor the site's name.
+    // What the page says for good and the panel does not is the panel's now, in its order: not its
+    // name, its facts or the lines of a day, which are the panel's own, nor when the page was built,
+    // nor the site's name.
     const served = servedPage(PAGE);
     expect(served?.title).toBe('Its page');
-    expect(served?.text.textContent).toBe(
-      'Wrenwood Hill SchoolPublic schoolPast wintersSnowRare hereAbout the schoolCountyAlderLive map',
-    );
+    expect(served?.text.textContent).toBe('Past wintersSnowRare hereSchools by state · Privacy');
     expect(served?.text.querySelector('main,details,[hidden]')).toBeNull();
     // This page has no time for its day's lines, so they are not kept for a day with no live files.
     expect(served?.day).toEqual({ status: null, chance: null });
@@ -323,23 +327,55 @@ describe('the map’s takeover of a page', () => {
     }
   });
 
-  it('shows the map’s page at once to whoever has its files, where it can draw', () => {
+  it('keeps the text of a page that says its day until the panel says it too, however late the live files are', async () => {
+    open(PAGE, true);
+    const text = document.querySelector('body > main');
+    mount(BUSY);
+    // The map has waited long enough for the answer, and starts without it.
+    answer();
+    await tick();
+    await tick();
+    expect(text?.isConnected).toBe(true);
+    expect(document.querySelector<HTMLElement>('#app')?.inert).toBe(true);
+    // The panel has the page's own lines to say before it shows: it may have nothing else, with no
+    // live file to be read.
+    expect(servedPage(PAGE)?.day?.status?.textContent).toContain('Updated 5:42 AM');
+    expect(text?.textContent).toContain('Updated 5:42 AM');
+    document.querySelector('aside.detail')?.setAttribute('aria-busy', 'false');
+    await tick();
+    expect(document.querySelector('body > main')).toBeNull();
+    expect(servedPage(PAGE)?.day?.status?.textContent).toContain('Updated 5:42 AM');
+  });
+
+  it('keeps the text up for whoever has the map’s files from before as well, a script of the map’s lost or not', async () => {
+    vi.stubGlobal('navigator', { serviceWorker: { controller: {} } });
+    open(PAGE, true);
+    const text = document.querySelector('body > main');
+    expect(text?.isConnected).toBe(true);
+    // No map without its panel, not for a moment.
+    expect(document.querySelector<HTMLElement>('#app')?.inert).toBe(true);
+    mount(BUSY.replace('true', 'false'));
+    await tick();
+    expect(document.querySelector('body > main')).toBeNull();
+    expect(document.querySelector('[data-app]')).toBeNull();
+    // A worker of the build before has none of this build's files: one that does not come leaves
+    // the page as it was.
+    open(PAGE, true);
+    expect(() => window.snowlightLost(new Error('gone'))).toThrow('gone');
+    expect(lost).not.toHaveBeenCalled();
+    expect(document.querySelector('body > main h1')?.textContent).toBe('Wrenwood Hill School');
+    expect(document.querySelector('#app')).toBeNull();
+  });
+
+  it('asks for the files of whoever has them from before ahead of the test for the map, which is made all the same', () => {
     vi.stubGlobal('navigator', { serviceWorker: { controller: {} } });
     const draws = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-    open();
-    expect(document.querySelector('body > main, body > footer')).toBeNull();
-    expect(document.querySelector<HTMLElement>('#app')?.inert).toBe(false);
-    expect(document.querySelector('[data-app]')).toBeNull();
-    // The page's words are there for its panel all the same.
-    expect(servedPage(PAGE)?.text.textContent).toContain('About the school');
-    // The files are asked for before the test, which is made all the same: where the map cannot draw
-    // the page stays, for them too.
     const order: string[] = [];
     draws.mockImplementation(() => {
       order.push('test');
       return null;
     });
-    document.head.replaceChildren();
+    history.replaceState(null, '', PAGE);
     startPage({
       ask: () => order.push('ask'),
       app: ['/assets/index-1.js'],
@@ -348,7 +384,24 @@ describe('the map’s takeover of a page', () => {
       renew: null,
     });
     expect(order).toEqual(['ask', 'test']);
+    // Where the map cannot draw the page stays, for them too.
     expect(document.querySelector('script[src="/assets/p/2.js"]')).toBeNull();
+  });
+
+  it('hands the keyboard’s place in the text to the panel that takes it over', async () => {
+    open();
+    const link = document.querySelector<HTMLElement>('body > footer a');
+    link?.focus();
+    expect(document.activeElement).toBe(link);
+    mount(BUSY.replace('true', 'false'));
+    await tick();
+    expect(document.activeElement).toBe(document.querySelector('aside.detail'));
+    // Nobody in the text: the focus is left where it is.
+    document.querySelector<HTMLElement>('aside.detail')?.blur();
+    open();
+    mount(BUSY.replace('true', 'false'));
+    await tick();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('keeps no word of a day from the page beside the live panel: not a list’s, nor what stands under the districts near by', () => {
@@ -368,21 +421,50 @@ describe('the map’s takeover of a page', () => {
       '<h1>Alder Valley Schools</h1><p>School district in Alder, KS</p><p>Closed Tue, Dec 1.</p>',
       '<h2>Latest status</h2><ul><li>Closed Tue, Dec 1</li></ul><p class=at>Updated 5 AM</p>',
       '<h2>Snow day chance</h2><p>On the live map</p>',
-      `<h2>Near here</h2><ul><li><a href=/a/>Birch</a> · MO · 5.5 mi · ${says('closed')}; ${says('delayed')}</li><li><a href=/b/>Cedar</a> · 9 mi</li></ul><p>Nothing else posted near here.</p><p class=at>Updated <time>5 AM</time></p>`,
+      `<h2>Near here</h2><ul><li><a href=/a/>Birch</a> · MO · 5.5 mi · ${says('closed')}; ${says('delayed')}</li><li><a href=/b/>Cedar</a> · 9 mi</li>${STATUS_KEYS.map((key) => `<li><a href=/${key}/>${key} Hill</a> · Alder · ${says(key)}</li>`).join('')}<li><a href=/n/>Ninth Hill</a> · ${says('closed')}</li></ul><p>Nothing else posted near here.</p><p class=at>Updated <time>5 AM</time></p>`,
       '<h2>Past winters</h2><h3>Snow</h3><p>Rare here</p><p>0.4 inches</p>',
-      `<h2>Schools</h2><ul>${STATUS_KEYS.map((key) => `<li><a href=/${key}/>${key} Hill</a> · Alder · ${says(key)}</li>`).join('')}<li><a href=/n/>Ninth Hill</a> · ${says('closed')}</li><li><a href=/o/>Open Hill</a> · Alder</li></ul><p><a href=/all/>All 9 schools</a></p>`,
     ].join('');
     expect(says('closed')).toMatch(/^Closed Tue, Dec 1/u);
     const kept = document.createElement('div');
     kept.append(...lasting(main));
     expect(kept.textContent).toBe(
-      `Alder Valley SchoolsSchool district in Alder, KSNear hereBirch · MO · 5.5 miCedar · 9 miPast wintersSnowRare here0.4 inchesSchools${STATUS_KEYS.map((key) => `${key} Hill · Alder`).join('')}Ninth HillOpen Hill · AlderAll 9 schools`,
+      `Near hereBirch · MO · 5.5 miCedar · 9 mi${STATUS_KEYS.map((key) => `${key} Hill · Alder`).join('')}Ninth HillPast wintersSnowRare here0.4 inches`,
     );
-    expect(kept.querySelectorAll('a')).toHaveLength(STATUS_KEYS.length + 5);
+    expect(kept.querySelectorAll('a')).toHaveLength(STATUS_KEYS.length + 3);
+  });
+
+  it('leaves out what the panel says itself: the name, the facts, the schools, and the way to the map', () => {
+    const near =
+      '<h2>Near here</h2><ul><li><a href=/districts/ks/birch-1/>Birch</a> · 5 mi</li></ul>';
+    const past = '<h2>Past winters</h2><h3>Snow</h3><p>Rare here</p>';
+    const page = (rest: string): HTMLElement => {
+      const main = document.createElement('main');
+      main.innerHTML = `<h1>Alder Hill</h1><p>Public school in Alder, KS</p><h2>Latest status</h2><p>-</p><h2>Snow day chance</h2><p>-</p>${near}${past}${rest}`;
+      return main;
+    };
+    const kept = (main: HTMLElement, lists = false): string => {
+      const held = document.createElement('div');
+      held.append(...lasting(main, lists));
+      return held.innerHTML;
+    };
+    const plain = page('').innerHTML;
+    const still = plain.slice(plain.indexOf('<h2>Near here'));
+    const about = '<h2>About the school</h2><dl><dt>County</dt><dd>Alder</dd></dl>';
+    const list = (said = ''): string =>
+      `<h2>Schools</h2><ul><li><a href="/schools/ks/open-hill-2/">Open Hill</a> · Alder</li><li><a href="/schools/ks/birch-hill-3/">Birch Hill</a> · Alder${said}</li></ul>`;
+    const all = '<p><a href="/districts/ks/alder-1/">All 9 schools in Alder</a></p>';
+    expect(kept(page(about + list() + all))).toBe(still + all);
+    expect(kept(page(about))).toBe(still);
+    expect(kept(page(list()))).toBe(still);
+    // While no live file answers, a list that says what is posted says more than the panel's own.
+    const posted = list(' · Closed Tue, Dec 1');
+    expect(kept(page(about + list()), true)).toBe(still);
+    expect(kept(page(about + posted), true)).toBe(still + posted);
+    expect(kept(page(about + posted))).toBe(still);
   });
 
   it('sets apart what the page says of its own day, for a panel that cannot read the live files', () => {
-    const at = '<p class=at>Updated <time datetime=2026-12-01T11:42:00Z>5:42 AM</time></p>';
+    const at = AT;
     const lines = `<p>It is closed.</p><h2>Latest status</h2><ul><li>Closed Tue, Dec 1</li></ul>${at}<h2>Snow day chance</h2><ul><li>60%</li></ul>${at}<p class=for>For this school</p>`;
     const near =
       '<h2>Near here</h2><ul><li><a href=/a/>Birch</a> · 5.5 mi · Closed Tue, Dec 1</li></ul><p>Nothing else posted.</p>';
@@ -394,8 +476,8 @@ describe('the map’s takeover of a page', () => {
     const main = page(lines);
     const kept = document.createElement('div');
     kept.append(...lasting(main, true));
-    expect(kept.innerHTML).toBe(page('').innerHTML);
-    const day = ownDay([...main.children]);
+    expect(kept.innerHTML).toBe(near.replaceAll('=/a/', '="/a/"'));
+    const day = ownDay(main);
     const says = (part: HTMLElement | null): string | null => part?.textContent ?? null;
     expect([says(day.status), says(day.chance)]).toEqual([
       'It is closed.Latest statusClosed Tue, Dec 1Updated 5:42 AM',
@@ -406,7 +488,7 @@ describe('the map’s takeover of a page', () => {
       `<h2>Latest status</h2><p>On the live map</p><h2>Snow day chance</h2><ul><li>60%</li></ul>${at}`,
     );
     document.createElement('div').append(...lasting(bare, true));
-    const some = ownDay([...bare.children]);
+    const some = ownDay(bare);
     expect([says(some.status), says(some.chance)]).toEqual([
       null,
       'Snow day chance60%Updated 5:42 AM',

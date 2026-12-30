@@ -10,12 +10,12 @@
  *   together unseen behind it.
  * - Once the panel of what the page is about shows its answer, the two change places in one step:
  *   the page is the live map with that panel open, as a link to it has always opened, at the same
- *   address. The panel says the status and the chance in words, from the live files; all else the
- *   page said stays with it as plain text, at the panel's foot, for whoever reads on. Where those
- *   files cannot be read, the page's own dated lines stand in the panel until they can
- *   (app/page-day.ts).
- * - Whoever has the map's files from a visit before gets the map's page at once, its panel on the way,
- *   as at a link by id: laying the text out first would only hold them up.
+ *   address. The panel says the status and the chance in words, from the live files, and the place's
+ *   name, its facts and its schools; what else the page said stays with it as plain text, at the
+ *   panel's foot, for whoever reads on. Where those files cannot be read, the page's own dated lines
+ *   stand in the panel until they can (app/page-day.ts).
+ * - It is so for everybody, whoever has the map's files from a visit before too: the text has said the
+ *   day before the panel can, and a map with an empty panel in between would take the answer away.
  * - Where the map cannot come (no scripts, no WebGL, a file of the map that does not load), the text
  *   stays as it is, and the live refresh (live.ts, renew.ts) keeps what it says of the day up.
  *
@@ -23,7 +23,7 @@
  */
 import type { ServedPage } from '../app/page-link';
 import { pagePlace } from '../state/page-path';
-import { beenHere, keepers } from './takeover-start';
+import { keepers } from './takeover-start';
 
 /** What the front page's HTML brings, as tools/page-takeover.ts reads it out of the built page. */
 export interface Front {
@@ -79,20 +79,42 @@ function holdSheet(rules: CSSRuleList): void {
 const POSTED = / · [^·]* \p{L}{3}, \p{L}{3} \d{1,2}(?= · |; |$).*$/su;
 
 /**
- * What of the page's main part goes on standing beside a live panel: all but what it says of a day.
- * Its own day's lines stand between the line under its name and the third heading (render.ts:
- * whether it is closed, the latest status, the chance), and the panel says those itself, as they are
- * now. What is posted for a school or a district in a list, and the lines under the districts near
- * by, go too: from when the page was built, they would soon say another thing than the live map.
- * With `lists` those stay as they were served, for while no live file says anything (page-day.ts).
+ * The lines of the page's own day: between the line under its name and the third heading (render.ts:
+ * whether it is closed, the latest status, the chance).
+ */
+function dayLines(main: Element): Element[] {
+  let headings = 0;
+  return [...main.children].filter((element, i) => {
+    if (element.tagName === 'H2') headings++;
+    return i > 1 && headings < 3;
+  });
+}
+
+/**
+ * Whether the panel has what this part of a page says: the facts, and a list of schools (those near
+ * a school, a district's own). With `lists`, not a list that says what is posted for one of them.
+ */
+function inPanel(part: Element | null, lists: boolean): boolean {
+  if (part?.tagName !== 'UL') return part?.tagName === 'DL';
+  if (part.querySelector('a[href^="/schools/"]') === null) return false;
+  return !lists || ![...part.children].some((item) => POSTED.test(item.lastChild?.nodeValue ?? ''));
+}
+
+/**
+ * What of the page's main part goes on standing beside a live panel: all that the panel does not say
+ * itself. Its name with the line under it, its facts and its schools are the panel's own (`inPanel`),
+ * and so are its day's lines, as they are now. What is posted for a district in a list, and the lines
+ * under the districts near by, go too: from when the page was built, they would soon say another
+ * thing than the live map. With `lists` those stay as they were served, for while no live file says
+ * anything (page-day.ts).
  */
 export function lasting(main: Element, lists = false): Element[] {
-  let headings = 0;
+  const day = new Set(dayLines(main));
   let listed = false;
   return [...main.children].filter((element, i) => {
     const { tagName } = element;
-    if (tagName === 'H2') headings++;
-    if (i > 1 && headings < 3) return false;
+    if (i < 2 || day.has(element)) return false;
+    if (inPanel(tagName === 'H2' ? element.nextElementSibling : element, lists)) return false;
     if (lists) return true;
     if (tagName === 'UL') {
       for (const item of element.children) {
@@ -110,9 +132,10 @@ export function lasting(main: Element, lists = false): Element[] {
 /**
  * What the page says of its own day, in its two parts: the answer with the latest status, and the
  * chance under the next heading. Each is one the page has a time for, or null: the words that point
- * to the live map in its place would lead nowhere there. `lines` is what `lasting` left out.
+ * to the live map in its place would lead nowhere there. The lines are taken out of `main`.
  */
-export function ownDay(lines: readonly Element[]): NonNullable<ServedPage['day']> {
+export function ownDay(main: Element): NonNullable<ServedPage['day']> {
+  const lines = dayLines(main);
   const chance = lines.findLastIndex((line) => line.tagName === 'H2');
   const part = (own: readonly Element[]): HTMLElement | null => {
     if (!own.some((line) => line.querySelector('time') !== null)) return null;
@@ -160,6 +183,9 @@ export function takeOver(parts: Takeover): void {
     asServed,
     words: words.content.firstElementChild as HTMLElement,
   };
+  // From the start: a panel that cannot read its day has these lines in it as the two change places.
+  const main = document.querySelector('main');
+  if (main !== null) served.day = ownDay(main.cloneNode(true) as Element);
   window.snowlightPage = served;
 
   for (const [name, value] of front.attributes) root.setAttribute(name, value);
@@ -210,15 +236,21 @@ export function takeOver(parts: Takeover): void {
   const change = (): void => {
     settled = true;
     watch.disconnect();
+    const reading = said.some((element) => element.contains(document.activeElement));
     for (const element of said) {
       // The map's page has the site's name, and a main part of its own.
       if (element.tagName === 'MAIN') {
         const whole = element.cloneNode(true) as Element;
         text.append(...lasting(element));
         asServed.append(...lasting(whole, true));
-        served.day = ownDay([...whole.children]);
+        served.day = ownDay(whole);
       }
       if (/^(?:NAV|FOOTER)$/u.test(element.tagName)) {
+        // The way to the live map, with the dot after it: the reader is there, and a phone's browser
+        // may be sent from the front page to the app's own (docs/getsnowlight.md).
+        const map = element.querySelector('a[href="/"]');
+        map?.nextSibling?.remove();
+        map?.remove();
         asServed.append(element.cloneNode(true));
         text.append(element);
       } else element.remove();
@@ -229,8 +261,13 @@ export function takeOver(parts: Takeover): void {
     app.inert = false;
     app.removeAttribute('data-app');
     scrollTo(0, 0);
+    // A reader who was at one of the text's links by the keyboard goes on in the panel.
+    if (reading) app.querySelector<HTMLElement>('aside.detail')?.focus({ preventScroll: true });
   };
 
+  // A page that says its day, with its time, says it until the panel does, however late the live
+  // files are. Any other waits for them only as long as the map does (app/opener.ts).
+  const dated = document.querySelector('main time') !== null;
   /** Whether the map's page can show: the panel says its answer, or what was open is closed. */
   let answered = false;
   const ready = (): boolean => {
@@ -240,7 +277,8 @@ export function takeOver(parts: Takeover): void {
     if (theme !== null && theme.sheet === null) return false;
     if (pagePlace(location.pathname) === null) return true;
     const panel = app.querySelector('aside.detail:not(.is-loading)');
-    return panel !== null && (answered || panel.getAttribute('aria-busy') !== 'true');
+    if (panel === null) return false;
+    return panel.getAttribute('aria-busy') !== 'true' || (answered && !dated);
   };
   const look = (): void => {
     if (!settled && ready()) change();
@@ -274,7 +312,6 @@ export function takeOver(parts: Takeover): void {
     throw error;
   };
 
-  if (beenHere()) change();
   setTimeout(() => {
     if (!settled) refresh();
   }, SLOW_MS);
